@@ -56,7 +56,7 @@ for f in sorted(os.listdir(PAGES)):
 </main>
 <footer><div class="in">
   <span>h--d © 2026 / Always unfinished_</span>
-  <span>一个公开的学习项目。数据来自 <a href="data.html">CMU 动捕库与 100STYLE</a>。<a href="llms.txt">llms.txt</a></span>
+  <span>一个公开的学习项目。数据来自 <a href="data.html">CMU 动捕库与 100STYLE</a>。<a href="https://github.com/kk8o/h--d">源码</a> · <a href="https://github.com/kk8o/h--d/issues">讨论</a> · <a href="llms.txt">llms.txt</a></span>
 </div></footer>
 <script src="charts.js?v={ver('charts.js')}" defer></script>
 </body>

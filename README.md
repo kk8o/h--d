@@ -21,6 +21,14 @@
 
 进行中，很不完善：跑步时脚会滑，只会向前走，站立靠一条规则稳住。多数数字来自单个随机种子。代码是边做实验边写的，没有整理成库。
 
+## 交流
+
+问题、不一样的复现结果、对页面上说法的质疑，都欢迎提到 [Issues](https://github.com/kk8o/h--d/issues)。
+
+## 许可
+
+代码和网站文字采用 [MIT 许可证](LICENSE)。`site/clips.json` 里的演示片段和模型权重源自下面两个数据集，使用时请同时遵守它们各自的条款。
+
 ## 数据致谢
 
 - The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.

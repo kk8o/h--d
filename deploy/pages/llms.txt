@@ -20,6 +20,6 @@
 
 ## 注意
 
-- 源码在 https://github.com/kk8o/h--d （训练代码在 motion/，网站在 site/ 和 deploy/）。原始数据集和处理后的训练数据不在仓库里；原始数据请从 CMU 动捕库和 100STYLE 的官方来源获取，并遵守它们的许可。
+- 源码在 https://github.com/kk8o/h--d （MIT 许可证；讨论在 https://github.com/kk8o/h--d/issues ；训练代码在 motion/，网站在 site/ 和 deploy/）。原始数据集和处理后的训练数据不在仓库里；原始数据请从 CMU 动捕库和 100STYLE 的官方来源获取，并遵守它们的许可。
 - 站点上的数字多数来自单个随机种子，页面里标明了哪些做过多种子验证。
 - 这是进行中的实验，结论可能被后续实验推翻。
