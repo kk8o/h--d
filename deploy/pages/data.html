@@ -1,0 +1,59 @@
+<!-- h--d · 数据 | 训练用的两小时动作捕捉数据：来自 CMU 动捕库和 100STYLE，怎么筛选、怎么统一到同一副骨架，以及许可与致谢。 | data -->
+<p class="eyebrow">数据</p>
+<h1>两小时的真人走和跑</h1>
+<p class="lede">模型学到的一切都来自两个公开的动作捕捉数据集。它们的骨架、帧率、单位都不一样，大部分工作是把它们变成同一种东西。</p>
+
+<figure data-chart="dataset" class="wide"></figure>
+
+<h2><span class="no">01</span>两个来源</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="两个数据集"><table>
+<thead><tr><th></th><th>CMU 动捕库</th><th>100STYLE</th></tr></thead><tbody>
+<tr><th>内容</th><td>卡内基梅隆大学的通用动捕库，几千段各种动作</td><td>一位演员用 100 种风格走和跑</td></tr>
+<tr><th>用了多少</th><td>平地上中性的走和跑：427 段，58 个人</td><td>100 种里最接近正常走跑的 13 种，只取“向前走”和“向前跑”：26 段，1 个人</td></tr>
+<tr><th>原始格式</th><td>120 帧/秒，每个人一副不同的骨架</td><td>60 帧/秒，28 根骨头</td></tr>
+<tr><th>它的长处</th><td>人多，体态各异；有真正的快跑（约 3.6 米/秒）</td><td>干净；单段很长；体态范围宽</td></tr>
+<tr><th>它的短处</th><td>跑步总共 3.6 分钟，多数不到 3 秒；脚趾和手有噪声</td><td>场地只有 4.5 米见方，“跑”其实是慢跑，最快 2.6 米/秒</td></tr>
+</tbody></table></div>
+<p>选的 13 种风格：Neutral、Rushed、Elated、Proud、Strutting、Depressed、BigSteps、Angry、WildArms、ArmsBySide、Stiff、BentForward、LeanBack。它们的共同点是脚下还是正常的走和跑，只在体态和摆臂上有差别，而且左右对称。这些风格把数据里的体态范围拉宽了很多：前倾从 −17 度到 43 度，摆臂从 7 厘米到 83 厘米，体态旋钮能拧是靠它们。</p>
+
+<h2><span class="no">02</span>变成同一种东西</h2>
+<ol>
+<li><strong>只留关节位置。</strong>两个数据集记录的都是骨骼的旋转。这里先算出每个关节在空间里的位置，之后只用位置。画火柴人只需要位置，这样省掉了“把一副骨架的旋转搬到另一副上”这件最容易出错的事。代价是没有东西保证骨长不变，后来靠每帧拉回标准长度解决。</li>
+<li><strong>同一组 22 个关节。</strong>骨盆；每条腿的髋、膝、踝、趾；三节脊柱、颈、头；每条手臂的肩、肘、腕、手。</li>
+<li><strong>同一个尺度。</strong>按“大腿加小腿 = 0.86 米”缩放每个人。单位米，Y 轴向上，地面在 0。</li>
+<li><strong>同一个帧率。</strong>都降到 30 帧/秒。</li>
+<li><strong>对齐两套骨架的约定。</strong>CMU 的骨盆点在两髋连线上方约 10 厘米，髋也比较窄；100STYLE 的根节点就在两髋连线上。不对齐的话，同样的站姿在两个数据集里会量出不同的“前倾角”。第一次映射时，100STYLE 的中性走路量出前倾 12 度，对齐之后是 4.4 度，与 CMU 一致。</li>
+<li><strong>同一副骨头长度。</strong>59 个人的骨架比例各不相同。取全体平均（左右取对称）作为标准长度，把每个片段的每根骨头沿原方向拉到标准长度，再重新对齐地面。</li>
+<li><strong>左右镜像。</strong>每个片段翻转一次再用一遍，数据量翻倍，也避免模型学到某个人的左右习惯。</li>
+</ol>
+
+<h2><span class="no">03</span>从位置算出训练要用的东西</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="从数据里算出的量"><table>
+<thead><tr><th>量</th><th>怎么算</th></tr></thead><tbody>
+<tr><th>身体朝向</th><td>两髋连线和两肩连线相加，取垂直方向，再平滑</td></tr>
+<tr><th>身体中心的路线</th><td>骨盆在地面的投影，平滑掉每一步的左右晃动。不平滑的话，网络能从路线的抖动里“偷看”到步伐节奏</td></tr>
+<tr><th>相位</th><td>看两个脚踝谁在前。每次前后关系翻转记为半步，中间按时间均匀插值</td></tr>
+<tr><th>步频</th><td>相位在前后约 1 秒内的平均推进速度，换算成步/秒</td></tr>
+<tr><th>着地</th><td>脚踝低于 13 厘米（脚趾低于 8 厘米）且速度低于 0.45 米/秒</td></tr>
+<tr><th>体态</th><td>整个片段的平均：脖子相对骨盆前倾多少度；手腕相对肩前后摆动的幅度</td></tr>
+<tr><th>走还是跑</th><td>来自数据集自带的标注</td></tr>
+</tbody></table></div>
+<p>片段里迈步不足两次的被丢掉（算不出相位）。6% 的片段留作验证，不参加训练。</p>
+
+<h2><span class="no">04</span>数据决定了它不会什么</h2>
+<ul>
+<li>数据里只有向前走和跑，所以它不会后退、侧移、跳。</li>
+<li>走最快约 1.6 米/秒，快跑约 3.6 米/秒，中间靠 100STYLE 的慢跑补了一部分。</li>
+<li>站着不动的帧只占 2–6%，这是它一开始站不稳的原因之一。</li>
+<li>0.6 米/秒左右的帧有 25 分钟，但匀速直行的只有 3 分钟。慢走的问题多半出在这里。</li>
+</ul>
+<p>能用的数据比想象的少。调研时查过的其他常见动作数据集里，有的条款明确禁止用来训练模型，有的只限学术非商业用途，最后许可上没有疑问的只有这两个。</p>
+
+<h2 id="credit"><span class="no">05</span>许可与致谢</h2>
+<p><strong>CMU Graphics Lab Motion Capture Database</strong><br>
+<span class="dim">The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.</span></p>
+<p><strong>The 100STYLE Dataset — Ian Mason</strong><br>
+<span class="dim">Ian Mason, Sebastian Starke, Taku Komura. “Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and Local Motion Phases.” 2022. <a href="https://doi.org/10.1145/3522618">doi:10.1145/3522618</a>. CC BY 4.0. 本项目把其中 13 种风格的数据换算到上述 22 关节骨架后用于训练。</span></p>
+<p class="note">本站不提供这两个数据集的任何原始文件，也不提供处理后的训练数据。想复现的话请从它们各自的官方来源下载，<a href="reproduce.html">复现页</a>有步骤。</p>
+
+<div class="next"><a href="eval.html">← 评测</a><a href="reproduce.html">复现：用你自己的 AI 助手重做一遍 →</a></div>

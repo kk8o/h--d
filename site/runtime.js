@@ -1,0 +1,203 @@
+// 浏览器端运行时：加载权重，按"方向 + 速度 + 体态 + 步频"指令逐帧生成姿态。
+// 与 训练端的生成脚本 的逻辑一一对应；浏览器和 node 都能用（node 用于和 Python 结果核对）。
+(function (root) {
+  'use strict';
+
+  function matvec(W, rows, cols, x, out) {          // out = W x，W 按行存
+    for (let i = 0, k = 0; i < rows; i++) {
+      let s = 0;
+      for (let j = 0; j < cols; j++, k++) s += W[k] * x[j];
+      out[i] = s;
+    }
+    return out;
+  }
+  const sigmoid = v => 1 / (1 + Math.exp(-v));
+  const elu = v => (v > 0 ? v : Math.exp(v) - 1);
+  const toLocal = (x, z, yaw) => { const c = Math.cos(yaw), s = Math.sin(yaw); return [x * c - z * s, x * s + z * c]; };
+  const toWorld = (x, z, yaw) => { const c = Math.cos(yaw), s = Math.sin(yaw); return [x * c + z * s, -x * s + z * c]; };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function interp(x, pts) {
+    if (x <= pts[0][0]) return pts[0][1];
+    for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) {
+      const a = pts[i - 1], b = pts[i]; return a[1] + (b[1] - a[1]) * (x - a[0]) / (b[0] - a[0]);
+    }
+    return pts[pts.length - 1][1];
+  }
+
+  class Net {
+    constructor(meta, buf) {
+      this.H = meta.hidden; this.din = meta.d_in; this.dout = meta.d_out;
+      const T = meta.tensors, size = k => T[k].shape.reduce((a, b) => a * b, 1);
+      let get;
+      if (meta.bits === 8) {            // 8 位权重：int8 × 每行比例，加载时还原成 float32；offset 以字节计
+        const f32 = (off, n) => new Float32Array(buf.slice(off, off + n * 4));
+        get = k => {
+          const t = T[k], n = size(k); if (!t.q) return f32(t.offset, n);
+          const q = new Int8Array(buf, t.offset, n), rows = t.shape[0], cols = t.shape[1], sc = f32(t.scale, rows), w = new Float32Array(n);
+          for (let r = 0; r < rows; r++) for (let c = 0, o = r * cols; c < cols; c++) w[o + c] = q[o + c] * sc[r];
+          return w;
+        };
+      } else { const all = new Float32Array(buf); get = k => all.subarray(T[k].offset, T[k].offset + size(k)); }
+      this.encW = get('enc.0.weight'); this.encB = get('enc.0.bias');
+      this.gru = [0, 1].map(l => ({ wi: get(`gru.weight_ih_l${l}`), wh: get(`gru.weight_hh_l${l}`), bi: get(`gru.bias_ih_l${l}`), bh: get(`gru.bias_hh_l${l}`) }));
+      this.d0W = get('dec.0.weight'); this.d0B = get('dec.0.bias'); this.d2W = get('dec.2.weight'); this.d2B = get('dec.2.bias');
+      const H = this.H;
+      this.h = [new Float32Array(H), new Float32Array(H)];
+      this.e = new Float32Array(H); this.gi = new Float32Array(3 * H); this.gh = new Float32Array(3 * H);
+      this.dx = new Float32Array(H + 2); this.d1 = new Float32Array(H); this.y = new Float32Array(this.dout);
+    }
+    reset() { this.h.forEach(h => h.fill(0)); }
+    step(x) {
+      const H = this.H;
+      matvec(this.encW, H, this.din, x, this.e);
+      for (let i = 0; i < H; i++) this.e[i] = elu(this.e[i] + this.encB[i]);
+      let inp = this.e;
+      for (let l = 0; l < 2; l++) {
+        const g = this.gru[l], h = this.h[l];
+        matvec(g.wi, 3 * H, H, inp, this.gi); matvec(g.wh, 3 * H, H, h, this.gh);
+        for (let i = 0; i < H; i++) {
+          const r = sigmoid(this.gi[i] + g.bi[i] + this.gh[i] + g.bh[i]);
+          const z = sigmoid(this.gi[H + i] + g.bi[H + i] + this.gh[H + i] + g.bh[H + i]);
+          const n = Math.tanh(this.gi[2 * H + i] + g.bi[2 * H + i] + r * (this.gh[2 * H + i] + g.bh[2 * H + i]));
+          h[i] = (1 - z) * n + z * h[i];
+        }
+        inp = h;
+      }
+      this.dx.set(inp); this.dx[H] = x[this.din - 2]; this.dx[H + 1] = x[this.din - 1];   // 步伐周期在输出层再接入一次
+      matvec(this.d0W, H, H + 2, this.dx, this.d1);
+      for (let i = 0; i < H; i++) this.d1[i] = elu(this.d1[i] + this.d0B[i]);
+      matvec(this.d2W, this.dout, H, this.d1, this.y);
+      for (let i = 0; i < this.dout; i++) this.y[i] += this.d2B[i];
+      return this.y;
+    }
+  }
+
+  // 钉脚（实时版）：模型说脚着地时把脚钉住，脚够不到地面时把身体放低一点，再重新摆腿。与 离线版 同一思路，但只用过去的信息。
+  const LEGS = [[1, 2, 3, 4, 0, 1], [5, 6, 7, 8, 2, 3]];
+  const ANK_H = 0.061, TOE_H = 0.0175;
+  class FootLock {
+    constructor() { this.reset(); }
+    reset() { this.legs = LEGS.map(() => ({ off: [0, 0, 0], pin: null, mode: 0, cnt: [0, 0] })); this.drop = 0; }
+    apply(W, con) {              // W: Float64Array(66) 世界坐标，原地修改
+      const P = j => [W[j * 3], W[j * 3 + 1], W[j * 3 + 2]];
+      const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+      const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = a => Math.hypot(a[0], a[1], a[2]);
+      const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+      const norm = a => mul(a, 1 / (len(a) + 1e-9));
+      const side = sub(P(5), P(1)); let fw = norm([-side[2], 0, side[0]]);
+      const tq = sub(mul(add(P(4), P(8)), 0.5), mul(add(P(3), P(7)), 0.5)); if (dot(tq, fw) < 0) fw = mul(fw, -1);
+      const targets = []; let need = 0;
+      LEGS.forEach(([hip, knee, ank, toe, ca, ct], li) => {
+        const S = this.legs[li];
+        S.cnt[0] = con[ca] > 0.5 ? S.cnt[0] + 1 : 0; S.cnt[1] = con[ct] > 0.5 ? S.cnt[1] + 1 : 0;
+        const want = S.cnt[1] >= 2 ? 1 : (S.cnt[0] >= 2 ? 2 : 0);          // 连续两帧才算着地，滤掉抖动
+        const j = want === 1 ? toe : ank;
+        if (want === 0) { S.off = mul(S.off, 0.75); S.pin = null; }
+        else {
+          if (want !== S.mode || !S.pin) S.pin = add(P(j), S.off);
+          else S.pin[1] += ((want === 1 ? TOE_H : ANK_H) - S.pin[1]) * 0.3;
+          S.off = sub(S.pin, P(j));
+          const L = len(sub(P(knee), P(hip))) + len(sub(P(ank), P(knee))), R = L * 0.985;
+          const d = sub(P(hip), add(P(ank), S.off)), r2 = d[0] * d[0] + d[2] * d[2];
+          if (r2 < R * R) need = Math.max(need, d[1] - Math.sqrt(R * R - r2));
+        }
+        S.mode = want; targets.push({ t: add(P(ank), S.off), stance: want !== 0 });
+      });
+      need = clamp(need, 0, 0.03);
+      this.drop += (need - this.drop) * (need > this.drop ? 0.25 : 0.06);     // 放低得快，回升得慢
+      for (let j = 0; j < 22; j++) W[j * 3 + 1] -= this.drop;
+      LEGS.forEach(([hip, knee, ank, toe], li) => {
+        const tg = targets[li].t.slice(); if (!targets[li].stance) tg[1] -= this.drop;
+        const h = P(hip), k0 = P(knee), a0 = P(ank), foot = sub(P(toe), a0);
+        const l1 = len(sub(k0, h)), l2 = len(sub(a0, k0)), L = l1 + l2;
+        let d = sub(tg, h), dist = len(d), target = tg;
+        if (dist > 0.95 * L) { const nd = L * (0.95 + 0.048 * Math.tanh((dist / L - 0.95) / 0.048)); target = add(h, mul(d, nd / dist)); d = sub(target, h); dist = nd; }
+        dist = Math.max(dist, Math.abs(l1 - l2) + 1e-4); const dh = norm(d);
+        const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), hh = Math.sqrt(Math.max(l1 * l1 - a * a, 0));
+        const d0 = norm(sub(a0, h)); let b = add(sub(k0, h), mul(fw, 0.04)); b = norm(sub(b, mul(d0, dot(b, d0))));
+        let ax = cross(d0, dh); const sn = len(ax), cs = dot(d0, dh);
+        if (sn > 1e-6) { ax = mul(ax, 1 / sn); b = add(add(mul(b, cs), mul(cross(ax, b), sn)), mul(ax, dot(ax, b) * (1 - cs))); }
+        b = norm(sub(b, mul(dh, dot(b, dh))));
+        const kn = add(add(h, mul(dh, a)), mul(b, hh)), tn = add(target, foot); if (tn[1] < 0) tn[1] = 0;
+        W.set(kn, knee * 3); W.set(target, ank * 3); W.set(tn, toe * 3);
+      });
+    }
+  }
+
+  class Motion {
+    constructor(meta, buf) {
+      this.m = meta; this.net = new Net(meta, buf); this.lock = new FootLock();
+      this.NF = meta.future.length; this.tau = meta.future.map(f => f / meta.fps);
+      this.wPos = meta.future.map((_, i) => Math.pow((i + 1) / this.NF, 0.8)); this.wDir = meta.future.map((_, i) => Math.pow((i + 1) / this.NF, 0.5));
+      this.x = new Float32Array(meta.d_in); this.W = new Float64Array(meta.n_j * 3); this.con = new Float64Array(4);
+      this.reset();
+    }
+    reset(speed = 0) {
+      const I = this.m.init;
+      this.net.reset(); this.lock.reset();
+      this.pose = Float64Array.from(I.pose); this.phase = I.phase;
+      this.hist = I.hist.map(h => h.slice());
+      const last = this.hist[this.hist.length - 1];
+      this.root = [last[0], last[1]]; this.yaw = last[2]; this.yaw0 = this.yaw;
+      this.sp = speed; this.fut = null; this.gait = 0; this.cad = 0; this.speed = 0;
+    }
+    cadOf(v, g) { return interp(v, this.m.cad_curve[g]) * (g ? 0.9 : 1); }      // 跑步默认步频下调一成，见 生成脚本
+    // cmd: {speed 米/秒, heading 世界朝向(弧度), lean 度, swing 厘米, cadScale 步频倍数, cadence 直接指定步频(可选), footlock}
+    step(cmd) {
+      const m = this.m, fps = m.fps, DP = m.d_pose, DT = m.d_traj, NJ = m.n_j, NF = this.NF;
+      this.sp += clamp(cmd.speed - this.sp, -4.0 / fps, 1.5 / fps);               // 速度不能瞬间跳变
+      const sp = this.sp, th = cmd.heading, yaw = this.yaw, x = this.x;
+      const past = m.past.map(o => { const h = this.hist[this.hist.length + o - 1]; const p = toLocal(h[0] - this.root[0], h[1] - this.root[1], yaw); return [p[0], p[1], Math.sin(h[2] - yaw), Math.cos(h[2] - yaw)]; });
+      const dv = [Math.sin(th), Math.cos(th)];
+      const fut = this.tau.map((tau, i) => {
+        let p = toLocal(dv[0] * sp * tau, dv[1] * sp * tau, yaw), d = [Math.sin(th - yaw), Math.cos(th - yaw)];
+        if (this.fut) {                                                           // 与模型上一步的预测混合：越远的点越听指令
+          const f = this.fut[i];
+          p = [f[0] + (p[0] - f[0]) * this.wPos[i], f[1] + (p[1] - f[1]) * this.wPos[i]];
+          d = [f[2] + (d[0] - f[2]) * this.wDir[i], f[3] + (d[1] - f[3]) * this.wDir[i]];
+          const n = Math.hypot(d[0], d[1]) + 1e-8; d = [d[0] / n, d[1] / n];
+        }
+        return [p[0], p[1], d[0], d[1]];
+      });
+      let k = 0;
+      for (const q of past.concat(fut)) for (const v of q) x[k++] = v;
+      for (let i = 0; i < DP; i++) x[k++] = this.pose[i];
+      const gait = sp > 2.2 ? 1 : 0;
+      const cad = cmd.cadence != null ? cmd.cadence : this.cadOf(sp, gait) * (cmd.cadScale || 1);
+      x[k++] = gait;
+      x[k++] = ((cmd.lean != null ? cmd.lean : 2.0) - m.style_mean[0]) / m.style_std[0];
+      x[k++] = ((cmd.swing != null ? cmd.swing : 25.0) - m.style_mean[1]) / m.style_std[1];
+      x[k++] = cad; x[k++] = Math.sin(this.phase); x[k++] = Math.cos(this.phase);
+      for (let i = 0; i < m.d_in; i++) x[i] = (x[i] - m.x_mean[i]) / m.x_std[i];
+      const o = this.net.step(x), y = new Float64Array(m.d_out);
+      for (let i = 0; i < m.d_out; i++) y[i] = o[i] * m.y_std[i] + m.y_mean[i];
+      const pose = y.subarray(0, DP), dr = y.subarray(DP, DP + 3);
+      for (let i = 0; i < 4; i++) this.con[i] = sigmoid(y[DP + 3 + i]);
+      this.fut = []; for (let i = 0; i < NF; i++) this.fut.push(Array.from(y.subarray(DP + 7 + i * 4, DP + 11 + i * 4)));
+      this.phase += clamp(y[m.d_out - 1], 0.0, 0.6);                              // 周期只进不退
+      if (this.standLock !== false && sp <= 1e-6 && Math.min(...this.con) > 0.5) dr.fill(0);                  // 站定：不再移动，否则身体会慢慢漂走
+      const w = toWorld(dr[0], dr[1], yaw);
+      this.speed = Math.hypot(w[0], w[1]) * fps;
+      this.root = [this.root[0] + w[0], this.root[1] + w[1]]; this.yaw = yaw + dr[2];
+      this.hist.push([this.root[0], this.root[1], this.yaw]); if (this.hist.length > 16) this.hist.shift();
+      // 骨长拉回标准值再喂回
+      const src = Float64Array.from(pose.subarray(0, NJ * 3)), par = m.parents;
+      for (let j = 1; j < NJ; j++) {
+        const p = par[j], dx = src[j * 3] - src[p * 3], dy = src[j * 3 + 1] - src[p * 3 + 1], dz = src[j * 3 + 2] - src[p * 3 + 2];
+        const s = m.bone_len[j] / (Math.hypot(dx, dy, dz) + 1e-9);
+        pose[j * 3] = pose[p * 3] + dx * s; pose[j * 3 + 1] = pose[p * 3 + 1] + dy * s; pose[j * 3 + 2] = pose[p * 3 + 2] + dz * s;
+      }
+      this.pose = Float64Array.from(pose);
+      for (let j = 0; j < NJ; j++) {
+        const q = toWorld(pose[j * 3], pose[j * 3 + 2], this.yaw);
+        this.W[j * 3] = q[0] + this.root[0]; this.W[j * 3 + 1] = pose[j * 3 + 1]; this.W[j * 3 + 2] = q[1] + this.root[1];
+      }
+      if (cmd.footlock !== false) this.lock.apply(this.W, this.con);
+      this.gait = gait; this.cad = cad;
+      return this.W;
+    }
+  }
+
+  const api = { Model: Motion, Net, FootLock };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MotionRT = api;
+})(typeof self !== 'undefined' ? self : this);

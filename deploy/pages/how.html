@@ -1,0 +1,119 @@
+<!-- h--d · 原理 | 这个运动模型的输入、输出、网络结构和训练方法：一个循环神经网络，每 1/30 秒预测下一帧全身姿态，再把自己的输出当成下一步的输入。 | how -->
+<p class="eyebrow">原理</p>
+<h1>它是怎么走起来的</h1>
+<p class="lede">每 1/30 秒，一个小神经网络读入“想往哪走”和“身体现在什么样”，写出“下一帧身体什么样”。然后把自己刚写出的那一帧当成下一步的输入，如此循环。没有动画片段，没有状态机，也没有物理引擎。</p>
+
+<figure class="diagram wide" aria-label="模型每一步的数据流">
+<svg viewBox="0 0 860 300" role="img" aria-label="数据流：指令和当前姿态进入网络，输出下一帧姿态、根位移、着地判断；姿态回到输入，形成循环；输出经钉脚后画到屏幕上">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#a0a0a0"/></marker></defs>
+  <g fill="none" stroke="#484848"><rect x="10" y="20" width="230" height="104"/><rect x="10" y="150" width="230" height="64"/><rect x="330" y="60" width="170" height="120"/><rect x="590" y="20" width="260" height="194"/><rect x="590" y="244" width="260" height="46"/></g>
+  <text x="24" y="44">你的指令</text>
+  <text class="d" x="24" y="66">轨迹：过去半秒 + 未来一秒</text>
+  <text class="d" x="24" y="84">走 / 跑</text>
+  <text class="d" x="24" y="102">体态：前倾、摆臂 · 步频</text>
+  <text x="24" y="174">身体现在的样子</text>
+  <text class="d" x="24" y="196">22 个关节的位置和速度 · 步伐相位</text>
+  <text x="352" y="100">循环神经网络</text>
+  <text class="d" x="352" y="122">GRU，两层 × 512</text>
+  <text class="d" x="352" y="140">359 万个参数</text>
+  <text class="d" x="352" y="158">带着上一步的记忆</text>
+  <text x="604" y="44">下一帧</text>
+  <text class="d" x="604" y="68">22 个关节的位置和速度</text>
+  <text class="d" x="604" y="88">身体整体挪了多少、转了多少</text>
+  <text class="d" x="604" y="108">四个脚部关节是否着地</text>
+  <text class="d" x="604" y="128">它自己预计接下来一秒的路线</text>
+  <text class="d" x="604" y="148">步伐相位往前走了多少</text>
+  <text class="d" x="604" y="196">共 164 个数</text>
+  <text x="604" y="272">钉脚 → 画到屏幕上</text>
+  <g stroke="#a0a0a0" fill="none" marker-end="url(#ar)"><path d="M240,72 L330,100"/><path d="M240,182 L330,146"/><path d="M500,120 L590,120"/><path d="M720,214 L720,244"/>
+  <path d="M640,214 L640,232 L290,232 L290,196 L240,196" stroke-dasharray="none"/></g>
+  <text class="d" x="300" y="224">姿态回到输入：下一步用它自己的结果</text>
+  <text class="d" x="24" y="240">共 174 个数</text>
+</svg>
+</figure>
+
+<h2><span class="no">01</span>先说它不是什么</h2>
+<p>这是一个<strong>运动学</strong>模型：它直接说出每个关节下一帧在哪里，不计算力、质量和碰撞。好处是简单，一块笔记本显卡两小时就能训完，浏览器里每步只要几毫秒。代价是它不懂物理：脚可能在地上滑，身体可能做出真人做不到的姿势，也不会被推倒。这些代价在后面都能看到。</p>
+<p>它也不是“播放动画”。训练数据是两小时的真人动作捕捉，但运行时一帧原始数据都不在浏览器里，只有网络的权重。</p>
+
+<h2><span class="no">02</span>输入：174 个数</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="输入各部分"><table>
+<thead><tr><th>部分</th><th class="num">个数</th><th>内容</th><th>为什么需要</th></tr></thead>
+<tbody>
+<tr><th>轨迹</th><td class="num">36</td><td>过去半秒 3 个时刻、未来一秒 6 个时刻，每个时刻：身体中心相对现在的位置（2）和朝向（2）</td><td>这就是“指令”。想让它右转，就把未来的点往右画</td></tr>
+<tr><th>姿态</th><td class="num">132</td><td>22 个关节，各自的位置（3）和速度（3），都以身体自己为参照</td><td>它得知道自己现在迈到哪一步了</td></tr>
+<tr><th>走 / 跑</th><td class="num">1</td><td>0 是走，1 是跑</td><td rowspan="3">这三样单看速度猜不出来，见下文</td></tr>
+<tr><th>体态</th><td class="num">2</td><td>躯干前倾多少、手臂摆多大</td></tr>
+<tr><th>步频</th><td class="num">1</td><td>每秒迈几步</td></tr>
+<tr><th>相位</th><td class="num">2</td><td>步伐周期走到哪了，写成正弦和余弦</td><td>给网络一个稳定的节拍，避免两条腿渐渐不同步</td></tr>
+</tbody></table></div>
+<p>所有位置都换算到“以身体为原点、身体朝向为正前方”的坐标里。这样往东走和往北走在网络看来是同一件事，数据不用重复学。</p>
+
+<h2><span class="no">03</span>输出：164 个数</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="输出各部分"><table>
+<thead><tr><th>部分</th><th class="num">个数</th><th>内容</th><th>拿去做什么</th></tr></thead>
+<tbody>
+<tr><th>下一帧姿态</th><td class="num">132</td><td>格式与输入的姿态相同</td><td>画出来；并回到输入</td></tr>
+<tr><th>根位移</th><td class="num">3</td><td>这一帧身体整体向前、向侧挪了多少，转了多少</td><td>累加起来就是人物在世界里的位置</td></tr>
+<tr><th>着地</th><td class="num">4</td><td>左踝、左趾、右踝、右趾各自是否踩在地上</td><td>给后面的“钉脚”用</td></tr>
+<tr><th>未来轨迹</th><td class="num">24</td><td>它自己预计接下来一秒会怎么走</td><td>运行时和你的指令按比例混合后，作为下一步的轨迹输入，让转向更平顺</td></tr>
+<tr><th>相位推进</th><td class="num">1</td><td>步伐周期这一帧前进了多少</td><td>累加后回到输入</td></tr>
+</tbody></table></div>
+
+<h2><span class="no">04</span>网络本身很普通</h2>
+<pre>输入 174 → 全连接 512 + ELU
+        → GRU 512（第 1 层）→ GRU 512（第 2 层）
+        → 接上相位的 2 个数 → 全连接 512 + ELU → 全连接 164 → 输出</pre>
+<p>GRU 是一种带记忆的循环网络：每一步除了看当前输入，还带着一份自己的“内部状态”传给下一步。相位在最后又接入一次，是因为实验里发现它从底层一路传上来会被冲淡。</p>
+<p>结构上没有任何新东西。这个项目里真正起作用的几乎都在“喂什么”和“怎么训”上。</p>
+
+<h2><span class="no">05</span>最重要的一条经验：同一个指令有多种做法时，把它变成输入</h2>
+<p>训练的目标是让输出尽量接近真实数据。如果同一个输入在数据里对应好几种不同的正确答案，网络没法都对，它会输出这些答案的平均。而动作的平均通常不是一个合理的动作。</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="三次同类问题"><table>
+<thead><tr><th>现象</th><th>原因</th><th>加的输入</th></tr></thead>
+<tbody>
+<tr><th>1.5 米/秒左右时动作发飘，像走又像跑</th><td>这个速度下数据里既有快走也有慢跑</td><td>走 / 跑开关</td></tr>
+<tr><th>走着走着身体越来越往前趴</th><td>数据里不同的人体态不同，网络在它们之间漂</td><td>前倾角、摆臂幅度</td></tr>
+<tr><th>慢走迈小碎步；快跑时突然掉进碎步</th><td>同样的速度，可以步子大迈得慢，也可以步子小迈得快</td><td>步频</td></tr>
+</tbody></table></div>
+<figure data-chart="cadence" class="wide"></figure>
+<p>这三次都是同一个模式，也都是先当成别的问题查了一圈才认出来的。<a href="training.html">训练过程</a>里有每一次的经过。副产品是：这些输入在运行时就成了可以拧的旋钮。</p>
+
+<h2><span class="no">06</span>训练：必须让它练习“接自己的话”</h2>
+<p>最直接的训练方式是每一步都把<em>真实的</em>上一帧喂给网络，让它预测下一帧。这样训出来的模型单步很准，但一旦让它用自己的输出接着走，小误差一步步累积，几秒内就散架。原因很简单：它从没见过“稍微有点不对的输入”。</p>
+<figure data-chart="curve" class="wide"></figure>
+<p>所以训练时要逐步把输入换成它自己上一步的输出：前 10% 的训练全用真实数据，之后到 60% 之间比例线性升到 100%，后面 40% 完全自己接自己。配套还有两个小措施：</p>
+<ul>
+<li><strong>给输入加一点噪声</strong>，让它习惯不完美的输入。</li>
+<li><strong>喂回去之前把骨头长度拉回标准值。</strong>网络输出的是关节位置，没人保证大腿长度不变。不处理的话，骨长的误差也会累积。</li>
+</ul>
+<h3>训练设置</h3>
+<div class="table-wrap" tabindex="0" role="region" aria-label="训练设置"><table>
+<tbody>
+<tr><th>训练片段长度</th><td>1 秒、1.6 秒、3 秒三档轮流（30、48、90 帧）。中间那档是为跑步加的：多数跑步片段不到 3 秒</td></tr>
+<tr><th>每批数量</th><td>256 / 192 / 128 条（片段越长条数越少）</td></tr>
+<tr><th>优化器</th><td>AdamW，学习率最高 0.001，先升后降，权重衰减 0.0001，梯度裁剪 1.0</td></tr>
+<tr><th>步数与用时</th><td>12000 步，RTX 3080 笔记本显卡上约 1 小时 45 分</td></tr>
+<tr><th>损失</th><td>输出与真实值的均方误差（根位移和相位推进的权重 ×3，未来轨迹 ×0.5），加上着地判断的交叉熵 ×0.2</td></tr>
+<tr><th>抽样</th><td>跑步片段被抽到的权重是走路的 8 倍；每个片段都用左右镜像再用一次</td></tr>
+<tr><th>验证</th><td>6% 的片段不参加训练，只用来考试</td></tr>
+</tbody></table></div>
+
+<h2><span class="no">07</span>输出之后还有两步修补</h2>
+<h3>钉脚</h3>
+<p>运动学模型不知道地面有摩擦。网络输出的脚在“着地”时仍会有每秒十几厘米的滑动，看起来像踩在冰上。试过在训练里加惩罚，没用（见<a href="training.html">训练过程</a>）。最后是在输出之后修：</p>
+<ol>
+<li>网络说某只脚着地了，就记下它此刻的位置，之后把它钉在那儿，直到网络说它离地。</li>
+<li>脚被钉住后，用几何方法重新算膝盖该在哪（已知髋、脚和两段腿长，膝盖的位置是确定的）。</li>
+<li>如果腿伸直了也够不到钉住的位置，就把整个身体放低一点，最多 3 厘米。</li>
+</ol>
+<figure data-chart="skate" class="wide"></figure>
+<h3>站定锁</h3>
+<p>指令速度为零且双脚都着地时，直接把身体的位移清零。这是一道保险：早期的模型站着会慢慢漂走，后来在训练里修掉了大半（<a href="eval.html#stand">评测</a>里有数字），但锁还留着。</p>
+<p class="note"><strong>这两步都不是“学出来的”。</strong>它们是用规则修补模型不懂物理留下的缺口。评测时会分别报告修补前后的数字，免得把规则的功劳算到模型头上。</p>
+
+<h2><span class="no">08</span>在浏览器里运行</h2>
+<p>网络的前向计算就是几次“矩阵乘向量”加上几个逐元素的函数，用不到任何机器学习库。运行时是一个两百多行的 JavaScript 文件，没有依赖，每步 3–9 毫秒。同一份输入下，它和训练用的 Python 代码逐帧一致（20 秒内相差不超过 2 毫米）。</p>
+<p>权重原本是 32 位浮点数，共 14.4 MB。把每个权重矩阵按行压成 8 位整数后是 3.6 MB，所有评测指标都没有可测的变化。再往小压就开始有代价了，见<a href="eval.html#size">评测</a>。</p>
+
+<div class="next"><a href="./">← 首页</a><a href="training.html">训练过程：一路上试了什么 →</a></div>

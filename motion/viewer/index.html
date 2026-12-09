@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>h--d 查看器</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0c0c0c; color: #f4f4f4; font: 13px/1.6 ui-monospace, Consolas, Menlo, monospace; }
+  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid #303030; }
+  select, button { background: #161616; color: inherit; border: 1px solid #303030; padding: 4px 8px; font: inherit; }
+  button:hover, select:hover { border-color: #707070; }
+  canvas { display: block; width: 100vw; height: calc(100vh - 86px); touch-action: none; cursor: grab; }
+  footer { padding: 6px 16px; color: #a0a0a0; border-top: 1px solid #303030; display: flex; gap: 20px; flex-wrap: wrap; }
+  input[type=range] { width: 260px; }
+</style>
+</head>
+<body>
+<header>
+  <strong>h--d</strong>
+  <select id="clip" aria-label="选择片段"></select>
+  <button id="play">暂停</button>
+  <input id="seek" type="range" min="0" max="1" value="0" aria-label="时间轴">
+  <label><input id="follow" type="checkbox" checked> 镜头跟随</label>
+  <a href="live.html" style="color:#c9963a">实时操控 →</a>
+</header>
+<canvas id="c"></canvas>
+<footer><span id="info"></span><span>拖动旋转视角，滚轮缩放</span></footer>
+<script src="samples.js"></script>
+<script src="rollouts.js" onerror="void 0"></script>
+<script>
+const D = window.MOTION_DATA, R = window.MOTION_ROLLOUTS;
+const clips = [...(R ? R.clips : []), ...D.clips];
+const parents = D.parents, J = parents.length;
+const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const sel = document.getElementById('clip'), seek = document.getElementById('seek');
+const info = document.getElementById('info'), follow = document.getElementById('follow');
+clips.forEach((c, i) => sel.add(new Option(c.label, i)));
+let cur = clips[0], frame = 0, playing = true, last = 0;
+let yaw = 0.6, pitch = 0.35, dist = 6, target = [0, 0.9, 0];
+function pick(i) { cur = clips[i]; frame = 0; seek.max = cur.frames.length - 1; }
+sel.onchange = () => pick(+sel.value);
+document.getElementById('play').onclick = e => { playing = !playing; e.target.textContent = playing ? '暂停' : '播放'; };
+seek.oninput = () => { frame = +seek.value; };
+let drag = null;
+cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
+cv.onpointermove = e => { if (!drag) return; yaw -= (e.clientX - drag[0]) * 0.008; pitch = Math.max(-0.1, Math.min(1.5, pitch + (e.clientY - drag[1]) * 0.006)); drag = [e.clientX, e.clientY]; };
+cv.onpointerup = () => { drag = null; };
+cv.onwheel = e => { e.preventDefault(); dist = Math.max(2, Math.min(40, dist * (1 + Math.sign(e.deltaY) * 0.1))); };
+
+function resize() { const r = devicePixelRatio || 1; cv.width = cv.clientWidth * r; cv.height = cv.clientHeight * r; }
+addEventListener('resize', resize); resize();
+
+function project(p) {
+  const x = p[0] - target[0], y = p[1] - target[1], z = p[2] - target[2];
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const x1 = x * cy - z * sy, z1 = x * sy + z * cy;
+  const y2 = y * cp + z1 * sp, z2 = z1 * cp - y * sp + dist;
+  if (z2 < 0.1) return null;
+  const f = cv.height * 1.1 / z2;
+  return [cv.width / 2 + x1 * f, cv.height * 0.55 - y2 * f, z2];
+}
+function line(a, b) { const pa = project(a), pb = project(b); if (!pa || !pb) return; ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); }
+function joint(fr, j) { return [fr[j * 3], fr[j * 3 + 1], fr[j * 3 + 2]]; }
+
+function draw(t) {
+  const dt = Math.min(0.1, (t - last) / 1000); last = t;
+  if (playing) { frame += dt * D.fps; if (frame >= cur.frames.length - 1) frame = 0; seek.value = frame; }
+  const i = Math.floor(frame), a = frame - i;
+  const f0 = cur.frames[i], f1 = cur.frames[Math.min(i + 1, cur.frames.length - 1)];
+  const fr = f0.map((v, k) => v + (f1[k] - v) * a);
+  if (follow.checked) { target[0] += (fr[0] - target[0]) * 0.1; target[2] += (fr[2] - target[2]) * 0.1; }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  // 地面网格，每格 1 米
+  ctx.lineWidth = 1; ctx.strokeStyle = '#242424'; ctx.beginPath();
+  const gx = Math.round(target[0]), gz = Math.round(target[2]);
+  // 逐米画短线段：整条长线只要有一端在镜头后面就会被整体丢弃
+  for (let k = -12; k <= 12; k++) for (let m = -12; m < 12; m++) {
+    line([gx + k, 0, gz + m], [gx + k, 0, gz + m + 1]); line([gx + m, 0, gz + k], [gx + m + 1, 0, gz + k]);
+  }
+  ctx.stroke();
+  // 骨盆走过的轨迹
+  ctx.strokeStyle = '#4a4a4a'; ctx.beginPath();
+  for (let k = 1; k <= i; k++) line([cur.frames[k - 1][0], 0, cur.frames[k - 1][2]], [cur.frames[k][0], 0, cur.frames[k][2]]);
+  ctx.stroke();
+  // 期望路径（模型生成的片段才有）
+  if (cur.path) { ctx.strokeStyle = '#7a5a20'; ctx.setLineDash([6, 6]); ctx.beginPath();
+    for (let k = 1; k < cur.path.length; k++) line([cur.path[k - 1][0], 0, cur.path[k - 1][1]], [cur.path[k][0], 0, cur.path[k][1]]);
+    ctx.stroke(); ctx.setLineDash([]); }
+  // 火柴人：左侧偏冷色，右侧偏暖色，便于看出左右是否对
+  const r = devicePixelRatio || 1; ctx.lineCap = 'round'; ctx.lineWidth = 3 * r;
+  for (const [color, test] of [['#f4f4f4', n => !/^[lr]_/.test(n)], ['#6fb6ff', n => n.startsWith('l_')], ['#ffb56f', n => n.startsWith('r_')]]) {
+    ctx.strokeStyle = color; ctx.beginPath();
+    for (let j = 1; j < J; j++) if (test(D.joints[j])) line(joint(fr, parents[j]), joint(fr, j));
+    ctx.stroke();
+  }
+  const h = project(joint(fr, 13));
+  if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], cv.height * 0.11 / h[2], 0, 7); ctx.fill(); }
+  const sp = Math.hypot(f1[0] - f0[0], f1[2] - f0[2]) * D.fps;
+  info.textContent = `第 ${i} / ${cur.frames.length - 1} 帧 · ${(i / D.fps).toFixed(1)} 秒 · 速度 ${sp.toFixed(2)} 米/秒 · 蓝色为左侧，橙色为右侧`;
+  requestAnimationFrame(draw);
+}
+pick(0); requestAnimationFrame(draw);
+</script>
+</body>
+</html>

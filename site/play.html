@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>h--d · 试一试</title>
+<meta name="description" content="一个在浏览器里实时运行的运动模型：没有预先录好的动画，每一帧都是神经网络当场算出来的。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
+<style>
+  :root { color-scheme: dark; --bg: #0c0c0c; --fg: #f4f4f4; --dim: #a0a0a0; --line: #303030; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 13px/1.6 ui-monospace, Consolas, Menlo, "PingFang SC", "Microsoft YaHei", monospace; overflow: hidden; }
+  a { color: var(--dim); text-underline-offset: 3px; }
+  a:hover { color: var(--fg); }
+  header { position: fixed; inset: 0 0 auto 0; display: flex; gap: 16px; align-items: baseline; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--bg); z-index: 2; }
+  header strong { font-size: 16px; letter-spacing: 1px; }
+  header span { color: var(--dim); }
+  header nav { margin-left: auto; display: flex; gap: 16px; }
+  canvas { position: fixed; inset: 46px 0 0 0; width: 100vw; height: calc(100% - 46px); display: block; touch-action: none; cursor: grab; outline: none; }
+  button { background: #161616; color: inherit; border: 1px solid var(--line); padding: 5px 10px; font: inherit; cursor: pointer; }
+  button:hover { border-color: #707070; }
+  button[aria-pressed=true] { border-color: var(--fg); }
+  #hud { position: fixed; left: 16px; top: 58px; color: var(--dim); white-space: pre; pointer-events: none; }
+  #panel { position: fixed; top: 58px; right: 12px; width: 250px; padding: 10px 12px; background: #121212e6; border: 1px solid var(--line); }
+  #panel summary { cursor: pointer; color: var(--dim); }
+  #panel label { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; margin-top: 8px; }
+  #panel input[type=range] { grid-column: 1 / 3; width: 100%; margin: 0; }
+  #panel output { color: var(--dim); }
+  #panel .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  #help { position: fixed; left: 16px; bottom: 14px; right: 16px; color: var(--dim); }
+  kbd { border: 1px solid #404040; padding: 0 5px; color: var(--fg); }
+  #touch { position: fixed; left: 0; right: 0; bottom: 44px; display: none; justify-content: center; gap: 10px; }
+  #touch button { min-width: 64px; padding: 14px 10px; touch-action: none; user-select: none; }
+  #load { position: fixed; inset: 46px 0 0 0; display: grid; place-content: center; text-align: center; color: var(--dim); gap: 10px; }
+  #bar { width: 240px; height: 2px; background: var(--line); }
+  #bar i { display: block; height: 100%; width: 0; background: var(--fg); }
+  .embed header, .embed #help { display: none; }
+  .embed canvas, .embed #load { inset: 0; height: 100%; }
+  .embed #hud, .embed #panel { top: 10px; }
+  .embed #touch { bottom: 12px; }
+  @media (max-width: 820px), (pointer: coarse) {
+    #panel { width: 190px; font-size: 11px; }
+    #help { font-size: 11px; }
+    #help .kb { display: none; }
+    #touch { display: flex; }
+    header span { display: none; }
+  }
+</style>
+</head>
+<body>
+<script>if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");</script>
+<header>
+  <a href="./" style="color:inherit;text-decoration:none"><strong>h--d</strong></a><span>试一试</span>
+  <nav><a href="./">← 首页</a><a href="clips.html">片段</a><a href="#about" id="aboutlink">说明</a></nav>
+</header>
+<canvas id="c" tabindex="0" aria-label="实时生成的人形动作"></canvas>
+<div id="hud"></div>
+<div id="load"><div id="loadtxt">正在下载模型</div><div id="bar"><i></i></div></div>
+<details id="panel" open>
+  <summary>调节</summary>
+  <label>走路速度 <output id="o_walk"></output><input id="walk" type="range" min="0.4" max="2.0" step="0.05" value="1.3"></label>
+  <label>跑步速度 <output id="o_run"></output><input id="run" type="range" min="2.4" max="4.2" step="0.1" value="3.5"></label>
+  <label>躯干前倾 <output id="o_lean"></output><input id="lean" type="range" min="-6" max="12" step="0.5" value="2"></label>
+  <label>摆臂幅度 <output id="o_swing"></output><input id="swing" type="range" min="8" max="50" step="1" value="25"></label>
+  <label>步频 <output id="o_cad"></output><input id="cad" type="range" min="0.7" max="1.3" step="0.02" value="1"></label>
+  <div class="row">
+    <button id="cruise" aria-pressed="false">巡航</button>
+    <button id="defaults">默认</button>
+    <button id="reset">重置</button>
+  </div>
+</details>
+<div id="touch">
+  <button data-k="KeyA">左转</button><button id="t_go">走</button><button data-k="KeyD">右转</button><button id="t_run" aria-pressed="false">跑</button>
+</div>
+<div id="help"><span class="kb"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 朝画面里的方向走 · 按住 <kbd>Shift</kbd> 跑 · <kbd>空格</kbd> 巡航（A/D 转向）· </span>拖动旋转视角 · 没有预先录好的动画，每一帧都是神经网络当场算出来的</div>
+<dialog id="about" style="background:#121212;color:var(--fg);border:1px solid var(--line);max-width:620px;padding:20px 24px;font:inherit">
+  <p><strong>这是什么</strong><br>一个 359 万参数的循环神经网络，在你的浏览器里以每秒 30 帧运行。它每一步读入"想往哪走、走多快"和当前姿态，输出下一帧全身 22 个关节的位置。走、跑、转身、停下之间没有切换动画，都是同一个网络连续算出来的。</p>
+  <p><strong>还不完善</strong><br>这是一个进行中的实验。跑步时脚会滑，急转时动作可能不自然，模型文件有 3.6 MB。</p>
+  <p style="color:var(--dim)"><strong style="color:var(--fg)">数据致谢</strong><br>
+  The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.<br>
+  The 100STYLE Dataset — Ian Mason. Mason, Starke, Komura, "Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and Local Motion Phases", 2022, <a href="https://doi.org/10.1145/3522618">doi:10.1145/3522618</a>, CC BY 4.0. 数据经过重定向到统一骨架后用于训练。</p>
+  <form method="dialog"><button>关闭</button></form>
+</dialog>
+<script src="runtime.js?v=6bd9adabfd"></script>
+<script>
+const $ = id => document.getElementById(id);
+const cv = $('c'), ctx = cv.getContext('2d'), hud = $('hud');
+const PARENTS = [-1,0,1,2,3,0,5,6,7,0,9,10,11,12,11,14,15,16,11,18,19,20];
+const SIDE = j => (j >= 1 && j <= 4) || (j >= 14 && j <= 17) ? 'l' : ((j >= 5 && j <= 8) || j >= 18 ? 'r' : 'c');
+const FPS = 30;
+let H = null, prev = null, curr = null, acc = 0, last = 0, trail = [], stepMs = 0;
+let camYaw = 0.6, pitch = 0.3, dist = 6, target = [0, 0.9, 0];
+let heading = 0, cruise = false, touchRun = false;
+const keys = new Set();
+const sliders = { walk: v => v.toFixed(2) + ' 米/秒', run: v => v.toFixed(1) + ' 米/秒', lean: v => v.toFixed(1) + ' 度', swing: v => v.toFixed(0) + ' 厘米', cad: v => (v === 1 ? '自动' : '× ' + v.toFixed(2)) };
+const val = id => +$(id).value;
+function showSliders() { for (const id in sliders) $('o_' + id).textContent = sliders[id](val(id)); }
+for (const id in sliders) $(id).oninput = showSliders;
+showSliders();
+function setCruise(v) { cruise = v; $('cruise').setAttribute('aria-pressed', v); $('t_go').setAttribute('aria-pressed', v); $('t_go').textContent = v ? '停' : '走'; }
+$('cruise').onclick = () => { setCruise(!cruise); cv.focus(); };
+$('t_go').onclick = () => setCruise(!cruise);
+$('t_run').onclick = () => { touchRun = !touchRun; $('t_run').setAttribute('aria-pressed', touchRun); };
+$('defaults').onclick = () => { for (const id in sliders) $(id).value = $(id).defaultValue; showSliders(); cv.focus(); };
+$('reset').onclick = () => { if (H) start(); cv.focus(); };
+$('aboutlink').onclick = e => { e.preventDefault(); $('about').showModal(); };
+for (const b of document.querySelectorAll('#touch [data-k]')) {
+  const k = b.dataset.k;
+  b.onpointerdown = e => { e.preventDefault(); keys.add(k); if (!cruise) setCruise(true); };
+  b.onpointerup = b.onpointerleave = b.onpointercancel = () => keys.delete(k);
+}
+if (document.body.classList.contains('embed') || matchMedia('(max-width: 820px), (pointer: coarse)').matches) $('panel').open = false;
+
+const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || $('about').open) return;
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) setCruise(!cruise); return; }
+  if (MOVE[e.code] || e.code.startsWith('Shift')) { keys.add(e.code); e.preventDefault(); }
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => keys.clear());
+
+let drag = null;
+cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); cv.focus(); };
+cv.onpointermove = e => { if (!drag) return; camYaw -= (e.clientX - drag[0]) * 0.008; pitch = Math.max(-0.1, Math.min(1.5, pitch + (e.clientY - drag[1]) * 0.006)); drag = [e.clientX, e.clientY]; };
+cv.onpointerup = cv.onpointercancel = () => { drag = null; };
+cv.onwheel = e => { e.preventDefault(); dist = Math.max(2, Math.min(40, dist * (1 + Math.sign(e.deltaY) * 0.1))); };
+function resize() { const r = Math.min(devicePixelRatio || 1, 2); cv.width = cv.clientWidth * r; cv.height = cv.clientHeight * r; }
+addEventListener('resize', resize); resize();
+
+function command() {
+  let ix = 0, iz = 0;
+  for (const k of keys) if (MOVE[k]) { ix += MOVE[k][0]; iz += MOVE[k][1]; }
+  const running = keys.has('ShiftLeft') || keys.has('ShiftRight') || touchRun;
+  let speed = 0;
+  if (cruise) {
+    heading += ix * (Math.PI / 2) / FPS; speed = running ? val('run') : val('walk');
+    if (iz < 0) speed = 0;
+  } else if (ix || iz) {
+    const want = camYaw + Math.atan2(ix, iz);
+    const d = Math.atan2(Math.sin(want - heading), Math.cos(want - heading));
+    heading += Math.max(-Math.PI * 1.2 / FPS, Math.min(Math.PI * 1.2 / FPS, d));
+    speed = running ? val('run') : val('walk');
+  }
+  return { speed, heading, lean: val('lean'), swing: val('swing'), cadScale: val('cad') };
+}
+function start() { H.reset(0); heading = H.yaw0; prev = curr = null; trail = []; acc = 0; }
+function tick() {
+  const t0 = performance.now();
+  prev = curr; curr = Float64Array.from(H.step(command()));
+  if (!prev) prev = curr;
+  stepMs += (performance.now() - t0 - stepMs) * 0.05;
+  trail.push([curr[0], curr[2]]); if (trail.length > 600) trail.shift();
+}
+function project(p) {
+  const x = p[0] - target[0], y = p[1] - target[1], z = p[2] - target[2];
+  const cy = Math.cos(camYaw), sy = Math.sin(camYaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+  const x1 = x * cy - z * sy, z1 = x * sy + z * cy;
+  const y2 = y * cp + z1 * sp, z2 = z1 * cp - y * sp + dist;
+  if (z2 < 0.1) return null;
+  const f = Math.min(cv.height, cv.width * 1.2) * 1.1 / z2;
+  return [cv.width / 2 + x1 * f, cv.height * 0.55 - y2 * f, z2, f];
+}
+function line(a, b) { const pa = project(a), pb = project(b); if (!pa || !pb) return; ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); }
+function draw(t) {
+  const dt = Math.min(0.1, (t - last) / 1000); last = t;
+  if (H) { acc += dt * FPS; let n = 0; while (acc >= 1 && n < 3) { tick(); acc -= 1; n++; } if (acc > 1) acc = 0; }
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  if (curr) {
+    const a = Math.min(1, acc), fr = new Float64Array(66);
+    for (let k = 0; k < 66; k++) fr[k] = prev[k] + (curr[k] - prev[k]) * a;
+    target[0] += (fr[0] - target[0]) * 0.1; target[2] += (fr[2] - target[2]) * 0.1;
+    ctx.lineWidth = 1; ctx.strokeStyle = '#242424'; ctx.beginPath();
+    const gx = Math.round(target[0]), gz = Math.round(target[2]);
+    for (let k = -12; k <= 12; k++) for (let m = -12; m < 12; m++) { line([gx + k, 0, gz + m], [gx + k, 0, gz + m + 1]); line([gx + m, 0, gz + k], [gx + m + 1, 0, gz + k]); }
+    ctx.stroke();
+    ctx.strokeStyle = '#4a4a4a'; ctx.beginPath();
+    for (let k = 1; k < trail.length; k++) line([trail[k - 1][0], 0, trail[k - 1][1]], [trail[k][0], 0, trail[k][1]]);
+    ctx.stroke();
+    const r = Math.min(devicePixelRatio || 1, 2), c = command();
+    if (c.speed > 0) { ctx.strokeStyle = '#c9963a'; ctx.lineWidth = 2 * r; ctx.beginPath();
+      const L = 0.4 + c.speed * 0.3; line([fr[0], 0, fr[2]], [fr[0] + Math.sin(heading) * L, 0, fr[2] + Math.cos(heading) * L]); ctx.stroke(); }
+    ctx.lineCap = 'round'; ctx.lineWidth = 3 * r;
+    for (const [color, s] of [['#f4f4f4', 'c'], ['#6fb6ff', 'l'], ['#ffb56f', 'r']]) {
+      ctx.strokeStyle = color; ctx.beginPath();
+      for (let j = 1; j < 22; j++) if (SIDE(j) === s) { const p = PARENTS[j]; line([fr[p * 3], fr[p * 3 + 1], fr[p * 3 + 2]], [fr[j * 3], fr[j * 3 + 1], fr[j * 3 + 2]]); }
+      ctx.stroke();
+    }
+    const h = project([fr[39], fr[40], fr[41]]);
+    if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], h[3] * 0.1, 0, 7); ctx.fill(); }
+    hud.textContent = `${H.speed.toFixed(2)} 米/秒 · ${H.gait ? '跑' : (H.sp > 0.05 ? '走' : '站')}\n步频 ${H.cad.toFixed(2)} 步/秒\n每帧计算 ${stepMs.toFixed(1)} 毫秒`;
+  }
+  requestAnimationFrame(draw);
+}
+
+async function loadBin(url, total, onProgress) {
+  const res = await fetch(url); if (!res.ok) throw new Error(res.status);
+  if (!res.body) return res.arrayBuffer();
+  const reader = res.body.getReader(), chunks = []; let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; chunks.push(value); got += value.length; onProgress(Math.min(1, got / total)); }
+  const out = new Uint8Array(got); let o = 0; for (const c of chunks) { out.set(c, o); o += c.length; }
+  return out.buffer;
+}
+fetch('model.json', { cache: 'no-cache' }).then(r => r.json()).then(async meta => {
+  const mb = meta.bin_bytes / 1e6;
+  const buf = await loadBin(meta.bin, meta.bin_bytes, p => { $('bar').firstElementChild.style.width = (p * 100).toFixed(0) + '%'; $('loadtxt').textContent = '正在下载模型 ' + (p * mb).toFixed(1) + ' / ' + mb.toFixed(1) + ' MB'; });
+  H = new MotionRT.Model(meta, buf); start(); $('load').remove(); cv.focus();
+}).catch(e => { $('loadtxt').textContent = '模型加载失败（' + e.message + '），请刷新重试'; });
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>

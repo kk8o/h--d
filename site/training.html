@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>h--d · 训练过程</title>
+<meta name="description" content="从第一版能走的模型到现在的版本：每一步遇到了什么问题、怎么猜的、改了什么、结果如何，包括没用的实验和说错后更正的判断。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site.css?v=df51f0b367">
+</head>
+<body>
+<header class="site-header"><div class="in">
+  <a class="brand" href="./">h--d</a>
+  <nav aria-label="主导航"><ul><li><a href="./">首页</a></li><li><a href="play.html">试一试</a></li><li><a href="how.html">原理</a></li><li><a href="training.html" aria-current="page">训练过程</a></li><li><a href="eval.html">评测</a></li><li><a href="data.html">数据</a></li><li><a href="reproduce.html">复现 / 给 AI</a></li></ul></nav>
+</div></header>
+<main><p class="eyebrow">训练过程</p>
+<h1>一路上试了什么</h1>
+<p class="lede">从零到现在的版本用了大约两天、近四十次训练。下面按顺序记下每一步：当时看到了什么问题，怎么猜的，改了什么，数字变成了多少。没用的实验和猜错的地方也都在。</p>
+<p class="note">读法：每一条的“结果”都是当时量出来的数字，单位写在旁边。标 <span class="tag ok">采用</span> 的进了现在的模型，<span class="tag no">弃用</span> 的没有，<span class="tag part">部分</span> 是留了一半。</p>
+
+<h2><span class="no">01</span>先让它走起来</h2>
+<ol class="timeline">
+<li><h3><span class="code">v0</span>第一版：能走、能转、能停 <span class="tag ok">方向成立</span></h3>
+<p>两层 GRU，输入只有“想走的路线”和“当前姿态”。训练 42 分钟。</p>
+<dl><dt>结果</dt><dd>直走、转弯、绕圈、走停走都能完成，20 秒后偏离路线 0.1–0.5 米。转弯是学出来的，没有写一行“转身”的代码。</dd>
+<dt>毛病</dt><dd>动作会慢慢“化掉”：直走的摆臂 20 秒内从 23 厘米缩到 4 厘米；慢走的步幅从 45 厘米缩到 9 厘米，最后身体直立在地上滑。手和脚的配合度 0.42，真人是 0.96。</dd></dl></li>
+
+<li><h3><span class="code">v1</span>给它一个节拍 <span class="tag ok">采用</span></h3>
+<p>猜想：慢的时候“现在该迈哪只脚”有歧义，网络取了平均，于是哪只脚都不迈。</p>
+<dl><dt>改动</dt><dd>从数据里算出每一帧处在步伐周期的什么位置（相位），作为输入；同时把训练时自己接自己的长度从 1 秒加到 3 秒。</dd>
+<dt>结果</dt><dd>手脚配合 0.42 → 0.94。慢走步幅保持在 45–50 厘米。</dd>
+<dt>新问题</dt><dd>直走时摆臂越来越大（31 → 44 厘米），慢走弓着身子（前倾 10–13 度，真人 2.9 度）。</dd></dl></li>
+
+<li><h3><span class="code">v2</span>骨头在悄悄变长 <span class="tag ok">采用</span></h3>
+<p>查出来的原因：网络输出的是关节位置，没有任何东西保证骨头长度不变。慢走时脖子从 20 厘米被拉到 27.6 厘米，变了形的骨架喂回去，越走越偏。</p>
+<dl><dt>改动</dt><dd>每一帧把所有骨头沿原方向拉回标准长度再喂回去；训练数据里 58 个人的骨架也统一成同一副。</dd>
+<dt>结果</dt><dd>直走 40 秒，摆臂稳定在 26–31 厘米，前倾在 ±1 度以内。骨长零偏差。</dd>
+<dt>新问题</dt><dd>让它跑的时候它不跑，而是把走路加速成小碎步，偏离路线 9.5 米。</dd></dl></li>
+</ol>
+
+<h2><span class="no">02</span>跑不起来</h2>
+<ol class="timeline">
+<li><h3><span class="code">v3</span>两个猜想，一个有用 <span class="tag part">部分</span></h3>
+<p>猜想一：跑步片段平均只有 70 帧，3 秒的长训练片段里几乎没有跑步。猜想二：相位在训练时是给定的，运行时是它自己累加的，两边不一致。</p>
+<dl><dt>改动</dt><dd>加一档 1.6 秒的训练片段；训练时也让相位自己累加。</dd>
+<dt>结果</dt><dd>跑步还是小碎步（脚踝起落 16 厘米，真人约 43）；慢走反而变差（步幅 55 → 39 厘米）。</dd>
+<dt>结论</dt><dd>1.6 秒那一档留下了，相位自己累加弃用。</dd></dl></li>
+
+<li><h3><span class="code">—</span>逐个排除 <span class="tag no">四个猜想都不是</span></h3>
+<div class="table-wrap" tabindex="0" role="region" aria-label="被排除的四个猜想"><table>
+<thead><tr><th>猜想</th><th>怎么验的</th><th>结果</th></tr></thead><tbody>
+<tr><th>统一骨架把跑步数据弄坏了</th><td>从真实跑步片段起步，让它自己接</td><td>正常，排除</td></tr>
+<tr><th>节拍失控</th><td>把节拍固定成真实跑步的节拍</td><td>还是碎步，排除</td></tr>
+<tr><th>从走切到跑没学会</th><td>直接从跑步姿态起步</td><td>5 秒内仍退化，排除</td></tr>
+<tr><th>越跑越快超出了数据范围</th><td>加反馈把速度压回 3.5</td><td>速度准了，还是碎步，排除</td></tr>
+</tbody></table></div></li>
+
+<li><h3><span class="code">v4</span>它不知道该“跑” <span class="tag ok">采用</span></h3>
+<p>数据里走最快约 1.6 米/秒，跑约 3.6 米/秒，中间是空的。输入里只有路线有多快。对网络来说，“切换成跑”和“把走加速”都说得通。</p>
+<dl><dt>改动</dt><dd>加一个走/跑开关作为输入；运行时限制加速度（每秒最多加 1.5 米/秒），不让指令瞬间跳变。</dd>
+<dt>结果</dt><dd>脚踝起落 15 → 40–44 厘米，步幅 60 → 79 厘米（真人 80）。两处改动缺一不可。</dd>
+<dt>新问题</dt><dd>几版之间走路的设置几乎没动，慢走的前倾角却在 1.1、6.4、4.6 度之间跳。已经分不清一次改动是真有效还是运气。</dd></dl></li>
+</ol>
+
+<h2><span class="no">03</span>先弄清楚什么是运气</h2>
+<ol class="timeline">
+<li><h3><span class="code">A / B</span>同一份设置训三遍 <span class="tag ok">此后都这么做</span></h3>
+<p>两种设置各换三个随机种子。同一设置下，直走前倾从 −2.5 度到 4.6 度都有，摆臂从 23 到 35 厘米。</p>
+<dl><dt>查出的原因</dt><dd>不是训练不稳，是数据。真实数据里 14 个人的常速直走：人与人之间前倾角的标准差是 5.0 度，同一个人内部只有 1.2 度。有人摆臂 16 厘米，有人 45 厘米。输入里没有“这是谁”，网络每次训练随机落在某一种体态上。</dd></dl></li>
+
+<li><h3><span class="code">C</span>体态变成输入 <span class="tag ok">采用</span></h3>
+<dl><dt>改动</dt><dd>加两个输入：躯干前倾多少度、手臂摆多少厘米。训练时从每个片段量出来，运行时由你指定。</dd>
+<dt>结果</dt><dd>三个种子的直走前倾：0.7、0.8、0.6 度（之前六个模型是 −2.5 到 4.6）。指定前倾 8 度得到 6.8–7.6 度，指定摆臂 45 厘米得到 42–44 厘米。</dd></dl></li>
+
+<li><h3><span class="code">D</span>跑步数据太少，去找数据 <span class="tag ok">采用</span></h3>
+<p>到这里，9 次训练里仍有 2 次跑步掉回碎步。CMU 的跑步一共只有 3.6 分钟。</p>
+<dl><dt>改动</dt><dd>并入 100STYLE 数据集里 13 种接近正常走跑的风格：走 22.9 分钟，跑 13.5 分钟。</dd>
+<dt>结果</dt><dd>三个种子在 3.0、3.5、4.0 米/秒下都跑起来了，脚踝起落 39–45 厘米。</dd>
+<dt>没改善的</dt><dd>慢走步幅仍然只有 45–50 厘米（真人 59）。</dd></dl></li>
+
+<li><h3><span class="code">E</span>步频变成输入 <span class="tag ok">采用，成为基线</span></h3>
+<p>0.6 米/秒时，真人每秒迈 1.1–1.2 步，模型迈 1.3–1.5 步。回去看数据：这个速度的帧有 25 分钟，但只有 3 分钟是匀速直行，其余是转弯、起步、停下，步频从 0.8 到 1.8 都有。网络学到的正是平均值。</p>
+<dl><dt>先做便宜的验证</dt><dd>不重训，在现有模型上强行把节拍压到 1.1 步/秒：步幅立刻从 47–49 升到 53–55 厘米。猜想成立，才去改训练。</dd>
+<dt>改动</dt><dd>加一个输入：每秒迈几步。</dd>
+<dt>结果</dt><dd>慢走步频 1.23–1.27，步幅 50–56 厘米。</dd>
+<dt>意外收获</dt><dd>跑步偶尔掉进碎步的原因也找到了：步频给到 3.3 步/秒以上就会掉。数据里跑步的步频标注偏高，默认值正好压在分界线上。把跑步的默认步频下调一成后，18 次测试全部正常。</dd></dl></li>
+</ol>
+
+<h2><span class="no">04</span>脚和站立</h2>
+<ol class="timeline">
+<li><h3><span class="code">F / G</span>在训练里惩罚脚滑 <span class="tag no">弃用</span></h3>
+<p>着地的脚在地上滑：走路 0.11–0.21 米/秒，真人 0.08。</p>
+<dl><dt>改动</dt><dd>加一项损失：真实数据里着地的那只脚，它的位移要和真实值一致。训了三个模型，共 3 小时。</dd>
+<dt>结果</dt><dd>脚滑只从 0.185 降到 0.12–0.17。同时慢走步幅从 56 掉到 42–46 厘米，跑步变拖，40 秒后落后指令 2.5–3.1 米。</dd>
+<dt>结论</dt><dd>网络找到的省事办法是“少动”。</dd></dl></li>
+
+<li><h3><span class="code">钉脚</span>不训练了，在输出之后修 <span class="tag ok">采用</span></h3>
+<dl><dt>做法</dt><dd>网络说脚着地时把脚钉住，用几何方法重新摆腿（<a href="how.html">原理</a>第 07 节）。</dd>
+<dt>结果</dt><dd>走路脚滑 0.185 → 0.05–0.09 米/秒，与真人持平。跑步 0.48 → 0.27，仍是真人的两倍。</dd>
+<dt>中途</dt><dd>第一版让膝盖在起步时猛跳一下；修掉之后又发现脚被抬高了 1 厘米，悬在地面上；最后改成“够不到地面就把身体放低”。</dd></dl></li>
+
+<li><h3><span class="code">H / I</span>站着会漂走 <span class="tag ok">采用，现在的模型</span></h3>
+<p>做出实时操控之后才发现：人物停下后以每秒 5–6 厘米的速度慢慢平移。之前的测试只停 4 秒，没暴露。</p>
+<dl><dt>排除的猜想</dt><dd>三个（见下面“猜错的地方”）。</dd>
+<dt>真正的机制</dt><dd>输入里带着关节速度，“全身匀速平移、姿势不变”这个状态喂回去，输出还是它自己。而损失按全局尺度算，站着漂 5 厘米/秒只相当于走路时 4% 的误差，训练几乎不罚。</dd>
+<dt>改动</dt><dd>换一种把误差除以当时速度的损失，让慢的时候也敏感；并把站立片段被抽到的权重提高 8 倍。在基线模型上再训 2500 步。</dd>
+<dt>结果</dt><dd>走后停下的漂移中位数 6.1 → 0.9 厘米/秒。其他指标基本不变。</dd></dl></li>
+</ol>
+
+<h2><span class="no">05</span>能压到多小</h2>
+<ol class="timeline">
+<li><h3><span class="code">量化</span>32 位 → 8 位 <span class="tag ok">采用</span></h3>
+<dl><dt>结果</dt><dd>14.4 MB → 3.6 MB，所有指标只有小数点后的波动。</dd></dl></li>
+<li><h3><span class="code">宽度</span>把网络变窄 <span class="tag no">有代价</span></h3>
+<dl><dt>结果</dt><dd>隐藏层 64：拖着脚跑，不能用。128：手脚不同步，摆臂旋钮失灵。256：其他都好，但慢走步幅 48–50 厘米，训了五次都一样。</dd></dl></li>
+<li><h3><span class="code">蒸馏</span>让大模型教小模型 <span class="tag part">可行，未采用</span></h3>
+<p>猜想：小模型装不下数据里的多种做法，所以取平均。大模型对每个输入只给一个确定的答案，小模型照着学就不用平均了。</p>
+<dl><dt>结果</dt><dd>256 的慢走步幅回到 57 厘米，与大模型持平。但站立漂移从 0.9 变成 4.8 厘米/秒。再微调修站立，步幅又退回 53–55 厘米。</dd>
+<dt>结论</dt><dd>在 256 这个大小上，“慢走的细节”和“站得稳”在抢容量。线上保持 3.6 MB。</dd></dl></li>
+</ol>
+<p>压小这一段的图和完整数字在<a href="eval.html#size">评测</a>页。</p>
+
+<h2 id="mistakes"><span class="no">06</span>猜错的地方</h2>
+<p>这些判断当时都说得很肯定，后来被数字推翻。留在这里，是因为它们大概也是别人会走的弯路。</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="说错后更正的判断"><table>
+<thead><tr><th>当时以为</th><th>实际上</th><th>怎么发现的</th></tr></thead><tbody>
+<tr><th>真人摆臂约 18 厘米，模型摆得太大</th><td>那个数被片段最多的一个人拉低了，全体平均约 28 厘米。模型没问题</td><td>统计 61 个片段、14 个人各自的数值</td></tr>
+<tr><th>同样设置结果不同，是训练不稳定</th><td>是数据里人与人体态不同，网络随机学了一种</td><td>把真实数据按人分开算方差</td></tr>
+<tr><th>慢走步幅短是因为慢走数据少</th><td>慢走数据有 25 分钟，但只有 3 分钟是匀速直行，步频很散</td><td>按“匀速直行”筛选后重新统计</td></tr>
+<tr><th>慢走时手脚配合时好时坏，是缺陷</th><td>真人慢走本来就这样：配合度中位 0.64，一半的片段落在 0.22–0.78</td><td>在真实数据上算同一个指标</td></tr>
+<tr><th>第二版会跑，第三版才退步</th><td>第二版也不会。把指令从瞬间加速改成 2 秒内加速，它同样掉进碎步。之前跑起来是碰巧</td><td>换一种加速方式重测旧模型</td></tr>
+<tr><th>100STYLE 能补上快跑的数据</th><td>它是在 4.5 米见方的场地里录的，“跑”是慢跑，最快 2.6 米/秒</td><td>下载完量速度才知道。下载前没核实</td></tr>
+<tr><th>256 的跑步脚滑更低（0.17）</th><td>另外两个种子是 0.29 和 0.25。运气</td><td>补训两个种子</td></tr>
+<tr><th>256 慢走不好可能是训练方式的问题</th><td>换成和大模型完全一样的训练方式，还是 48–50 厘米</td><td>重训验证</td></tr>
+</tbody></table></div>
+<h3>站立漂移：排除的三个猜想</h3>
+<ul>
+<li><strong>网络预测的未来路线在自我强化。</strong>停下时把未来路线强制设成零，漂移只从 5.0 降到 3.8 厘米/秒。</li>
+<li><strong>停得太急，两脚没收拢。</strong>放缓减速后漂移仍有 3–6 厘米/秒；停下时两脚前后只错开 7 厘米。</li>
+<li><strong>停下时步频输入是 0，而数据里站立帧的步频约 0.5。</strong>改成 0.3 或 0.5，漂移没变。</li>
+</ul>
+<h3>工程上的事故</h3>
+<ul>
+<li><strong>上线时删掉了线上的模型文件。</strong>构建脚本有个笔误导致部署中断，紧跟着的清理命令却照常执行了。演示有大约一分钟打不开。</li>
+<li><strong>画面上下是反的。</strong>镜头投影的俯仰写反了，画面其实是从地面下方往上看的镜像。上线后才被指出来，之前地面网格看着别扭也是这个原因。</li>
+<li><strong>筛选数据的关键词写得太宽</strong>，“repeated” 命中了 “eat”；最短长度设得太高，丢掉了一批短的跑步片段。</li>
+</ul>
+
+<h2 id="open"><span class="no">07</span>还没解决的</h2>
+<ul>
+<li><strong>跑步时脚还在滑</strong>（0.28 米/秒，真人 0.13）。线索：跑步时脚踝会绕着脚趾翻转，而网络把这一段也报成了“着地”。</li>
+<li><strong>前倾旋钮偏弱</strong>：指定 8 度，实际约 5.7 度。</li>
+<li><strong>站立漂移没有到零</strong>，站定锁还留着当保险。</li>
+<li><strong>跑步的默认步频是人为下调一成的</strong>，数据里的标注本身没修。</li>
+<li><strong>线上的模型只训了一个种子。</strong>钉脚、站立微调、量化这几步都没做过多种子验证。</li>
+<li><strong>只会向前走和跑。</strong>不会后退、侧移，没有风格。100STYLE 另外 87 种风格没用上。</li>
+<li><strong>“不给节拍，让网络自己学出节奏”</strong>这个更有意思的问题被绕过去了，没有回头做。</li>
+<li><strong>1 MB 以内的模型。</strong>下一步想法是蒸馏时就把站立的约束加进去，而不是事后微调。没做。</li>
+</ul>
+<p class="dim">如果你对其中哪一条有想法，或者想自己试，<a href="reproduce.html">复现页</a>有从零开始的完整说明。</p>
+
+<div class="next"><a href="how.html">← 原理</a><a href="eval.html">评测：怎么量的，量出来多少 →</a></div>
+</main>
+<footer><div class="in">
+  <span>h--d © 2026 / Always unfinished_</span>
+  <span>一个公开的学习项目。数据来自 <a href="data.html">CMU 动捕库与 100STYLE</a>。<a href="llms.txt">llms.txt</a></span>
+</div></footer>
+<script src="charts.js?v=09a4542bb5" defer></script>
+</body>
+</html>

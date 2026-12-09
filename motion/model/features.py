@@ -1,0 +1,177 @@
+"""把世界坐标的关节位置转换成以角色自身为参照的训练特征。
+
+约定：Y 向上；角色局部坐标系以骨盆在地面的投影为原点，局部 +z 为身体朝向。
+"""
+from __future__ import annotations
+import numpy as np
+
+FPS = 30
+PAST = [-15, -10, -5]                 # 过去半秒
+FUTURE = [5, 10, 15, 20, 25, 30]      # 未来一秒
+OFFSETS = PAST + FUTURE
+N_J = 22
+L_HIP, R_HIP, L_SH, R_SH = 1, 5, 14, 18
+FEET = [3, 4, 7, 8]                    # 左踝、左趾、右踝、右趾
+FOOT_H = np.array([0.13, 0.08, 0.13, 0.08], dtype=np.float32)
+FOOT_V = 0.45                          # 米/秒，低于此速度且贴地视为着地
+D_TRAJ, D_POSE, D_ROOT, D_CONTACT = len(OFFSETS) * 4, N_J * 6, 3, 4
+D_FUT = len(FUTURE) * 4
+D_PHASE = 2                            # 输入：步伐周期的 (sin, cos)；输出多一维：周期每帧推进量
+D_GAIT = 1          # 步态开关：0 走，1 跑
+D_STYLE = 2         # 体态旋钮：躯干前倾角、摆臂幅度（按同步态人群标准化后的值）
+D_CAD = 1                             # 步频（步/秒）：同一速度下步子可大可小，必须明说
+D_IN, D_OUT = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_PHASE, D_POSE + D_ROOT + D_CONTACT + D_FUT + 1
+L_ANK, R_ANK = 3, 7
+ROOT_SIGMA = 6.0                       # 根轨迹平滑（帧）：去掉每一步的晃动，轨迹里不再带步伐节奏
+
+
+def _smooth(x, sigma=4.0):
+    r = int(sigma * 3)
+    k = np.exp(-0.5 * (np.arange(-r, r + 1) / sigma) ** 2); k /= k.sum()
+    xp = np.pad(x, [(r, r)] + [(0, 0)] * (x.ndim - 1), mode="edge")
+    return np.stack([np.convolve(xp[:, i], k, mode="valid") for i in range(x.shape[1])], 1)
+
+
+def facing(P):
+    """身体朝向的水平单位向量 (T,2)=(x,z)，由髋和肩的左右连线平滑后求垂直方向。"""
+    across = (P[:, L_HIP] - P[:, R_HIP]) + (P[:, L_SH] - P[:, R_SH])
+    ax, az = across[:, 0], across[:, 2]
+    f = _smooth(np.stack([-az, ax], 1))       # 左方向顺时针转 90 度即前方
+    return f / (np.linalg.norm(f, axis=1, keepdims=True) + 1e-8)
+
+
+def to_local(v, yaw):
+    """把世界系水平向量 (…,2) 旋转到朝向为 yaw 的局部系（局部 +z 为前）。"""
+    c, s = np.cos(yaw), np.sin(yaw)
+    return np.stack([v[..., 0] * c - v[..., 1] * s, v[..., 0] * s + v[..., 1] * c], -1)
+
+
+def to_world(v, yaw):
+    c, s = np.cos(yaw), np.sin(yaw)
+    return np.stack([v[..., 0] * c + v[..., 1] * s, -v[..., 0] * s + v[..., 1] * c], -1)
+
+
+def root_traj(P):
+    """平滑后的根位置 (T,2) 与朝向角 (T,)。"""
+    f = facing(P)
+    r = P[:, 0, [0, 2]].astype(np.float64); n = int(ROOT_SIGMA * 3); T = len(r)
+    # 两端先按末端速度线性外推再平滑，否则平滑后的根在片段首尾会滞后
+    m = max(1, min(8, T - 1)); k = np.arange(1, n + 1)[:, None]
+    v0, v1 = (r[m] - r[0]) / m, (r[-1] - r[-1 - m]) / m
+    ext = np.concatenate([r[0] - v0 * k[::-1], r, r[-1] + v1 * k])
+    return _smooth(ext, ROOT_SIGMA)[n:-n], np.unwrap(np.arctan2(f[:, 0], f[:, 1]))
+
+
+def gait_phase(P, yaw, h=0.05):
+    """步伐周期（连续递增的弧度）。以两脚踝前后位置之差过零为事件，每个事件推进半个周期。
+
+    返回 (phase, 事件数)。用带回差的阈值避免站立时的抖动被当成迈步。
+    """
+    rel = P[:, [L_ANK, R_ANK]][:, :, [0, 2]] - P[:, :1, [0, 2]]
+    z = to_local(rel, yaw[:, None])[..., 1]
+    s = z[:, 0] - z[:, 1]
+    T = len(s); state = 0; ev_t, ev_k = [], []
+    for t in range(T):
+        new = 1 if s[t] > h else (-1 if s[t] < -h else 0)
+        if new != 0 and new != state:
+            k = t
+            while k > 0 and (s[k - 1] > 0) == (new > 0): k -= 1          # 回溯到真正过零的位置
+            tc = k - s[k] / (s[k] - s[k - 1]) if k > 0 and s[k] != s[k - 1] else float(k)
+            if not ev_t or tc > ev_t[-1] + 1e-6:
+                ev_t.append(tc); ev_k.append(0 if new > 0 else 1)
+            state = new
+    if len(ev_t) < 2:
+        return np.zeros(T), len(ev_t)
+    ph = np.array([np.pi * (i + ev_k[0]) for i in range(len(ev_t))])
+    ev_t = np.array(ev_t); t = np.arange(T, dtype=np.float64)
+    out = np.interp(t, ev_t, ph)
+    r0 = (ph[1] - ph[0]) / (ev_t[1] - ev_t[0]); r1 = (ph[-1] - ph[-2]) / (ev_t[-1] - ev_t[-2])
+    out = np.where(t < ev_t[0], ph[0] - r0 * (ev_t[0] - t), out)
+    out = np.where(t > ev_t[-1], ph[-1] + r1 * (t - ev_t[-1]), out)
+    return out, len(ev_t)
+
+
+def cadence(phase, n=30):
+    """每帧附近约 1 秒内的平均步频（步/秒）。"""
+    d = np.diff(phase, append=phase[-1] + (phase[-1] - phase[-2])) * FPS / np.pi
+    k = np.ones(min(n, len(d)))
+    return np.convolve(d, k, "same") / np.convolve(np.ones(len(d)), k, "same")
+
+
+def style_raw(P):
+    """一个片段的体态：躯干前倾角（度，正为前倾）、摆臂幅度（厘米，手腕相对肩的前后摆动范围）。"""
+    f = facing(P); yaw = np.arctan2(f[:, 0], f[:, 1]); rel = P - P[:, :1]
+    z = to_local(rel[:, :, [0, 2]], yaw[:, None])[..., 1]
+    lean = np.degrees(np.arctan2(z[:, 12], rel[:, 12, 1])).mean()
+    p2p = lambda v: np.percentile(v, 95) - np.percentile(v, 5)
+    return np.array([lean, (p2p(z[:, 16] - z[:, 14]) + p2p(z[:, 20] - z[:, 18])) / 2 * 100], np.float32)
+
+
+def extract(P, gait=0, style=(0.0, 0.0)):
+    """P: (T,22,3) -> (x, y)，长度 T-1；片段里迈步事件不足两次时返回 None。"""
+    T = len(P)
+    root, yaw = root_traj(P)
+    phase, n_ev = gait_phase(P, yaw)
+    if n_ev < 2:
+        return None
+    # 两端按末端速度外推，保证短片段也有完整的轨迹窗口
+    pad = 32
+    v0, v1 = (root[min(5, T - 1)] - root[0]) / max(1, min(5, T - 1)), (root[-1] - root[-min(6, T)]) / max(1, min(5, T - 1))
+    k = np.arange(1, pad + 1)[:, None]
+    root_e = np.concatenate([root[0] - v0 * k[::-1], root, root[-1] + v1 * k])
+    yaw_e = np.concatenate([np.full(pad, yaw[0]), yaw, np.full(pad, yaw[-1])])
+
+    # 局部姿态
+    rel = P.astype(np.float64).copy()
+    rel[:, :, 0] -= root[:, None, 0]; rel[:, :, 2] -= root[:, None, 1]
+    lxz = to_local(rel[:, :, [0, 2]], yaw[:, None])
+    lpos = np.stack([lxz[..., 0], rel[..., 1], lxz[..., 1]], -1)            # (T,22,3)
+    vel = np.zeros_like(P, dtype=np.float64); vel[1:] = (P[1:] - P[:-1]) * FPS; vel[0] = vel[1]
+    vxz = to_local(vel[:, :, [0, 2]], yaw[:, None])
+    lvel = np.stack([vxz[..., 0], vel[..., 1], vxz[..., 1]], -1)
+    pose = np.concatenate([lpos.reshape(T, -1), lvel.reshape(T, -1)], 1)     # (T,132)
+
+    # 轨迹窗口
+    idx = np.arange(T)[:, None] + np.array(OFFSETS)[None] + pad              # (T,9)
+    tp = to_local(root_e[idx] - root[:, None], yaw[:, None])                 # 位置
+    dy = yaw_e[idx] - yaw[:, None]
+    td = np.stack([np.sin(dy), np.cos(dy)], -1)                              # 朝向
+    traj = np.concatenate([tp, td], -1).reshape(T, -1)                       # (T,36)
+    nf = len(FUTURE)
+    fut = np.concatenate([tp[:, -nf:], td[:, -nf:]], -1).reshape(T, -1)      # (T,24)
+
+    # 根节点位移（从 t 到 t+1，在 t 的局部系中表达）
+    droot = np.zeros((T, 3))
+    droot[:-1, :2] = to_local(root[1:] - root[:-1], yaw[:-1])
+    droot[:-1, 2] = yaw[1:] - yaw[:-1]
+
+    foot_speed = np.linalg.norm(vel[:, FEET], axis=-1)
+    contact = ((P[:, FEET, 1] < FOOT_H) & (foot_speed < FOOT_V)).astype(np.float32)
+
+    ph_in = np.stack([np.sin(phase), np.cos(phase)], 1)
+    dphase = np.diff(phase)[:, None]
+    cad = cadence(phase)[:, None]
+    x = np.concatenate([traj, pose, np.full((T, D_GAIT), float(gait)), np.tile(np.asarray(style, np.float32), (T, 1)), cad, ph_in], 1)[:-1]
+    y = np.concatenate([pose[1:], droot[:-1], contact[1:], fut[1:], dphase], 1)
+    return x.astype(np.float32), y.astype(np.float32)
+
+
+def canon_lengths(P, parents, mirror_idx):
+    """标准骨长：全体数据的平均值，并取左右对称。返回长度 22 的数组（第 0 项无意义）。"""
+    par = np.asarray(parents)
+    bl = np.zeros(len(par)); bl[1:] = np.linalg.norm(P[:, 1:] - P[:, par[1:]], axis=-1).mean(0)
+    return ((bl + bl[np.asarray(mirror_idx)]) / 2).astype(np.float32)
+
+
+def project(P, parents, lengths):
+    """把姿态 (...,22,3) 的每根骨头沿原方向拉回标准长度（从骨盆向外逐级处理）。"""
+    out = np.array(P, dtype=np.float64, copy=True)
+    for j in range(1, len(parents)):
+        d = P[..., j, :] - P[..., parents[j], :]
+        out[..., j, :] = out[..., parents[j], :] + d / (np.linalg.norm(d, axis=-1, keepdims=True) + 1e-9) * lengths[j]
+    return out.astype(P.dtype)
+
+
+def mirror(P, mirror_idx):
+    Q = P[:, mirror_idx].copy(); Q[..., 0] *= -1
+    return Q

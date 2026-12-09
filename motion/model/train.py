@@ -1,0 +1,275 @@
+"""训练第一版行走模型：循环网络，输入期望轨迹和当前姿态，输出下一帧姿态。
+
+用法: python model/train.py [--steps 20000] [--hidden 512] [--out runs/v0]
+"""
+from __future__ import annotations
+import argparse, os, sys, time, json
+import numpy as np
+import torch, torch.nn as nn, torch.nn.functional as Fn
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import features as F
+
+
+class Net(nn.Module):
+    def __init__(self, hidden=512, layers=2):
+        super().__init__()
+        self.enc = nn.Sequential(nn.Linear(F.D_IN, hidden), nn.ELU())
+        self.gru = nn.GRU(hidden, hidden, num_layers=layers, batch_first=True)
+        # 步伐周期信号在输出层再接入一次，避免它在网络深处被冲淡
+        self.dec = nn.Sequential(nn.Linear(hidden + F.D_PHASE, hidden), nn.ELU(), nn.Linear(hidden, F.D_OUT))
+
+    def step(self, x, h=None):
+        o, h = self.gru(self.enc(x).unsqueeze(1), h)
+        return self.dec(torch.cat([o.squeeze(1), x[:, -F.D_PHASE:]], 1)), h
+
+
+def build(dataset, val_frac=0.06, seed=0):
+    d = np.load(dataset)
+    P, st, gaits, mir = d["pos"], d["starts"], d["gaits"], d["mirror"]
+    cw = d["weight"] if "weight" in d else np.where(gaits > 0, 8.0, 1.0)      # 每个片段被抽到的权重
+    canon = F.canon_lengths(P, d["parents"], mir)      # 所有片段统一成同一副骨架
+    rng = np.random.default_rng(seed)
+    clips = []
+    for i in range(len(gaits)):
+        c = F.project(P[st[i]:st[i + 1]], d["parents"], canon)
+        c[:, :, 1] -= np.percentile(c[:, [4, 8], 1], 2)   # 骨长变了，重新对齐地面
+        clips.append(c)
+    sty = np.stack([F.style_raw(c) for c in clips])
+    # 体态按"同一步态的人群"标准化：0 表示这种步态下的平均体态
+    sstat = {g: (sty[gaits == g].mean(0), sty[gaits == g].std(0)) for g in (0, 1)}
+    val = set(rng.choice(len(gaits), int(len(gaits) * val_frac), replace=False).tolist())
+    parts = {"train": ([], [], [], [], []), "val": ([], [], [], [], [])}
+    for i in range(len(gaits)):
+        c = clips[i]; g_ = int(gaits[i]); z_ = (sty[i] - sstat[g_][0]) / sstat[g_][1]
+        for clip in (c, F.mirror(c, mir)):
+            r = F.extract(clip, g_, z_)
+            if r is None: continue
+            x, y = r
+            xs, ys, lens, gs, vs = parts["val" if i in val else "train"]
+            xs.append(x); ys.append(y); lens.append(len(x)); gs.append(int(gaits[i]))
+            vs.append(float(cw[i]))
+    out = {k: (np.concatenate(v[0]), np.concatenate(v[1]), np.array(v[2]), np.array(v[3]), np.array(v[4])) for k, v in parts.items()}
+    # 各速度下"匀速直行"的典型步频，生成时作为默认值
+    CC = F.D_TRAJ + F.D_POSE + F.D_GAIT + F.D_STYLE
+    X, Y = out["train"][0], out["train"][1]; gcol = X[:, F.D_TRAJ + F.D_POSE]
+    k = np.ones(15) / 15
+    spd = np.convolve(np.linalg.norm(Y[:, F.D_POSE:F.D_POSE + 2], axis=1) * F.FPS, k, "same")
+    turn = np.abs(np.convolve(Y[:, F.D_POSE + 2] * F.FPS, k, "same"))      # 先平均再取绝对值：跑步时躯干左右扭动不算转弯
+    curve = []
+    for g_, edges in ((0, np.arange(0.3, 2.01, 0.2)), (1, np.arange(1.2, 4.61, 0.4))):
+        pts = [(0.0, 0.0)] if g_ == 0 else []
+        for lo, hi in zip(edges[:-1], edges[1:]):
+            m = (gcol == g_) & (spd >= lo) & (spd < hi) & (turn < 0.2)
+            if m.sum() >= 200: pts.append(((lo + hi) / 2, float(np.median(X[m, CC]))))
+        pts = np.array(pts); pts[:, 1] = np.maximum.accumulate(pts[:, 1])      # 步频随速度只增不减
+        c = np.full((12, 2), np.nan); c[:len(pts)] = pts; curve.append(c)
+    out["cad_curve"] = np.stack(curve)
+    out["bone_len"] = canon; out["style_stats"] = np.stack([np.stack(sstat[0]), np.stack(sstat[1])])   # (步态, 均值/标准差, 2)
+    return out
+
+
+def windows(lens, gaits, speeds, L):
+    off = np.concatenate([[0], np.cumsum(lens)])
+    starts, w = [], []
+    for i, n in enumerate(lens):
+        if n < L: continue
+        s = np.arange(0, n - L + 1)
+        starts.append(off[i] + s); w.append(np.full(len(s), speeds[i]))   # speeds 这一列现在存的是抽样权重
+    return np.concatenate(starts), np.concatenate(w)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dataset", default="dataset/locomotion2.npz")
+    ap.add_argument("--out", default="runs/v0")
+    ap.add_argument("--steps", type=int, default=20000)
+    ap.add_argument("--batch", type=int, default=256)
+    ap.add_argument("--len", type=int, default=30)
+    ap.add_argument("--long", type=int, default=90, help="长序列的帧数，与短序列各占一半")
+    ap.add_argument("--mid", type=int, default=48, help="中等长度序列：多数跑步片段不足 3 秒，只能进这一档")
+    ap.add_argument("--self_phase", type=int, default=0, help="训练时步伐周期由模型自己累加（试过，慢走变差，默认关）")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--proj", type=int, default=1, help="自己接自己时先把骨长拉回标准值再喂回（与生成时一致）")
+    ap.add_argument("--hidden", type=int, default=512)
+    ap.add_argument("--skate", type=float, default=0.0, help="着地时脚的世界位移、脚高与真实值的偏差的损失权重（试过 1.0 和 0.3：脚滑只降一点，步幅和速度跟随变差，默认关）")
+    ap.add_argument("--lr", type=float, default=1e-3)
+    ap.add_argument("--rootrel", type=float, default=0.0, help="根位移的相对误差损失：按当时的真实速度归一，站着不动时的一点漂移也会被重罚")
+    ap.add_argument("--stand_boost", type=float, default=1.0, help="平均速度低于 0.15 米/秒的训练窗口被抽到的权重倍数（站立帧只占约百分之四）")
+    ap.add_argument("--init", default="", help="从已有模型继续训练（微调）")
+    ap.add_argument("--p_self_min", type=float, default=0.0, help="自接概率的下限；微调时设 1")
+    ap.add_argument("--teacher", default="", help="蒸馏：老师模型的目录。学生每一步看到什么输入，老师也看同样的输入，学生学老师的输出")
+    ap.add_argument("--distill", type=float, default=1.0, help="向老师学的损失权重（给了 --teacher 才生效）")
+    ap.add_argument("--rootrel_data", type=int, default=0, help="蒸馏时相对根位移损失以真实数据为准（默认以老师为准）")
+    ap.add_argument("--data_w", type=float, default=1.0, help="向真实数据学的损失权重；蒸馏时可调低")
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    torch.manual_seed(a.seed)        # 只影响网络初始值和抽样顺序；验证集划分固定不变
+
+    data = build(a.dataset)
+    Xtr, Ytr, ltr, gtr, vtr = data["train"]; Xva, Yva, lva, gva, vva = data["val"]
+    C0, C1 = F.D_POSE + F.D_ROOT, F.D_POSE + F.D_ROOT + F.D_CONTACT      # 着地标签所在的列
+    x_mean, x_std = Xtr.mean(0), np.maximum(Xtr.std(0), 0.02)
+    y_mean, y_std = Ytr.mean(0), np.maximum(Ytr.std(0), 0.02)
+    y_mean[C0:C1], y_std[C0:C1] = 0, 1
+    T = lambda v: torch.tensor(v, dtype=torch.float32, device=dev)
+    xm, xs, ym, ys = T(x_mean), T(x_std), T(y_mean), T(y_std)
+    Xtr_t, Ytr_t = (T(Xtr) - xm) / xs, (T(Ytr) - ym) / ys
+    Xva_t, Yva_t = (T(Xva) - xm) / xs, (T(Yva) - ym) / ys
+    st_tr, w_tr = windows(ltr, gtr, vtr, a.len); st_va, _ = windows(lva, gva, vva, a.long)
+    st_tr_t, w_tr_t, st_va_t = torch.tensor(st_tr, device=dev), T(w_tr), torch.tensor(st_va, device=dev)
+    st_lg, w_lg = windows(ltr, gtr, vtr, a.long)
+    st_lg_t, w_lg_t = torch.tensor(st_lg, device=dev), T(w_lg)
+    st_md, w_md = windows(ltr, gtr, vtr, a.mid)
+    if a.stand_boost != 1.0:
+        cs = np.concatenate([[0.0], np.cumsum(np.linalg.norm(Ytr[:, F.D_POSE:F.D_POSE + 2], axis=1) * F.FPS)])
+        for st_, w_, L_ in ((st_tr, w_tr, a.len), (st_md, w_md, a.mid), (st_lg, w_lg, a.long)):
+            slow = (cs[st_ + L_] - cs[st_]) / L_ < 0.15
+            w_[slow] *= a.stand_boost
+            print(f"{L_} 帧窗口中站立的占 {slow.mean()*100:.1f}%，加权后占 {w_[slow].sum()/w_.sum()*100:.1f}%", flush=True)
+        w_tr_t, w_lg_t = T(w_tr), T(w_lg)
+    st_md_t, w_md_t = torch.tensor(st_md, device=dev), T(w_md)
+    for nm, L in (("短", a.len), ("中", a.mid), ("长", a.long)):
+        n_run = sum(1 for n, g in zip(ltr, gtr) if g and n >= L)
+        print(f"{nm}序列 {L} 帧：可用跑步片段 {n_run}", flush=True)
+    print("体态统计 走: 前倾 %.1f±%.1f 度 摆臂 %.1f±%.1f 厘米；跑: 前倾 %.1f±%.1f 摆臂 %.1f±%.1f" % tuple(np.stack([data["style_stats"][:, 0], data["style_stats"][:, 1]], -1).reshape(-1)), flush=True)
+    for g_, nm in ((0, "走"), (1, "跑")):
+        c = data["cad_curve"][g_]; c = c[~np.isnan(c[:, 0])]
+        print(f"默认步频（{nm}）: " + " ".join(f"{v:.1f}米/秒→{f:.2f}" for v, f in c), flush=True)
+    print(f"设备 {dev}；训练帧 {len(Xtr)}，验证帧 {len(Xva)}；训练窗口 {len(st_tr)}，验证窗口 {len(st_va)}", flush=True)
+
+    net = Net(a.hidden).to(dev)
+    if a.init:
+        ck0 = torch.load(os.path.join(a.init, "model.pt"), weights_only=False); net.load_state_dict(ck0["state"])
+        # 沿用原模型的归一化统计，否则权重对不上
+        x_mean, x_std, y_mean, y_std = ck0["x_mean"], ck0["x_std"], ck0["y_mean"], ck0["y_std"]
+        xm, xs, ym, ys = T(x_mean), T(x_std), T(y_mean), T(y_std)
+        Xtr_t, Ytr_t = (T(Xtr) - xm) / xs, (T(Ytr) - ym) / ys; Xva_t, Yva_t = (T(Xva) - xm) / xs, (T(Yva) - ym) / ys
+        print("从", a.init, "继续训练", flush=True)
+    teacher = None
+    if a.teacher:
+        ckt = torch.load(os.path.join(a.teacher, "model.pt"), weights_only=False)
+        teacher = Net(ckt["hidden"]).to(dev); teacher.load_state_dict(ckt["state"]); teacher.eval()
+        for p_ in teacher.parameters(): p_.requires_grad_(False)
+        # 学生用老师的归一化统计，两者才能吃同一份输入、比同一种输出
+        x_mean, x_std, y_mean, y_std = ckt["x_mean"], ckt["x_std"], ckt["y_mean"], ckt["y_std"]
+        xm, xs, ym, ys = T(x_mean), T(x_std), T(y_mean), T(y_std)
+        Xtr_t, Ytr_t = (T(Xtr) - xm) / xs, (T(Ytr) - ym) / ys; Xva_t, Yva_t = (T(Xva) - xm) / xs, (T(Yva) - ym) / ys
+        print("老师", a.teacher, "隐藏层", ckt["hidden"], flush=True)
+    n_par = sum(p.numel() for p in net.parameters())
+    print(f"参数量 {n_par/1e6:.2f} 百万", flush=True)
+    opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=1e-4)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=a.steps, pct_start=0.05)
+    wcol = torch.ones(F.D_OUT, device=dev)
+    wcol[F.D_POSE:C0] = 3.0          # 根位移最重要：错了会越走越歪
+    wcol[C1:] = 0.5
+    wcol[-1] = 3.0                   # 步伐周期的推进量
+    ar, ar_lg, ar_md = torch.arange(a.len, device=dev), torch.arange(a.long, device=dev), torch.arange(a.mid, device=dev)
+    PH = slice(F.D_IN - F.D_PHASE, F.D_IN); GT = slice(F.D_TRAJ + F.D_POSE, F.D_IN - F.D_PHASE)
+    PS = slice(F.D_TRAJ, F.D_TRAJ + F.D_POSE)
+    par = [int(v) for v in np.load(a.dataset)["parents"]]; blen = T(data["bone_len"])
+    anc = np.zeros((F.N_J, F.N_J), np.float32)
+    for j in range(F.N_J):
+        k = j
+        while k >= 0: anc[j, k] = 1; k = par[k]
+    anc = T(anc); par[0] = 0
+    pose_in_scale = (ys[:F.D_POSE] / xs[PS]), ((ym[:F.D_POSE] - xm[PS]) / xs[PS])
+
+    FJ = torch.tensor(F.FEET, device=dev)
+
+    def foot_move(p_prev, p_next, dr):
+        """脚在世界里一帧的位移（在前一帧的局部系里表达）。p_*: (B,132) 原始单位；dr: (B,3) 根位移。"""
+        a = p_prev[:, :F.N_J * 3].reshape(-1, F.N_J, 3)[:, FJ]; b = p_next[:, :F.N_J * 3].reshape(-1, F.N_J, 3)[:, FJ]
+        c, s_ = torch.cos(dr[:, 2:3]), torch.sin(dr[:, 2:3])
+        x = c * b[..., 0] + s_ * b[..., 2] + dr[:, 0:1]; z = -s_ * b[..., 0] + c * b[..., 2] + dr[:, 1:2]
+        return torch.stack([x - a[..., 0], b[..., 1] - a[..., 1], z - a[..., 2]], -1), b[..., 1]
+
+    def rollout(X, Y, p_self, noise=0.0, distill=0.0):
+        """X,Y: (B,L,D)。p_self: 用模型自己上一步输出作为姿态输入的概率。"""
+        B = X.shape[0]; h = None; ht = None; pose = X[:, 0, PS]; loss_m = loss_c = 0.0; dw = a.data_w if distill else 1.0
+        true_phi = lambda t: torch.atan2(X[:, t, -2] * xs[-2] + xm[-2], X[:, t, -1] * xs[-1] + xm[-1])
+        phi = true_phi(0)
+        for t in range(X.shape[1]):
+            ph = (torch.stack([torch.sin(phi), torch.cos(phi)], 1) - xm[PH]) / xs[PH]
+            inp = torch.cat([X[:, t, :F.D_TRAJ], pose, X[:, t, GT], ph], 1)
+            if noise: inp = inp + noise * torch.randn_like(inp)
+            out, h = net.step(inp, h)
+            tgt = Y[:, t]
+            mse = ((out - tgt) ** 2 * wcol)
+            loss_m = loss_m + dw * (mse[:, :C0].mean() + mse[:, C1:].mean())
+            loss_c = loss_c + dw * Fn.binary_cross_entropy_with_logits(out[:, C0:C1], tgt[:, C0:C1])
+            if distill:
+                with torch.no_grad(): tout, ht = teacher.step(inp, ht)
+                mt = ((out - tout) ** 2 * wcol)
+                loss_m = loss_m + distill * (mt[:, :C0].mean() + mt[:, C1:].mean())
+                loss_c = loss_c + distill * Fn.binary_cross_entropy_with_logits(out[:, C0:C1], torch.sigmoid(tout[:, C0:C1]))
+                if not a.rootrel_data: tgt = tout          # 下面的相对根位移损失也以老师为准（--rootrel_data 1 则以真实数据为准）
+            raw = out[:, :F.D_POSE] * ys[:F.D_POSE] + ym[:F.D_POSE]
+            if a.rootrel:
+                dp = (out[:, F.D_POSE:F.D_POSE + 2] * ys[F.D_POSE:F.D_POSE + 2] + ym[F.D_POSE:F.D_POSE + 2]) * F.FPS
+                dt_ = (tgt[:, F.D_POSE:F.D_POSE + 2] * ys[F.D_POSE:F.D_POSE + 2] + ym[F.D_POSE:F.D_POSE + 2]) * F.FPS
+                loss_m = loss_m + a.rootrel * (((dp - dt_) ** 2).sum(1) / (dt_.norm(dim=1) + 0.15) ** 2).mean()
+            if a.skate:
+                # 着地的脚：从上一帧（喂进来的姿态）到这一帧（输出）在世界里的位移、以及脚高，都要和真实一致
+                un = lambda v, m_, s__: v * s__ + m_
+                mv, hy = foot_move(un(pose, xm[PS], xs[PS]), raw, un(out[:, F.D_POSE:C0], ym[F.D_POSE:C0], ys[F.D_POSE:C0]))
+                mv_t, hy_t = foot_move(un(X[:, t, PS], xm[PS], xs[PS]), un(tgt[:, :F.D_POSE], ym[:F.D_POSE], ys[:F.D_POSE]), un(tgt[:, F.D_POSE:C0], ym[F.D_POSE:C0], ys[F.D_POSE:C0]))
+                con = tgt[:, C0:C1]
+                sk = (con * (((mv - mv_t) * F.FPS / 0.15) ** 2).sum(-1)).mean() + (con * ((hy - hy_t) / 0.03) ** 2).mean()
+                loss_m = loss_m + a.skate * sk
+            if t + 1 < X.shape[1]:
+                if a.proj:
+                    q = raw[:, :F.N_J * 3].reshape(B, F.N_J, 3)
+                    dv = q - q[:, par]; off = dv / (dv.norm(dim=2, keepdim=True) + 1e-6) * blen[None, :, None]
+                    off = torch.cat([q[:, :1], off[:, 1:]], 1)             # 骨盆保持原位，其余关节 = 沿途各骨的标准长度向量之和
+                    raw = torch.cat([torch.einsum("jk,bkc->bjc", anc, off).reshape(B, -1), raw[:, F.N_J * 3:]], 1)
+                    own = (raw - xm[PS]) / xs[PS]
+                else:
+                    own = out[:, :F.D_POSE] * pose_in_scale[0] + pose_in_scale[1]
+                use = (torch.rand(B, 1, device=X.device) < p_self).float()
+                pose = use * own + (1 - use) * X[:, t + 1, PS]
+                # 步伐周期也由模型自己累加（与生成时一致），这样它推进得不准会在后续姿态上受罚
+                own_phi = phi + torch.clamp(out[:, -1] * ys[-1] + ym[-1], 0.0, 0.6)
+                phi = torch.where(use[:, 0] > 0, own_phi, true_phi(t + 1)) if a.self_phase else true_phi(t + 1)
+        n = X.shape[1]
+        return loss_m / n, loss_c / n
+
+    def evaluate():
+        net.eval(); out = {}
+        with torch.no_grad():
+            idx = st_va_t[torch.randperm(len(st_va_t), device=dev)[:1024]][:, None] + ar_lg
+            X, Y = Xva_t[idx], Yva_t[idx]
+            for name, p in (("给标准答案", 0.0), ("自己接自己", 1.0)):
+                m, c = rollout(X, Y, p); out[name] = (m.item(), c.item())
+        net.train(); return out
+
+    t0 = time.time(); log = []
+    for step in range(1, a.steps + 1):
+        frac = step / a.steps
+        p_self = max(a.p_self_min, float(np.clip((frac - 0.1) / 0.5, 0, 1)))
+        if step % 3 == 0:
+            idx = st_tr_t[torch.multinomial(w_tr_t, a.batch, replacement=True)][:, None] + ar
+        elif step % 3 == 1:
+            idx = st_md_t[torch.multinomial(w_md_t, a.batch * 3 // 4, replacement=True)][:, None] + ar_md
+        else:
+            idx = st_lg_t[torch.multinomial(w_lg_t, a.batch // 2, replacement=True)][:, None] + ar_lg
+        m, c = rollout(Xtr_t[idx], Ytr_t[idx], p_self, noise=0.03, distill=a.distill if teacher is not None else 0.0)
+        loss = m + 0.2 * c
+        opt.zero_grad(set_to_none=True); loss.backward()
+        nn.utils.clip_grad_norm_(net.parameters(), 1.0); opt.step(); sched.step()
+        if step % 1000 == 0 or step == 1:
+            ev = evaluate()
+            rec = dict(step=step, p_self=round(p_self, 2), train=round(m.item(), 4),
+                       val_tf=round(ev["给标准答案"][0], 4), val_ar=round(ev["自己接自己"][0], 4), secs=round(time.time() - t0))
+            log.append(rec)
+            print(f"步 {step:6d} 自接概率 {p_self:.2f} 训练 {m.item():.4f} | 验证(给标准答案) {ev['给标准答案'][0]:.4f} "
+                  f"验证(自己接自己) {ev['自己接自己'][0]:.4f} | {time.time()-t0:.0f} 秒", flush=True)
+    torch.save({"state": net.state_dict(), "hidden": a.hidden, "x_mean": x_mean, "x_std": x_std,
+                "y_mean": y_mean, "y_std": y_std, "params": n_par, "d_in": F.D_IN, "style_stats": data["style_stats"], "bone_len": data["bone_len"], "cad_curve": data["cad_curve"]}, os.path.join(a.out, "model.pt"))
+    json.dump(log, open(os.path.join(a.out, "log.json"), "w"), indent=1)
+    print("已保存", os.path.join(a.out, "model.pt"), flush=True)
+
+
+if __name__ == "__main__":
+    main()

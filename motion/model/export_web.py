@@ -1,0 +1,68 @@
+"""把训练好的模型导出给浏览器：viewer/model.bin（全部权重，float32）+ viewer/model.json（说明与起步状态）。
+
+用法: python model/export_web.py --run runs/s_E2
+"""
+from __future__ import annotations
+import argparse, os, sys, json, math
+import numpy as np, torch
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import features as F
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--run", default="runs/s_E2")
+    ap.add_argument("--dataset", default="dataset/locomotion.npz")
+    ap.add_argument("--out", default="viewer")
+    ap.add_argument("--bits", type=int, default=8, help="8 = 量化（体积约四分之一，评测无差别）；32 = 原始 float32")
+    a = ap.parse_args()
+    ck = torch.load(os.path.join(a.run, "model.pt"), weights_only=False)
+    assert ck["d_in"] == F.D_IN
+    order = ["enc.0.weight", "enc.0.bias"]
+    for l in (0, 1): order += [f"gru.weight_ih_l{l}", f"gru.weight_hh_l{l}", f"gru.bias_ih_l{l}", f"gru.bias_hh_l{l}"]
+    order += ["dec.0.weight", "dec.0.bias", "dec.2.weight", "dec.2.bias"]
+    blob, tensors, off = [], {}, 0
+    if a.bits == 32:
+        for k in order:
+            w = ck["state"][k].cpu().numpy().astype("<f4")
+            tensors[k] = {"offset": off, "shape": list(w.shape)}; blob.append(w.reshape(-1)); off += w.size
+        np.concatenate(blob).tofile(os.path.join(a.out, "model.bin")); nbytes = off * 4
+    else:
+        # 8 位：权重矩阵每行一个比例（与 model/quantize.py 相同），存 int8 + 每行比例 float32；偏置仍是 float32。offset 以字节计
+        q = 2 ** (a.bits - 1) - 1; assert a.bits == 8
+        for k in order:
+            w = ck["state"][k].cpu().numpy().astype("<f4")
+            if w.ndim == 2:
+                sc = np.maximum(np.abs(w).max(1, keepdims=True), 1e-12) / q
+                qi = np.clip(np.round(w / sc), -q, q).astype(np.int8)
+                tensors[k] = {"offset": off, "shape": list(w.shape), "q": 1, "scale": off + qi.size}
+                blob += [qi.tobytes(), sc.astype("<f4").tobytes()]; off += qi.size + sc.size * 4
+            else:
+                tensors[k] = {"offset": off, "shape": list(w.shape)}; blob.append(w.tobytes()); off += w.size * 4
+        open(os.path.join(a.out, "model.bin"), "wb").write(b"".join(blob)); nbytes = off
+
+    # 起步状态：与 generate.py 相同，从真实行走片段 5_01 的第 20 帧开始
+    d = np.load(a.dataset); P, st, names = d["pos"], d["starts"], list(d["names"])
+    c = P[st[names.index("5_01")]:st[names.index("5_01") + 1]]
+    canon = ck["bone_len"]
+    c = F.project(c, d["parents"], canon); c[:, :, 1] -= np.percentile(c[:, [4, 8], 1], 2)
+    x0, _ = F.extract(c); t0 = 20; r0, y0 = F.root_traj(c)
+    PS = slice(F.D_TRAJ, F.D_TRAJ + F.D_POSE)
+    cc = [x[~np.isnan(x[:, 0])].tolist() for x in ck["cad_curve"]]
+    fl = lambda v: [round(float(x), 6) for x in np.asarray(v).reshape(-1)]
+    meta = dict(
+        hidden=int(ck["hidden"]), d_in=F.D_IN, d_out=F.D_OUT, n_j=F.N_J, fps=F.FPS, past=F.PAST, future=F.FUTURE,
+        d_traj=F.D_TRAJ, d_pose=F.D_POSE, tensors=tensors, bits=a.bits,
+        x_mean=fl(ck["x_mean"]), x_std=fl(ck["x_std"]), y_mean=fl(ck["y_mean"]), y_std=fl(ck["y_std"]),
+        style_mean=fl(ck["style_stats"][0, 0]), style_std=fl(ck["style_stats"][0, 1]), cad_curve=cc,
+        bone_len=fl(canon), parents=[int(v) for v in d["parents"]], joints=[str(n) for n in d["joints"]] if "joints" in d else None,
+        init=dict(pose=fl(x0[t0, PS]), phase=math.atan2(float(x0[t0, -2]), float(x0[t0, -1])),
+                  hist=[[float(r0[k, 0]), float(r0[k, 1]), float(y0[k])] for k in range(t0 - 15, t0 + 1)]),
+    )
+    json.dump(meta, open(os.path.join(a.out, "model.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    print("已导出", round(nbytes / 1e6, 2), "MB，", a.bits, "位；来源", a.run)
+
+
+if __name__ == "__main__":
+    main()

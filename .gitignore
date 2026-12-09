@@ -1,0 +1,20 @@
+# 环境、原始数据、处理后的数据集、训练产物
+.venv/
+__pycache__/
+motion/data/raw/
+motion/dataset/
+motion/runs/
+# 由脚本生成的查看器数据和模型副本（线上用的模型在 site/）
+motion/viewer/rollouts.js
+motion/viewer/samples.js
+motion/viewer/model.bin
+motion/viewer/model.json
+# 与服务器相关的部署文件
+deploy/deploy.sh
+deploy/*.nginx.conf
+# 本机与杂项
+.claude/
+_extract/
+*.zip
+reports/
+research_notes/
