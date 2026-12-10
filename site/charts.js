@@ -17,7 +17,7 @@
     '脚着地时还在滑多快': 'How fast the foot still slides while on the ground',
     '模型自己判断"脚着地"的那些帧里，脚在地面上的平均移动速度（米/秒）。理想值不是 0：真实数据的着地标注本身就带一点滑动。': 'Average speed of the foot over the ground (m/s) in the frames where the model itself says the foot is in contact. The ideal is not 0: the contact labels in the real data include a little sliding too.',
     '米/秒': 'm/s', '厘米/秒': 'cm/s', '步/秒': 'steps/s', '厘米': 'cm', '分钟': 'min',
-    '走路在钉脚之后和真实数据持平；跑步仍是真实数据的两倍多，还没解决。': 'After foot locking, walking matches the real data. Running is still more than twice the real data. Not solved.',
+    '钉脚之后，走路和跑步都和真实数据差不多。上一版模型的跑步是 0.28，是真实数据的两倍多。': 'After foot locking, both walking and running are about the same as the real data. The previous model was at 0.28 for running, more than twice the real data.',
     '十次里的中位数': 'Median of ten trials', '十次里最差的一次': 'Worst of ten trials', '修之前': 'Before the fix', '修之后': 'After the fix',
     '站着不动时的漂移': 'Drift while standing still',
     '走一段后把指令速度设为 0，量站定后人物的平移速度（厘米/秒）。关掉"站定锁"测的，量的是模型本身。': 'Walk for a while, set the commanded speed to 0, then measure how fast the figure keeps sliding once it has stopped (cm/s). Measured with the stand lock off, so this is the model itself.',
@@ -228,16 +228,16 @@
         table: { head: ['步数', '自接比例', '给标准答案', '自己接自己', '用时（秒）'], rows: b.map(r => [String(r.step), r.p_self, r.val_tf, r.val_ar, String(r.secs)]) } }];
     },
     skate(d) {
-      const k = 'cur_q8', cats = ['走路', '跑步'];
+      const k = 'live_q8', cats = ['走路', '跑步'];
       const s = [{ name: '模型原始输出', color: C.s1, values: [E(d, k, '走路脚滑_钉脚前'), E(d, k, '跑步脚滑_钉脚前')] }, { name: '钉脚之后', color: C.s2, values: [E(d, k, '走路脚滑_钉脚后'), E(d, k, '跑步脚滑_钉脚后')] }, { name: '真实动捕数据', color: C.s3, values: [d.refs.skate_walk, d.refs.skate_run] }];
       return [bars, { title: '脚着地时还在滑多快', sub: '模型自己判断"脚着地"的那些帧里，脚在地面上的平均移动速度（米/秒）。理想值不是 0：真实数据的着地标注本身就带一点滑动。', cats, series: s, yMax: 0.5, yLabel: '米/秒', unit: '米/秒',
-        caption: '走路在钉脚之后和真实数据持平；跑步仍是真实数据的两倍多，还没解决。',
+        caption: '钉脚之后，走路和跑步都和真实数据差不多。上一版模型的跑步是 0.28，是真实数据的两倍多。',
         table: { head: ['', ...s.map(x => x.name)], rows: cats.map((c, i) => [c, ...s.map(x => x.values[i])]) } }];
     },
     stand(d) {
       const cats = ['十次里的中位数', '十次里最差的一次'], g = (k, m) => E(d, k, m);
-      const s = [{ name: '修之前', color: C.s1, values: [g('base', '站立漂移_中位_厘米每秒'), g('base', '站立漂移_最大_厘米每秒')] }, { name: '修之后', color: C.s2, values: [g('cur', '站立漂移_中位_厘米每秒'), g('cur', '站立漂移_最大_厘米每秒')] }];
-      return [bars, { title: '站着不动时的漂移', sub: '走一段后把指令速度设为 0，量站定后人物的平移速度（厘米/秒）。关掉"站定锁"测的，量的是模型本身。', cats, series: s, yMax: 8, yLabel: '厘米/秒', unit: '厘米/秒',
+      const s = [{ name: '修之前', color: C.s1, values: [g('live_base', '站立漂移_中位_厘米每秒'), g('live_base', '站立漂移_最大_厘米每秒')] }, { name: '修之后', color: C.s2, values: [g('live', '站立漂移_中位_厘米每秒'), g('live', '站立漂移_最大_厘米每秒')] }];
+      return [bars, { title: '站着不动时的漂移', sub: '走一段后把指令速度设为 0，量站定后人物的平移速度（厘米/秒）。关掉"站定锁"测的，量的是模型本身。', cats, series: s, yMax: 10, yLabel: '厘米/秒', unit: '厘米/秒',
         caption: '修法是换一种对站立更敏感的损失，并让站立片段在训练里被抽到的次数变多，在原模型上再训练 2500 步。',
         table: { head: ['', ...s.map(x => x.name)], rows: cats.map((c, i) => [c, ...s.map(x => x.values[i])]) } }];
     },

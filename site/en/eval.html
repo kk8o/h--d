@@ -88,15 +88,16 @@
 <p>Only sidestepping to the left was measured. Sidestepping to the right was confirmed to work when the control page was wired up (the speed keeps up), but its foot sliding was not measured. Diagonal movement and changes of direction were not tested.</p>
 
 <h2 id="skate"><span class="no">04</span>Feet</h2>
-<p>The charts and tables from here to section 06 were made on the <strong>previous live model</strong> (trained only on the original two hours of data, one seed). Foot locking, the standing fine-tune and the compression experiments have not been redone on the new model.</p>
 <figure data-chart="skate" class="wide"></figure>
-<p>The previous model's running foot sliding of 0.28 was most likely bad luck: three seeds retrained on the same old data give 0.16–0.23, and the model now live is at 0.14.</p>
-<p>Foot locking has two more costs. They show in the numbers, but nobody has looked closely at whether they are noticeable: when walking, the pelvis is about 1.5 cm lower on average; and the peak knee acceleration is about 1.8 times what it is without foot locking.</p>
+<p>The chart shows the model that is live now. The previous model's running foot sliding was 0.28, most likely bad luck: three seeds retrained on the same old data give 0.16–0.23.</p>
+<p>Foot locking has two more costs (measured on the previous model). They show in the numbers, but nobody has looked closely at whether they are noticeable: when walking, the pelvis is about 1.5 cm lower on average; and the peak knee acceleration is about 1.8 times what it is without foot locking.</p>
 
 <h2 id="stand"><span class="no">05</span>Standing</h2>
 <figure data-chart="stand" class="wide"></figure>
+<p>The chart shows the live model before and after the fix (before quantization). After the fix it still drifts a little over 1 cm per second, more than the previous model (median 0.7). On the web page a separate "stand lock" hides it.</p>
 
 <h2 id="size"><span class="no">06</span>What is lost when it is made smaller</h2>
+<p>The experiments in this section were run on the <strong>previous live model</strong> (trained on the first two hours of data only) and have not been redone on the new one. The live model has the same file size and uses the same quantization.</p>
 <figure data-chart="size" class="wide"></figure>
 <p><strong>8-bit quantization comes for free.</strong> For each weight matrix, find the largest value in each row and scale that row to integers from −127 to 127. For models of all four sizes, every metric changes only in the decimal places between before and after quantization. The trajectories before and after quantization are not identical frame by frame (running the same commands for 30 seconds, joint positions differ by up to 9 cm), because the tiny differences in each frame add up, but statistically there is no difference.</p>
 <p><strong>Making the network narrower has a cost, and the cost is very specific.</strong></p>
@@ -133,6 +134,6 @@
   <span>h--d © 2026 / Always unfinished_</span>
   <span>An open learning project. Data from the <a href="data.html">CMU mocap database and 100STYLE</a>. <a href="https://github.com/kk8o/h--d">Source</a> · <a href="https://github.com/kk8o/h--d/issues">Discuss</a> · <a href="llms.txt">llms.txt</a></span>
 </div></footer>
-<script src="../charts.js?v=4248cf97e2" defer></script>
+<script src="../charts.js?v=4d48a07868" defer></script>
 </body>
 </html>

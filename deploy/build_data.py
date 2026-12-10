@@ -22,7 +22,8 @@ runs = dict(base="s_E2", cur="s_I4", cur_q8="s_I4_q8", h512="z_h512", h512_q8="z
 out["eval"] = {k: {m: (None if isinstance(v, float) and v != v else v) for m, v in ev(r).items()} for k, r in runs.items()}
 
 # 线上模型（实验 002 的种子 1，8 位量化）。"cur" 那一组是上一版线上模型，训练过程和压缩实验都是在它上面做的，所以留着
-out["eval"]["live_q8"] = {m: (None if isinstance(v, float) and v != v else v) for m, v in ev("e002_s1_q8").items()}
+for _k, _r in (("live_q8", "e002_s1_q8"), ("live", "e002_s1"), ("live_base", "e002_s1_base")):      # live_base：修站立之前的那一版
+    out["eval"][_k] = {m: (None if isinstance(v, float) and v != v else v) for m, v in ev(_r).items()}
 # 后退、侧移四个场景（experiments/002）：线上模型，加上实验组、对照组各三个种子的范围。键写成"场景_指标"，网页表格按键取数
 e2 = lambda r: json.load(open(os.path.join(R, r, "eval002.json"), encoding="utf-8"))
 SC, ME = ("后退走", "后退跑", "侧走", "侧跑"), ("速度跟随", "朝向最大偏转_度", "脚滑", "同模型向前的脚滑", "骨盆高度", "脚间距_95")
