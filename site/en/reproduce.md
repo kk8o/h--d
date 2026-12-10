@@ -263,7 +263,7 @@ Met but not solved in the original project: sideways-run foot sliding improved o
 ## 11. Unsolved problems (you are welcome to try)
 
 - Foot sliding in forward running varies between 0.14 and 0.28 across seeds, and the reason is unclear. A clue: the stage of running where the ankle rolls over the toe is judged as contact by the model.
-- Foot sliding in sideways running; reversed arm–leg coordination in slow walking (see section 10).
+- Foot sliding in sideways running; at very slow walking speeds the arms barely swing and are out of step with the legs (see section 10).
 - Diagonal movement, and transitions between directions.
 - The reaction to being pushed.
 - The accuracy of the posture knobs changes with the seed (asking for 8 degrees of forward lean gives 5.7–7.5).

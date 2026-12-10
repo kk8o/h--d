@@ -18,7 +18,7 @@
 <h2><span class="no">01</span>What this is, and what it isn't</h2>
 <p>This is a learning project started from scratch, made by one person and an AI coding assistant working together. The goal is modest: to understand what is actually hard about “getting a neural network to learn to walk”, and to write the process down as it happened.</p>
 <p>It is not a paper and claims no new method; the network architecture is the kind that has been around for thirty years. It is not a product either. It is a lab record with all the numbers and all the detours, written for people who want to understand the same thing.</p>
-<p>It is still far from finished. The feet slide when it runs sideways, it cannot move diagonally, in slow walking the arms and legs are coordinated the wrong way round, and when standing it needs a rule to keep it from drifting away. All of this is written up on these pages.</p>
+<p>It is still far from finished. The feet slide when it runs sideways, it cannot move diagonally, at very slow walking speeds the arms barely swing and the little swing there is falls out of step with the legs, and when standing it needs a rule to keep it from drifting away. All of this is written up on these pages.</p>
 
 <h2><span class="no">02</span>Where to start</h2>
 <div class="cards">
@@ -41,7 +41,7 @@
 <h2><span class="no">04</span>Questions still open</h2>
 <ul>
 <li>The feet still slide when running sideways. Forward running is close to real people in this version, but it differs by a factor of two between seeds, and the reason is unclear.</li>
-<li>In slow walking, arm–leg coordination is reversed in two seeds out of three.</li>
+<li>At very slow walking speeds (0.6 m/s and below) the arms barely swing, and the little swing there is does not line up with the legs, in two seeds out of three.</li>
 <li>What happens when it is pushed. It was tried once with no visible change, but that test did not tell the model about the push.</li>
 <li>Whether it can learn the rhythm of walking by itself, without being told the beat.</li>
 <li>When the model is squeezed under 1 MB, only one of two things can be kept: the detail of slow walking, or standing steadily.</li>
