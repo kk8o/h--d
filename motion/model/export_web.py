@@ -23,6 +23,7 @@ def main():
     for l in (0, 1): order += [f"gru.weight_ih_l{l}", f"gru.weight_hh_l{l}", f"gru.bias_ih_l{l}", f"gru.bias_hh_l{l}"]
     order += ["dec.0.weight", "dec.0.bias", "dec.2.weight", "dec.2.bias"]
     blob, tensors, off = [], {}, 0
+    os.makedirs(a.out, exist_ok=True)
     if a.bits == 32:
         for k in order:
             w = ck["state"][k].cpu().numpy().astype("<f4")
@@ -51,6 +52,10 @@ def main():
     PS = slice(F.D_TRAJ, F.D_TRAJ + F.D_POSE)
     cc = [x[~np.isnan(x[:, 0])].tolist() for x in ck["cad_curve"]]
     fl = lambda v: [round(float(x), 6) for x in np.asarray(v).reshape(-1)]
+    extra = {}
+    if "cad_curve_dir" in ck:      # 步态 × 方向（前/后/侧）各一条"速度→步频"曲线；没数据的是空表，运行时退回向前的曲线
+        extra["cad_curve_dir"] = [[x[~np.isnan(x[:, 0])].tolist() for x in g] for g in ck["cad_curve_dir"]]
+    if ck.get("ctrl_sigma"): extra["ctrl_sigma"] = float(ck["ctrl_sigma"])
     meta = dict(
         hidden=int(ck["hidden"]), d_in=F.D_IN, d_out=F.D_OUT, n_j=F.N_J, fps=F.FPS, past=F.PAST, future=F.FUTURE,
         d_traj=F.D_TRAJ, d_pose=F.D_POSE, tensors=tensors, bits=a.bits,
@@ -59,6 +64,7 @@ def main():
         bone_len=fl(canon), parents=[int(v) for v in d["parents"]], joints=[str(n) for n in d["joints"]] if "joints" in d else None,
         init=dict(pose=fl(x0[t0, PS]), phase=math.atan2(float(x0[t0, -2]), float(x0[t0, -1])),
                   hist=[[float(r0[k, 0]), float(r0[k, 1]), float(y0[k])] for k in range(t0 - 15, t0 + 1)]),
+        **extra,
     )
     json.dump(meta, open(os.path.join(a.out, "model.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print("已导出", round(nbytes / 1e6, 2), "MB，", a.bits, "位；来源", a.run)

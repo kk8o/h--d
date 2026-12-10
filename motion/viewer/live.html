@@ -29,23 +29,27 @@
 <header>
   <strong>h--d</strong><span>实时操控</span>
   <a href="index.html">← 回到片段查看器</a>
+  <span id="models" style="margin-left:auto;display:flex;gap:10px"></span>
 </header>
 <canvas id="c" tabindex="0"></canvas>
-<div id="hud">正在加载模型（14 MB）……</div>
+<div id="hud">正在加载模型……</div>
 <div id="panel">
   <label>走路速度 <output id="o_walk"></output><input id="walk" type="range" min="0.4" max="2.0" step="0.05" value="1.3"></label>
   <label>跑步速度 <output id="o_run"></output><input id="run" type="range" min="2.4" max="4.2" step="0.1" value="3.5"></label>
   <label>躯干前倾 <output id="o_lean"></output><input id="lean" type="range" min="-6" max="12" step="0.5" value="2"></label>
   <label>摆臂幅度 <output id="o_swing"></output><input id="swing" type="range" min="8" max="50" step="1" value="25"></label>
+  <label>后退速度（锁定朝向时）<output id="o_back"></output><input id="back" type="range" min="0.3" max="1.0" step="0.05" value="0.6"></label>
+  <label>侧移速度（锁定朝向时）<output id="o_strafe"></output><input id="strafe" type="range" min="0.2" max="0.7" step="0.05" value="0.4"></label>
   <label>步频 <output id="o_cad"></output><input id="cad" type="range" min="0.7" max="1.3" step="0.02" value="1"></label>
   <div class="row">
+    <button id="strafeb" aria-pressed="false">锁定朝向</button>
     <button id="cruise" aria-pressed="false">巡航</button>
     <button id="lockb" aria-pressed="true">钉脚</button>
     <button id="defaults">恢复默认</button>
     <button id="reset">重置人物</button>
   </div>
 </div>
-<div id="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向键：朝镜头里的那个方向走 · 按住 <kbd>Shift</kbd> 跑 · <kbd>空格</kbd> 巡航（一直走，A/D 转向）· 拖动旋转视角，滚轮缩放</div>
+<div id="keys"><span id="k_free"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向键：朝镜头里的那个方向走 · 按住 <kbd>Shift</kbd> 跑 · <kbd>空格</kbd> 巡航（一直走，A/D 转向）· <kbd>F</kbd> 锁定朝向（后退、侧移）</span><span id="k_lock" hidden>朝向已锁定：<kbd>W</kbd> 前进 <kbd>S</kbd> 后退 <kbd>A</kbd> 向人物左边侧移 <kbd>D</kbd> 向右侧移 · <kbd>Q</kbd><kbd>E</kbd> 转身 · 按住 <kbd>Shift</kbd> 跑 · <kbd>F</kbd> 解除锁定</span> · 拖动旋转视角，滚轮缩放</div>
 <script src="runtime.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -55,15 +59,16 @@ const SIDE = j => (j >= 1 && j <= 4) || (j >= 14 && j <= 17) ? 'l' : ((j >= 5 &&
 const FPS = 30;
 let H = null, prev = null, curr = null, acc = 0, last = 0, trail = [], stepMs = 0;
 let camYaw = 0.6, pitch = 0.35, dist = 6, target = [0, 0.9, 0];
-let heading = 0, cruise = false, footlock = true;
+let heading = 0, cruise = false, footlock = true, strafe = false;
 const keys = new Set();
-const sliders = { walk: v => v.toFixed(2) + ' 米/秒', run: v => v.toFixed(1) + ' 米/秒', lean: v => v.toFixed(1) + ' 度', swing: v => v.toFixed(0) + ' 厘米', cad: v => (v === 1 ? '自动' : '自动 × ' + v.toFixed(2)) };
+const sliders = { walk: v => v.toFixed(2) + ' 米/秒', run: v => v.toFixed(1) + ' 米/秒', lean: v => v.toFixed(1) + ' 度', swing: v => v.toFixed(0) + ' 厘米', back: v => `走 ${v.toFixed(2)} · 跑 ${(v * 1.5).toFixed(2)}`, strafe: v => `走 ${v.toFixed(2)} · 跑 ${(v * 2.5).toFixed(2)}`, cad: v => (v === 1 ? '自动' : '自动 × ' + v.toFixed(2)) };
 const val = id => +$(id).value;
 function showSliders() { for (const id in sliders) $('o_' + id).textContent = sliders[id](val(id)); }
 for (const id in sliders) $(id).oninput = showSliders;
 showSliders();
 function toggle(btn, v) { btn.setAttribute('aria-pressed', v); }
-$('cruise').onclick = () => { cruise = !cruise; toggle($('cruise'), cruise); cv.focus(); };
+$('cruise').onclick = () => { cruise = !cruise; toggle($('cruise'), cruise); if (cruise && strafe) $('strafeb').click(); cv.focus(); };
+$('strafeb').onclick = () => { strafe = !strafe; toggle($('strafeb'), strafe); $('k_free').hidden = strafe; $('k_lock').hidden = !strafe; if (strafe && cruise) $('cruise').click(); cv.focus(); };
 $('lockb').onclick = () => { footlock = !footlock; toggle($('lockb'), footlock); cv.focus(); };
 $('defaults').onclick = () => { for (const id in sliders) $(id).value = $(id).defaultValue; showSliders(); cv.focus(); };
 $('reset').onclick = () => { if (H) start(); cv.focus(); };
@@ -72,7 +77,8 @@ const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1],
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT') return;
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) $('cruise').click(); return; }
-  if (MOVE[e.code] || e.code.startsWith('Shift')) { keys.add(e.code); e.preventDefault(); }
+  if (e.code === 'KeyF') { if (!e.repeat) $('strafeb').click(); return; }
+  if (MOVE[e.code] || e.code.startsWith('Shift') || e.code === 'KeyQ' || e.code === 'KeyE') { keys.add(e.code); e.preventDefault(); }
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
@@ -90,6 +96,14 @@ function command() {
   for (const k of keys) if (MOVE[k]) { ix += MOVE[k][0]; iz += MOVE[k][1]; }
   const running = keys.has('ShiftLeft') || keys.has('ShiftRight');
   let speed = 0;
+  if (strafe) {                                   // 锁定朝向：身体朝向只由 Q/E 改变；WASD 相对身体前后左右移动。一次只走一个方向（侧移优先），斜向没有训练数据
+    heading += ((keys.has('KeyQ') ? 1 : 0) - (keys.has('KeyE') ? 1 : 0)) * (Math.PI / 2) / FPS;
+    let move = heading, gait = running ? 1 : 0;
+    if (ix) { speed = val('strafe') * (running ? 2.5 : 1); move = heading - ix * Math.PI / 2; }      // 人物左手边 = 朝向角 + 90°
+    else if (iz < 0) { speed = val('back') * (running ? 1.5 : 1); move = heading + Math.PI; }
+    else if (iz > 0) speed = running ? val('run') : val('walk');
+    return { speed, heading, move, gait, lean: val('lean'), swing: val('swing'), cadScale: val('cad'), footlock };
+  }
   if (cruise) {                                   // 巡航：一直往前走，左右键转向
     heading += ix * (Math.PI / 2) / FPS; speed = running ? val('run') : val('walk');
     if (iz < 0) speed = 0;
@@ -144,7 +158,9 @@ function draw(t) {
     // 指令方向
     const r = devicePixelRatio || 1, c = command();
     if (c.speed > 0) { ctx.strokeStyle = '#c9963a'; ctx.lineWidth = 2 * r; ctx.beginPath();
-      const L = 0.4 + c.speed * 0.3; line([fr[0], 0, fr[2]], [fr[0] + Math.sin(heading) * L, 0, fr[2] + Math.cos(heading) * L]); ctx.stroke(); }
+      const L = 0.4 + c.speed * 0.3, md = c.move != null ? c.move : heading; line([fr[0], 0, fr[2]], [fr[0] + Math.sin(md) * L, 0, fr[2] + Math.cos(md) * L]); ctx.stroke(); }
+    if (strafe) { ctx.strokeStyle = '#8a8a8a'; ctx.lineWidth = 2 * r; ctx.beginPath();      // 锁定的朝向
+      line([fr[0], 0, fr[2]], [fr[0] + Math.sin(heading) * 0.5, 0, fr[2] + Math.cos(heading) * 0.5]); ctx.stroke(); }
     ctx.lineCap = 'round'; ctx.lineWidth = 3 * r;
     for (const [color, s] of [['#f4f4f4', 'c'], ['#6fb6ff', 'l'], ['#ffb56f', 'r']]) {
       ctx.strokeStyle = color; ctx.beginPath();
@@ -153,12 +169,16 @@ function draw(t) {
     }
     const h = project([fr[39], fr[40], fr[41]]);
     if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], cv.height * 0.11 / h[2], 0, 7); ctx.fill(); }
-    hud.textContent = `速度 ${H.speed.toFixed(2)} 米/秒（指令 ${H.sp.toFixed(2)}）\n步态 ${H.gait ? '跑' : '走'} · 步频 ${H.cad.toFixed(2)} 步/秒\n每步计算 ${stepMs.toFixed(1)} 毫秒${cruise ? '\n巡航中' : ''}`;
+    hud.textContent = `速度 ${H.speed.toFixed(2)} 米/秒（指令 ${H.sp.toFixed(2)}）\n步态 ${H.gait ? '跑' : '走'} · 方向 ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n每步计算 ${stepMs.toFixed(1)} 毫秒${cruise ? '\n巡航中' : ''}${strafe ? '\n朝向已锁定' : ''}\n模型 ${MODELS[MK][0]}${strafe && !H.m.cad_curve_dir ? '（没学过后退和侧移）' : ''}`;
   }
   requestAnimationFrame(draw);
 }
 
-Promise.all([fetch('model.json').then(r => r.json()), fetch('model.bin').then(r => r.arrayBuffer())]).then(([meta, buf]) => {
+// 可选的模型：?m=s0 / s1 / s2 是实验 002 实验组的三个种子，?m=old 是 viewer/ 下之前导出的模型
+const MODELS = { s1: ['实验 002 种子 1', 'e002/s1/'], s2: ['实验 002 种子 2', 'e002/s2/'], s0: ['实验 002 种子 0', 'e002/s0/'], old: ['之前导出的模型', ''] };
+const MK = MODELS[new URLSearchParams(location.search).get('m')] ? new URLSearchParams(location.search).get('m') : 's1', BASE = MODELS[MK][1];
+for (const k in MODELS) { const a = document.createElement('a'); a.href = '?m=' + k; a.textContent = MODELS[k][0]; if (k === MK) a.style.color = '#f4f4f4'; $('models').append(a); }
+Promise.all([fetch(BASE + 'model.json').then(r => r.json()), fetch(BASE + 'model.bin').then(r => r.arrayBuffer())]).then(([meta, buf]) => {
   H = new MotionRT.Model(meta, buf); start(); window.__H = H; cv.focus();
 }).catch(e => { hud.textContent = '模型加载失败：' + e.message + '\n先运行 python model/export_web.py'; });
 requestAnimationFrame(draw);
