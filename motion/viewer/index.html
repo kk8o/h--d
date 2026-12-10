@@ -45,7 +45,7 @@ document.getElementById('play').onclick = e => { playing = !playing; e.target.te
 seek.oninput = () => { frame = +seek.value; };
 let drag = null;
 cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); };
-cv.onpointermove = e => { if (!drag) return; yaw -= (e.clientX - drag[0]) * 0.008; pitch = Math.max(-0.1, Math.min(1.5, pitch + (e.clientY - drag[1]) * 0.006)); drag = [e.clientX, e.clientY]; };
+cv.onpointermove = e => { if (!drag) return; yaw += (e.clientX - drag[0]) * 0.008; pitch = Math.max(-0.1, Math.min(1.5, pitch + (e.clientY - drag[1]) * 0.006)); drag = [e.clientX, e.clientY]; };
 cv.onpointerup = () => { drag = null; };
 cv.onwheel = e => { e.preventDefault(); dist = Math.max(2, Math.min(40, dist * (1 + Math.sign(e.deltaY) * 0.1))); };
 
@@ -59,7 +59,7 @@ function project(p) {
   const y2 = y * cp + z1 * sp, z2 = z1 * cp - y * sp + dist;
   if (z2 < 0.1) return null;
   const f = cv.height * 1.1 / z2;
-  return [cv.width / 2 + x1 * f, cv.height * 0.55 - y2 * f, z2];
+  return [cv.width / 2 - x1 * f, cv.height * 0.55 - y2 * f, z2];
 }
 function line(a, b) { const pa = project(a), pb = project(b); if (!pa || !pb) return; ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); }
 function joint(fr, j) { return [fr[j * 3], fr[j * 3 + 1], fr[j * 3 + 2]]; }

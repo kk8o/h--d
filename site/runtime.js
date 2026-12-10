@@ -139,16 +139,32 @@
       this.hist = I.hist.map(h => h.slice());
       const last = this.hist[this.hist.length - 1];
       this.root = [last[0], last[1]]; this.yaw = last[2]; this.yaw0 = this.yaw;
-      this.sp = speed; this.fut = null; this.gait = 0; this.cad = 0; this.speed = 0;
+      this.sp = speed; this.fut = null; this.gait = 0; this.cad = 0; this.speed = 0; this.vel = [0, 0]; this.dc = 0;
     }
-    cadOf(v, g) { return interp(v, this.m.cad_curve[g]) * (g ? 0.9 : 1); }      // 跑步默认步频下调一成，见 生成脚本
-    // cmd: {speed 米/秒, heading 世界朝向(弧度), lean 度, swing 厘米, cadScale 步频倍数, cadence 直接指定步频(可选), footlock}
+    // dc 方向类：0 向前、1 后退、2 侧向。没有这个方向的曲线（旧模型，或数据太少）就退回向前的曲线
+    cadOf(v, g, dc = 0) {
+      const d = this.m.cad_curve_dir, c = d && d[g][dc].length >= 2 ? d[g][dc] : this.m.cad_curve[g];
+      return interp(v, c) * (g && !dc ? 0.9 : 1);                                 // 向前跑的默认步频下调一成，见 生成脚本
+    }
+    // cmd: {speed 米/秒, heading 世界朝向(弧度), lean 度, swing 厘米, cadScale 步频倍数, cadence 直接指定步频(可选), footlock,
+    //       move 移动方向(世界, 弧度；可选，不给就是朝 heading 走), gait 指定步态 0 走 1 跑(可选，不给就按速度 2.2 米/秒分)}
     step(cmd) {
       const m = this.m, fps = m.fps, DP = m.d_pose, DT = m.d_traj, NJ = m.n_j, NF = this.NF;
-      this.sp += clamp(cmd.speed - this.sp, -4.0 / fps, 1.5 / fps);               // 速度不能瞬间跳变
-      const sp = this.sp, th = cmd.heading, yaw = this.yaw, x = this.x;
+      const th = cmd.heading, yaw = this.yaw, x = this.x;
+      let dv, dc = 0;
+      if (cmd.move == null) {
+        this.sp += clamp(cmd.speed - this.sp, -4.0 / fps, 1.5 / fps);             // 速度不能瞬间跳变
+        dv = [Math.sin(th), Math.cos(th)]; this.vel = [dv[0] * this.sp, dv[1] * this.sp];
+      } else {                                                                    // 移动方向与朝向分开：速度按向量渐变，换方向时先减速再加速
+        const tx = Math.sin(cmd.move) * cmd.speed, tz = Math.cos(cmd.move) * cmd.speed, v = this.vel;
+        const ex = tx - v[0], ez = tz - v[1], e = Math.hypot(ex, ez), lim = (cmd.speed < this.sp ? 4.0 : 1.5) / fps, s = e > lim ? lim / e : 1;
+        v[0] += ex * s; v[1] += ez * s; this.sp = Math.hypot(v[0], v[1]);
+        dv = this.sp > 1e-6 ? [v[0] / this.sp, v[1] / this.sp] : [Math.sin(cmd.move), Math.cos(cmd.move)];
+        const fwd = dv[0] * Math.sin(th) + dv[1] * Math.cos(th);                  // 移动方向在"指令朝向"上的分量
+        dc = fwd > 0.7071 ? 0 : (fwd < -0.7071 ? 1 : 2);
+      }
+      const sp = this.sp;
       const past = m.past.map(o => { const h = this.hist[this.hist.length + o - 1]; const p = toLocal(h[0] - this.root[0], h[1] - this.root[1], yaw); return [p[0], p[1], Math.sin(h[2] - yaw), Math.cos(h[2] - yaw)]; });
-      const dv = [Math.sin(th), Math.cos(th)];
       const fut = this.tau.map((tau, i) => {
         let p = toLocal(dv[0] * sp * tau, dv[1] * sp * tau, yaw), d = [Math.sin(th - yaw), Math.cos(th - yaw)];
         if (this.fut) {                                                           // 与模型上一步的预测混合：越远的点越听指令
@@ -162,8 +178,8 @@
       let k = 0;
       for (const q of past.concat(fut)) for (const v of q) x[k++] = v;
       for (let i = 0; i < DP; i++) x[k++] = this.pose[i];
-      const gait = sp > 2.2 ? 1 : 0;
-      const cad = cmd.cadence != null ? cmd.cadence : this.cadOf(sp, gait) * (cmd.cadScale || 1);
+      const gait = cmd.gait != null ? (sp > 1e-6 ? cmd.gait : 0) : (sp > 2.2 ? 1 : 0);
+      const cad = cmd.cadence != null ? cmd.cadence : this.cadOf(sp, gait, dc) * (cmd.cadScale || 1);
       x[k++] = gait;
       x[k++] = ((cmd.lean != null ? cmd.lean : 2.0) - m.style_mean[0]) / m.style_std[0];
       x[k++] = ((cmd.swing != null ? cmd.swing : 25.0) - m.style_mean[1]) / m.style_std[1];
@@ -193,7 +209,7 @@
         this.W[j * 3] = q[0] + this.root[0]; this.W[j * 3 + 1] = pose[j * 3 + 1]; this.W[j * 3 + 2] = q[1] + this.root[1];
       }
       if (cmd.footlock !== false) this.lock.apply(this.W, this.con);
-      this.gait = gait; this.cad = cad;
+      this.gait = gait; this.cad = cad; this.dc = dc;
       return this.W;
     }
   }

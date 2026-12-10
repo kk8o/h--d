@@ -32,7 +32,9 @@
   #help { position: fixed; left: 16px; bottom: 14px; right: 16px; color: var(--dim); }
   kbd { border: 1px solid #404040; padding: 0 5px; color: var(--fg); }
   #touch { position: fixed; left: 0; right: 0; bottom: 44px; display: none; justify-content: center; gap: 10px; }
-  #touch button { min-width: 64px; padding: 14px 10px; touch-action: none; user-select: none; }
+  #touch { gap: 6px; }
+  #touch button { min-width: 50px; padding: 14px 8px; touch-action: none; user-select: none; }
+  body:not(.lock) .only-lock, body.lock .only-free { display: none !important; }
   #load { position: fixed; inset: 46px 0 0 0; display: grid; place-content: center; text-align: center; color: var(--dim); gap: 10px; }
   #bar { width: 240px; height: 2px; background: var(--line); }
   #bar i { display: block; height: 100%; width: 0; background: var(--fg); }
@@ -65,32 +67,37 @@
   <label><span class="zh">跑步速度</span><span class="en">Run speed</span> <output id="o_run"></output><input id="run" type="range" min="2.4" max="4.2" step="0.1" value="3.5"></label>
   <label><span class="zh">躯干前倾</span><span class="en">Forward lean</span> <output id="o_lean"></output><input id="lean" type="range" min="-6" max="12" step="0.5" value="2"></label>
   <label><span class="zh">摆臂幅度</span><span class="en">Arm swing</span> <output id="o_swing"></output><input id="swing" type="range" min="8" max="50" step="1" value="25"></label>
+  <label><span class="zh">后退速度</span><span class="en">Backward speed</span> <output id="o_back"></output><input id="back" type="range" min="0.3" max="1.0" step="0.05" value="0.6"></label>
+  <label><span class="zh">侧移速度</span><span class="en">Sideways speed</span> <output id="o_strafe"></output><input id="strafe" type="range" min="0.2" max="0.7" step="0.05" value="0.4"></label>
   <label><span class="zh">步频</span><span class="en">Cadence</span> <output id="o_cad"></output><input id="cad" type="range" min="0.7" max="1.3" step="0.02" value="1"></label>
   <div class="row">
+    <button id="lockb" aria-pressed="false"><span class="zh">锁定朝向</span><span class="en">Lock facing</span></button>
     <button id="cruise" aria-pressed="false"><span class="zh">巡航</span><span class="en">Cruise</span></button>
     <button id="defaults"><span class="zh">默认</span><span class="en">Defaults</span></button>
     <button id="reset"><span class="zh">重置</span><span class="en">Reset</span></button>
   </div>
 </details>
 <div id="touch">
-  <button data-k="KeyA"><span class="zh">左转</span><span class="en">Left</span></button><button id="t_go"><span class="zh">走</span><span class="en">Go</span></button><button data-k="KeyD"><span class="zh">右转</span><span class="en">Right</span></button><button id="t_run" aria-pressed="false"><span class="zh">跑</span><span class="en">Run</span></button>
+  <button class="only-free" data-k="KeyA" data-cruise><span class="zh">左转</span><span class="en">Left</span></button><button class="only-free" id="t_go"><span class="zh">走</span><span class="en">Go</span></button><button class="only-free" data-k="KeyD" data-cruise><span class="zh">右转</span><span class="en">Right</span></button>
+  <button class="only-lock" data-k="KeyA"><span class="zh">左移</span><span class="en">Left</span></button><button class="only-lock" data-k="KeyW"><span class="zh">前</span><span class="en">Fwd</span></button><button class="only-lock" data-k="KeyS"><span class="zh">后</span><span class="en">Back</span></button><button class="only-lock" data-k="KeyD"><span class="zh">右移</span><span class="en">Right</span></button>
+  <button id="t_run" aria-pressed="false"><span class="zh">跑</span><span class="en">Run</span></button><button id="t_lock" aria-pressed="false"><span class="zh">锁向</span><span class="en">Lock</span></button>
 </div>
-<div id="help"><span class="zh"><span class="kb"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 朝画面里的方向走 · 按住 <kbd>Shift</kbd> 跑 · <kbd>空格</kbd> 巡航（A/D 转向）· </span>拖动旋转视角 · 没有预先录好的动画，每一帧都是神经网络当场算出来的</span><span class="en"><span class="kb"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk in that direction on screen · hold <kbd>Shift</kbd> to run · <kbd>Space</kbd> cruise (A/D to steer) · </span>drag to rotate the view · no pre-recorded animation: every frame is computed by the neural network on the spot</span></div>
+<div id="help"><span class="zh"><span class="kb only-free"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 朝画面里的方向走 · 按住 <kbd>Shift</kbd> 跑 · <kbd>空格</kbd> 巡航（A/D 转向）· <kbd>F</kbd> 锁定朝向（后退、侧移）· </span><span class="kb only-lock">朝向已锁定：<kbd>W</kbd> 前进 <kbd>S</kbd> 后退 <kbd>A</kbd><kbd>D</kbd> 向人物的左右侧移 · <kbd>Q</kbd><kbd>E</kbd> 转身 · 按住 <kbd>Shift</kbd> 跑 · <kbd>F</kbd> 解除 · </span>拖动旋转视角 · 没有预先录好的动画，每一帧都是神经网络当场算出来的</span><span class="en"><span class="kb only-free"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk in that direction on screen · hold <kbd>Shift</kbd> to run · <kbd>Space</kbd> cruise (A/D to steer) · <kbd>F</kbd> lock facing (walk backward and sideways) · </span><span class="kb only-lock">Facing locked: <kbd>W</kbd> forward <kbd>S</kbd> backward <kbd>A</kbd><kbd>D</kbd> sidestep to the figure's left and right · <kbd>Q</kbd><kbd>E</kbd> turn · hold <kbd>Shift</kbd> to run · <kbd>F</kbd> unlock · </span>drag to rotate the view · no pre-recorded animation: every frame is computed by the neural network on the spot</span></div>
 <dialog id="about" style="background:#121212;color:var(--fg);border:1px solid var(--line);max-width:620px;padding:20px 24px;font:inherit">
 <div class="zh">
-  <p><strong>这是什么</strong><br>一个 359 万参数的循环神经网络，在你的浏览器里以每秒 30 帧运行。它每一步读入"想往哪走、走多快"和当前姿态，输出下一帧全身 22 个关节的位置。走、跑、转身、停下之间没有切换动画，都是同一个网络连续算出来的。</p>
-  <p><strong>还不完善</strong><br>这是一个进行中的实验。跑步时脚会滑，急转时动作可能不自然，模型文件有 3.6 MB。</p>
+  <p><strong>这是什么</strong><br>一个 359 万参数的循环神经网络，在你的浏览器里以每秒 30 帧运行。它每一步读入"想往哪走、走多快"和当前姿态，输出下一帧全身 22 个关节的位置。向前走和跑、后退、侧移、转身、停下之间没有切换动画，都是同一个网络连续算出来的。</p>
+  <p><strong>还不完善</strong><br>这是一个进行中的实验。侧着跑时脚会滑，急转和突然换方向时动作可能不自然，不会斜着走，模型文件有 3.6 MB。</p>
 </div>
 <div class="en">
-  <p><strong>What this is</strong><br>A recurrent neural network with 3.59 million parameters, running in your browser at 30 frames per second. At each step it reads "where to go and how fast" plus the current pose, and outputs where all 22 joints are in the next frame. There are no transition animations between walking, running, turning and stopping. The same network computes all of it continuously.</p>
-  <p><strong>Still rough</strong><br>This is an experiment in progress. Feet slide when running, sharp turns can look unnatural, and the model file is 3.6 MB.</p>
+  <p><strong>What this is</strong><br>A recurrent neural network with 3.59 million parameters, running in your browser at 30 frames per second. At each step it reads "where to go and how fast" plus the current pose, and outputs where all 22 joints are in the next frame. There are no transition animations between walking and running forward, moving backward, sidestepping, turning and stopping. The same network computes all of it continuously.</p>
+  <p><strong>Still rough</strong><br>This is an experiment in progress. Feet slide when running sideways, sharp turns and sudden changes of direction can look unnatural, it cannot move diagonally, and the model file is 3.6 MB.</p>
 </div>
   <p style="color:var(--dim)"><strong style="color:var(--fg)"><span class="zh">数据致谢</span><span class="en">Data credits</span></strong><br>
   The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.<br>
   The 100STYLE Dataset — Ian Mason. Mason, Starke, Komura, "Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and Local Motion Phases", 2022, <a href="https://doi.org/10.1145/3522618">doi:10.1145/3522618</a>, CC BY 4.0. <span class="zh">数据经过重定向到统一骨架后用于训练。</span><span class="en">The data was retargeted to a common skeleton before training.</span></p>
   <form method="dialog"><button><span class="zh">关闭</span><span class="en">Close</span></button></form>
 </dialog>
-<script src="runtime.js?v=6bd9adabfd"></script>
+<script src="runtime.js?v=4c9097010f"></script>
 <script>
 const $ = id => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d'), hud = $('hud');
@@ -99,23 +106,27 @@ const SIDE = j => (j >= 1 && j <= 4) || (j >= 14 && j <= 17) ? 'l' : ((j >= 5 &&
 const FPS = 30;
 let H = null, prev = null, curr = null, acc = 0, last = 0, trail = [], stepMs = 0;
 let camYaw = 0.6, pitch = 0.3, dist = 6, target = [0, 0.9, 0];
-let heading = 0, cruise = false, touchRun = false;
+let heading = 0, cruise = false, touchRun = false, lock = false;
 const keys = new Set();
-const sliders = { walk: v => v.toFixed(2) + L(' 米/秒', ' m/s'), run: v => v.toFixed(1) + L(' 米/秒', ' m/s'), lean: v => v.toFixed(1) + L(' 度', '°'), swing: v => v.toFixed(0) + L(' 厘米', ' cm'), cad: v => (v === 1 ? L('自动', 'auto') : '× ' + v.toFixed(2)) };
+const sliders = { walk: v => v.toFixed(2) + L(' 米/秒', ' m/s'), run: v => v.toFixed(1) + L(' 米/秒', ' m/s'), lean: v => v.toFixed(1) + L(' 度', '°'), swing: v => v.toFixed(0) + L(' 厘米', ' cm'), back: v => v.toFixed(2) + L(' 米/秒', ' m/s'), strafe: v => v.toFixed(2) + L(' 米/秒', ' m/s'), cad: v => (v === 1 ? L('自动', 'auto') : '× ' + v.toFixed(2)) };
 const val = id => +$(id).value;
 function showSliders() { for (const id in sliders) $('o_' + id).textContent = sliders[id](val(id)); }
 for (const id in sliders) $(id).oninput = showSliders;
 showSliders();
 function setCruise(v) { cruise = v; $('cruise').setAttribute('aria-pressed', v); $('t_go').setAttribute('aria-pressed', v); $('t_go').textContent = v ? L('停', 'Stop') : L('走', 'Go'); }
-$('cruise').onclick = () => { setCruise(!cruise); cv.focus(); };
+// 锁定朝向：身体朝向只由 Q/E 改变，WASD 相对身体前后左右移动
+function setLock(v) { lock = v; document.body.classList.toggle('lock', v); $('lockb').setAttribute('aria-pressed', v); $('t_lock').setAttribute('aria-pressed', v); if (v) setCruise(false); keys.clear(); }
+$('cruise').onclick = () => { if (!cruise) setLock(false); setCruise(!cruise); cv.focus(); };
 $('t_go').onclick = () => setCruise(!cruise);
+$('lockb').onclick = () => { setLock(!lock); cv.focus(); };
+$('t_lock').onclick = () => setLock(!lock);
 $('t_run').onclick = () => { touchRun = !touchRun; $('t_run').setAttribute('aria-pressed', touchRun); };
 $('defaults').onclick = () => { for (const id in sliders) $(id).value = $(id).defaultValue; showSliders(); cv.focus(); };
 $('reset').onclick = () => { if (H) start(); cv.focus(); };
 $('aboutlink').onclick = e => { e.preventDefault(); $('about').showModal(); };
 for (const b of document.querySelectorAll('#touch [data-k]')) {
   const k = b.dataset.k;
-  b.onpointerdown = e => { e.preventDefault(); keys.add(k); if (!cruise) setCruise(true); };
+  b.onpointerdown = e => { e.preventDefault(); keys.add(k); if ('cruise' in b.dataset && !cruise) setCruise(true); };
   b.onpointerup = b.onpointerleave = b.onpointercancel = () => keys.delete(k);
 }
 if (document.body.classList.contains('embed') || matchMedia('(max-width: 820px), (pointer: coarse)').matches) $('panel').open = false;
@@ -123,15 +134,17 @@ if (document.body.classList.contains('embed') || matchMedia('(max-width: 820px),
 const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || $('about').open) return;
-  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) setCruise(!cruise); return; }
-  if (MOVE[e.code] || e.code.startsWith('Shift')) { keys.add(e.code); e.preventDefault(); }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) $('cruise').onclick(); return; }
+  if (e.code === 'KeyF') { if (!e.repeat) setLock(!lock); return; }
+  if (MOVE[e.code] || e.code.startsWith('Shift') || e.code === 'KeyQ' || e.code === 'KeyE') { keys.add(e.code); e.preventDefault(); }
 });
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
 let drag = null;
 cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); cv.focus(); };
-cv.onpointermove = e => { if (!drag) return; camYaw -= (e.clientX - drag[0]) * 0.008; pitch = Math.max(-0.1, Math.min(1.5, pitch + (e.clientY - drag[1]) * 0.006)); drag = [e.clientX, e.clientY]; };
+cv.onpointermove = e => { if (!drag) return; camYaw += (e.clientX - drag[0]) * 0.008; pitch = Math.max(-0.1, Math.min(1.5, pitch + (e.clientY - drag[1]) * 0.006)); drag = [e.clientX, e.clientY]; };
 cv.onpointerup = cv.onpointercancel = () => { drag = null; };
 cv.onwheel = e => { e.preventDefault(); dist = Math.max(2, Math.min(40, dist * (1 + Math.sign(e.deltaY) * 0.1))); };
 function resize() { const r = Math.min(devicePixelRatio || 1, 2); cv.width = cv.clientWidth * r; cv.height = cv.clientHeight * r; }
@@ -142,11 +155,19 @@ function command() {
   for (const k of keys) if (MOVE[k]) { ix += MOVE[k][0]; iz += MOVE[k][1]; }
   const running = keys.has('ShiftLeft') || keys.has('ShiftRight') || touchRun;
   let speed = 0;
+  if (lock) {                                     // 一次只走一个方向（侧移优先）：斜向没有训练数据。跑的速度按评测时用的比例放大
+    heading += ((keys.has('KeyQ') ? 1 : 0) - (keys.has('KeyE') ? 1 : 0)) * (Math.PI / 2) / FPS;
+    let move = heading;
+    if (ix) { speed = val('strafe') * (running ? 2.5 : 1); move = heading - ix * Math.PI / 2; }      // 人物左手边 = 朝向角 + 90°
+    else if (iz < 0) { speed = val('back') * (running ? 1.5 : 1); move = heading + Math.PI; }
+    else if (iz > 0) speed = running ? val('run') : val('walk');
+    return { speed, heading, move, gait: running ? 1 : 0, lean: val('lean'), swing: val('swing'), cadScale: val('cad') };
+  }
   if (cruise) {
-    heading += ix * (Math.PI / 2) / FPS; speed = running ? val('run') : val('walk');
+    heading -= ix * (Math.PI / 2) / FPS; speed = running ? val('run') : val('walk');
     if (iz < 0) speed = 0;
   } else if (ix || iz) {
-    const want = camYaw + Math.atan2(ix, iz);
+    const want = camYaw + Math.atan2(-ix, iz);      // 人物左手边是 +x，所以屏幕右边是朝向角减小的方向
     const d = Math.atan2(Math.sin(want - heading), Math.cos(want - heading));
     heading += Math.max(-Math.PI * 1.2 / FPS, Math.min(Math.PI * 1.2 / FPS, d));
     speed = running ? val('run') : val('walk');
@@ -168,7 +189,7 @@ function project(p) {
   const y2 = y * cp + z1 * sp, z2 = z1 * cp - y * sp + dist;
   if (z2 < 0.1) return null;
   const f = Math.min(cv.height, cv.width * 1.2) * 1.1 / z2;
-  return [cv.width / 2 + x1 * f, cv.height * 0.55 - y2 * f, z2, f];
+  return [cv.width / 2 - x1 * f, cv.height * 0.55 - y2 * f, z2, f];
 }
 function line(a, b) { const pa = project(a), pb = project(b); if (!pa || !pb) return; ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); }
 function draw(t) {
@@ -188,7 +209,9 @@ function draw(t) {
     ctx.stroke();
     const r = Math.min(devicePixelRatio || 1, 2), c = command();
     if (c.speed > 0) { ctx.strokeStyle = '#c9963a'; ctx.lineWidth = 2 * r; ctx.beginPath();
-      const L = 0.4 + c.speed * 0.3; line([fr[0], 0, fr[2]], [fr[0] + Math.sin(heading) * L, 0, fr[2] + Math.cos(heading) * L]); ctx.stroke(); }
+      const L = 0.4 + c.speed * 0.3, md = c.move != null ? c.move : heading; line([fr[0], 0, fr[2]], [fr[0] + Math.sin(md) * L, 0, fr[2] + Math.cos(md) * L]); ctx.stroke(); }
+    if (lock) { ctx.strokeStyle = '#8a8a8a'; ctx.lineWidth = 2 * r; ctx.beginPath(); line([fr[0], 0, fr[2]], [fr[0] + Math.sin(heading) * 0.5, 0, fr[2] + Math.cos(heading) * 0.5]); ctx.stroke(); }
+    const dir = lock && H.sp > 0.05 ? ['', L(' · 后退', ' · backward'), L(' · 侧移', ' · sideways')][H.dc] : '';
     ctx.lineCap = 'round'; ctx.lineWidth = 3 * r;
     for (const [color, s] of [['#f4f4f4', 'c'], ['#6fb6ff', 'l'], ['#ffb56f', 'r']]) {
       ctx.strokeStyle = color; ctx.beginPath();
@@ -197,7 +220,7 @@ function draw(t) {
     }
     const h = project([fr[39], fr[40], fr[41]]);
     if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], h[3] * 0.1, 0, 7); ctx.fill(); }
-    hud.textContent = EN ? `${H.speed.toFixed(2)} m/s · ${H.gait ? 'run' : (H.sp > 0.05 ? 'walk' : 'stand')}\ncadence ${H.cad.toFixed(2)} steps/s\n${stepMs.toFixed(1)} ms per frame` : `${H.speed.toFixed(2)} 米/秒 · ${H.gait ? '跑' : (H.sp > 0.05 ? '走' : '站')}\n步频 ${H.cad.toFixed(2)} 步/秒\n每帧计算 ${stepMs.toFixed(1)} 毫秒`;
+    hud.textContent = EN ? `${H.speed.toFixed(2)} m/s · ${H.gait ? 'run' : (H.sp > 0.05 ? 'walk' : 'stand')}${dir}\ncadence ${H.cad.toFixed(2)} steps/s\n${stepMs.toFixed(1)} ms per frame` : `${H.speed.toFixed(2)} 米/秒 · ${H.gait ? '跑' : (H.sp > 0.05 ? '走' : '站')}${dir}\n步频 ${H.cad.toFixed(2)} 步/秒\n每帧计算 ${stepMs.toFixed(1)} 毫秒`;
   }
   requestAnimationFrame(draw);
 }

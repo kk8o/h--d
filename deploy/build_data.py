@@ -21,6 +21,23 @@ runs = dict(base="s_E2", cur="s_I4", cur_q8="s_I4_q8", h512="z_h512", h512_q8="z
             h128="z_h128", h128_q8="z_h128_q8", h64="z_h64", d_a_q8="d_h256_w0.3_q8", d_b_q8="d_h256_w0_q8", d_f1_q8="d_h256_f1_q8", d_f2_q8="d_h256_f2_q8")
 out["eval"] = {k: {m: (None if isinstance(v, float) and v != v else v) for m, v in ev(r).items()} for k, r in runs.items()}
 
+# 线上模型（实验 002 的种子 1，8 位量化）。"cur" 那一组是上一版线上模型，训练过程和压缩实验都是在它上面做的，所以留着
+out["eval"]["live_q8"] = {m: (None if isinstance(v, float) and v != v else v) for m, v in ev("e002_s1_q8").items()}
+# 后退、侧移四个场景（experiments/002）：线上模型，加上实验组、对照组各三个种子的范围。键写成"场景_指标"，网页表格按键取数
+e2 = lambda r: json.load(open(os.path.join(R, r, "eval002.json"), encoding="utf-8"))
+SC, ME = ("后退走", "后退跑", "侧走", "侧跑"), ("速度跟随", "朝向最大偏转_度", "脚滑", "同模型向前的脚滑", "骨盆高度", "脚间距_95")
+out["eval"]["live_moves"] = {f"{sc}_{m}": e2("e002_s1_q8")[sc][m] for sc in SC for m in ME}
+for grp, key in (("e002", "moves_new"), ("e001_new", "moves_ctl")):
+    rs = [e2(f"{grp}_s{i}") for i in range(3)]
+    out["eval"][key] = {f"{sc}_{m}_{nm}": f([r[sc][m] for r in rs]) for sc in SC for m in ("脚滑", "脚间距_95") for nm, f in (("最小", min), ("最大", max))}
+    out["eval"][key]["全部合格的种子数"] = sum(bool(r["四个场景全部合格"]) for r in rs)
+
+# 新加的数据（后退、侧移、原地），分钟
+d3 = np.load(os.path.join(ROOT, "motion", "dataset", "locomotion3.npz"), allow_pickle=True)
+L3 = np.diff(d3["starts"]); f3 = float(d3["fps"]); k3, g3 = d3["kind"], d3["gaits"]
+out["eval"]["data3"] = {"小时": len(d3["pos"]) / f3 / 3600, "片段": len(L3), "新片段": int(len(L3) - int(d3["n_base"])),
+    **{f"{n}_分钟": float(L3[(k3 == kd) & (g3 == gg)].sum() / f3 / 60) for n, kd, gg in (("后退走", 1, 0), ("后退跑", 1, 1), ("侧走", 2, 0), ("侧跑", 2, 1), ("原地", 3, 0))}}
+
 # 数据集
 d = np.load(os.path.join(ROOT, "motion", "dataset", "locomotion2.npz"), allow_pickle=True)
 L = np.diff(d["starts"]); fps = float(d["fps"]); src, g = d["source"], d["gaits"]

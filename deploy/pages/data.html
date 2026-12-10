@@ -1,15 +1,16 @@
-<!-- h--d · 数据 | 训练用的两小时动作捕捉数据：来自 CMU 动捕库和 100STYLE，怎么筛选、怎么统一到同一副骨架，以及许可与致谢。 | data -->
+<!-- h--d · 数据 | 训练用的三小时动作捕捉数据：来自 CMU 动捕库和 100STYLE，怎么筛选、怎么统一到同一副骨架，以及许可与致谢。 | data -->
 <p class="eyebrow">数据</p>
-<h1>两小时的真人走和跑</h1>
-<p class="lede">模型学到的一切都来自两个公开的动作捕捉数据集。它们的骨架、帧率、单位都不一样，大部分工作是把它们变成同一种东西。</p>
+<h1>三小时的真人动作</h1>
+<p class="lede">模型学到的一切都来自两个公开的动作捕捉数据集：先是两小时向前的走和跑，后来加了一小时的后退、侧移和原地站立。它们的骨架、帧率、单位都不一样，大部分工作是把它们变成同一种东西。</p>
 
 <figure data-chart="dataset" class="wide"></figure>
+<p class="dim">上图是最初的两小时（向前的走和跑）。后来加的一小时见第 04 节。</p>
 
 <h2><span class="no">01</span>两个来源</h2>
 <div class="table-wrap" tabindex="0" role="region" aria-label="两个数据集"><table>
 <thead><tr><th></th><th>CMU 动捕库</th><th>100STYLE</th></tr></thead><tbody>
 <tr><th>内容</th><td>卡内基梅隆大学的通用动捕库，几千段各种动作</td><td>一位演员用 100 种风格走和跑</td></tr>
-<tr><th>用了多少</th><td>平地上中性的走和跑：427 段，58 个人</td><td>100 种里最接近正常走跑的 13 种，只取“向前走”和“向前跑”：26 段，1 个人</td></tr>
+<tr><th>用了多少</th><td>平地上中性的走和跑：427 段，58 个人</td><td>100 种里最接近正常走跑的 13 种。先只取“向前走”和“向前跑”：26 段，1 个人。后来又取了同样 13 种的后退、侧移和原地：65 段</td></tr>
 <tr><th>原始格式</th><td>120 帧/秒，每个人一副不同的骨架</td><td>60 帧/秒，28 根骨头</td></tr>
 <tr><th>它的长处</th><td>人多，体态各异；有真正的快跑（约 3.6 米/秒）</td><td>干净；单段很长；体态范围宽</td></tr>
 <tr><th>它的短处</th><td>跑步总共 3.6 分钟，多数不到 3 秒；脚趾和手有噪声</td><td>场地只有 4.5 米见方，“跑”其实是慢跑，最快 2.6 米/秒</td></tr>
@@ -40,16 +41,30 @@
 </tbody></table></div>
 <p>片段里迈步不足两次的被丢掉（算不出相位）。6% 的片段留作验证，不参加训练。</p>
 
-<h2><span class="no">04</span>数据决定了它不会什么</h2>
+<h2 id="more"><span class="no">04</span>后来加的一小时：后退、侧移、原地</h2>
+<p>100STYLE 的每种风格除了向前走和跑，还录了后退走、后退跑、侧走、侧跑和原地站立。还是那 13 种风格，把这五类都取进来，一共 <span data-v="data3|新片段|0"></span> 段。加上之后全部数据是 <span data-v="data3|小时|1"></span> 小时、<span data-v="data3|片段|0"></span> 段。</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="新加的数据"><table>
+<thead><tr><th>内容</th><th class="num">分钟</th><th>说明</th></tr></thead><tbody>
+<tr><th>后退走</th><td class="num" data-v="data3|后退走_分钟|1"></td><td>最快约 1.3 米/秒</td></tr>
+<tr><th>后退跑</th><td class="num" data-v="data3|后退跑_分钟|1"></td><td>其实是小步快退，0.7–1.5 米/秒</td></tr>
+<tr><th>侧走</th><td class="num" data-v="data3|侧走_分钟|1"></td><td>迈一步、并一步。一步之内身体的速度起伏 26%，向前走只有 7%</td></tr>
+<tr><th>侧跑</th><td class="num" data-v="data3|侧跑_分钟|1"></td><td>侧向的滑步，最快约 1.7 米/秒</td></tr>
+<tr><th>原地站立</th><td class="num" data-v="data3|原地_分钟|1"></td><td>没有步伐，相位记为 0</td></tr>
+</tbody></table></div>
+<p>处理上有两处不同。侧移时两个脚踝没有“谁在前”，相位改成看两脚左右间距的变化。体态（前倾、摆臂）的统计范围只用向前的片段算，免得新数据改变旋钮的刻度。验证集里原有的片段保持不变，这样新旧模型的验证误差可以比。</p>
+<p>每种风格里还有一类“动作之间的过渡”片段，没有取。所以模型没有见过从前进直接换成后退这样的切换。</p>
+
+<h2><span class="no">05</span>数据决定了它不会什么</h2>
 <ul>
-<li>数据里只有向前走和跑，所以它不会后退、侧移、跳。</li>
+<li>数据里只有正前、正后、正侧三个方向，所以它不会斜着走，也不会跳。后退和侧移只有一个人的数据。</li>
+<li>没有方向之间过渡的片段，突然换方向是它没学过的。</li>
 <li>走最快约 1.6 米/秒，快跑约 3.6 米/秒，中间靠 100STYLE 的慢跑补了一部分。</li>
 <li>站着不动的帧只占 2–6%，这是它一开始站不稳的原因之一。</li>
 <li>0.6 米/秒左右的帧有 25 分钟，但匀速直行的只有 3 分钟。慢走的问题多半出在这里。</li>
 </ul>
 <p>能用的数据比想象的少。调研时查过的其他常见动作数据集里，有的条款明确禁止用来训练模型，有的只限学术非商业用途，最后许可上没有疑问的只有这两个。</p>
 
-<h2 id="credit"><span class="no">05</span>许可与致谢</h2>
+<h2 id="credit"><span class="no">06</span>许可与致谢</h2>
 <p><strong>CMU Graphics Lab Motion Capture Database</strong><br>
 <span class="dim">The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.</span></p>
 <p><strong>The 100STYLE Dataset — Ian Mason</strong><br>

@@ -1,16 +1,16 @@
-<!-- h--d | 一个公开的学习项目：用两小时的动作捕捉数据训练一个会走会跑的小神经网络，在浏览器里实时运行。这里有演示、原理、完整的训练过程、评测数字，以及让你的 AI 助手重做一遍的说明。 | index -->
+<!-- h--d | 一个公开的学习项目：用三小时的动作捕捉数据训练一个会走、会跑、会后退和侧移的小神经网络，在浏览器里实时运行。这里有演示、原理、完整的训练过程、评测数字，以及让你的 AI 助手重做一遍的说明。 | index -->
 <p class="eyebrow">Between two states. · 一个进行中的学习项目</p>
 <h1>教一个小神经网络走路</h1>
 <p class="lede">下面这个火柴人没有任何预先录好的动画。它的每一帧都是一个 3.6 MB 的神经网络在你的浏览器里当场算出来的：你说往哪走、走多快，它决定全身 22 个关节下一刻在哪。</p>
 
 <div class="demo">
   <iframe src="play.html?embed" title="实时演示：用键盘或按钮控制火柴人走和跑" loading="lazy"></iframe>
-  <div class="bar"><span>先点一下画面，再按 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 走，按住 <kbd>Shift</kbd> 跑，<kbd>空格</kbd> 自动往前。拖动可以转视角。</span><span><a href="play.html">全屏打开 →</a> · <a href="clips.html">看固定片段 →</a></span></div>
+  <div class="bar"><span>先点一下画面，再按 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 走，按住 <kbd>Shift</kbd> 跑，<kbd>空格</kbd> 自动往前，<kbd>F</kbd> 锁定朝向后可以后退和侧移。拖动可以转视角。</span><span><a href="play.html">全屏打开 →</a> · <a href="clips.html">看固定片段 →</a></span></div>
 </div>
 
 <div class="stats">
   <div class="stat"><div class="v">3.6 MB</div><div class="l">模型大小，359 万个参数</div></div>
-  <div class="stat"><div class="v">2 小时</div><div class="l">训练用的真人动作捕捉数据</div></div>
+  <div class="stat"><div class="v">3 小时</div><div class="l">训练用的真人动作捕捉数据</div></div>
   <div class="stat"><div class="v">1 块</div><div class="l">笔记本显卡，训一次约两小时</div></div>
   <div class="stat"><div class="v">3–9 毫秒</div><div class="l">浏览器里算一帧，不用任何库</div></div>
 </div>
@@ -18,16 +18,16 @@
 <h2><span class="no">01</span>这是什么，不是什么</h2>
 <p>这是一个从零开始的学习项目，由一个人和一个 AI 编程助手一起做的。目标很朴素：弄明白“让神经网络学会走路”到底难在哪，并把过程原样记下来。</p>
 <p>它不是论文，没有声称任何新方法；网络结构是三十年前就有的那种。它也不是产品。它是一份带着全部数字和全部弯路的实验记录，写给同样想弄明白这件事的人。</p>
-<p>它还很不完善。跑步时脚会滑，只会向前走，站着的时候要靠一条规则才不会漂走。这些都写在页面里。</p>
+<p>它还很不完善。侧着跑时脚会滑，不会斜着走，慢走时手和脚的配合是反的，站着的时候要靠一条规则才不会漂走。这些都写在页面里。</p>
 
 <h2><span class="no">02</span>从哪看起</h2>
 <div class="cards">
 <a class="card" href="how.html"><p class="k">原理</p><h3>它是怎么走起来的</h3><p>输入是什么，输出是什么，网络长什么样，为什么要让它“练习接自己的话”。一张图加几张表。</p></a>
-<a class="card" href="training.html"><p class="k">训练过程</p><h3>一路上试了什么</h3><p>近四十次训练，按顺序：看到什么问题、怎么猜的、改了什么、数字变成多少。包括没用的实验和猜错的地方。</p></a>
+<a class="card" href="training.html"><p class="k">训练过程</p><h3>一路上试了什么</h3><p>近五十次训练，按顺序：看到什么问题、怎么猜的、改了什么、数字变成多少。包括没用的实验和猜错的地方。</p></a>
 <a class="card" href="eval.html"><p class="k">评测</p><h3>怎么量的，量出来多少</h3><p>同一套指令、同一把尺子，和真人数据比。模型压小之后具体丢了什么。这些数字的局限。</p></a>
-<a class="card" href="data.html"><p class="k">数据</p><h3>两小时的真人走和跑</h3><p>两个公开数据集，怎么筛、怎么变成同一副骨架。数据决定了它不会什么。</p></a>
+<a class="card" href="data.html"><p class="k">数据</p><h3>三小时的真人动作</h3><p>两个公开数据集，怎么筛、怎么变成同一副骨架。数据决定了它不会什么。</p></a>
 <a class="card" href="reproduce.html"><p class="k">复现 / 给 AI</p><h3>让你的 AI 助手重做一遍</h3><p>可以直接粘贴的提示词，和一份写给 AI 读的完整规格。源码也在 GitHub 上。</p></a>
-<a class="card" href="play.html"><p class="k">试一试</p><h3>全屏操控</h3><p>五个旋钮：走路速度、跑步速度、躯干前倾、摆臂幅度、步频。试试把步频调到最低。</p></a>
+<a class="card" href="play.html"><p class="k">试一试</p><h3>全屏操控</h3><p>走、跑、后退、侧移，加上几个旋钮：速度、躯干前倾、摆臂幅度、步频。试试把步频调到最低。</p></a>
 </div>
 
 <h2><span class="no">03</span>三件学到的事</h2>
@@ -40,7 +40,9 @@
 
 <h2><span class="no">04</span>还开着的问题</h2>
 <ul>
-<li>跑步时脚在地上滑的速度是真人的两倍。</li>
+<li>侧着跑时脚还在滑；向前跑的脚滑这一版接近真人了，但不同种子之间差一倍，原因不清楚。</li>
+<li>慢走时手脚配合在三个种子里有两个是反的。</li>
+<li>被推一把会怎样。试过一次，没有看出变化，但那次没有把推力告诉模型。</li>
 <li>能不能不告诉它节拍，让它自己学出走路的节奏。</li>
 <li>模型压到 1 MB 以内时，慢走的细节和站得稳只能保住一样。</li>
 <li>这个网络的内部状态里，“一步”长什么样。</li>

@@ -73,6 +73,7 @@ Requirements:
 - Run training in the background and write a log.
 - When training is finished, run the full evaluation and give me a table with your numbers side by side with the numbers in eval.cur_q8 in data.json. Mark the items that differ by more than 15% and say what you think the cause is.
 - Section 9 of the spec lists known pitfalls. If you see something similar, check there first.
+- Sections 1–9 of the spec are the first version (forward walking and running only). Once the first version is done and has passed its checks, ask me whether to go on to section 10 (backward and sideways movement).
 - If the results are different, say so honestly. Do not tune parameters to make them match.</code></pre></div>
 
 <h3>Just want to ask questions</h3>
@@ -86,7 +87,7 @@ My first question is:</code></pre></div>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Files for AI"><table>
 <thead><tr><th>File</th><th>Contents</th></tr></thead><tbody>
 <tr><th><a href="reproduce.md">reproduce.md</a></th><td>The full spec. Every step of data selection and skeleton unification, item-by-item definitions of the 174 inputs and 164 outputs, network architecture, training recipe, what the runtime does on each frame, foot locking, evaluation method, acceptance criteria for the 12 stages, known pitfalls, unsolved problems</td></tr>
-<tr><th><a href="../data.json">data.json</a></th><td>The numbers behind every chart on this site: training curves, all evaluation metrics for 18 models, dataset composition, default cadence curves</td></tr>
+<tr><th><a href="../data.json">data.json</a></th><td>The numbers behind every chart on this site: training curves, all evaluation metrics for 19 models, the backward and sideways evaluation, dataset composition, default cadence curves</td></tr>
 <tr><th><a href="llms.txt">llms.txt</a></th><td>Site index that tells an AI what each page is</td></tr>
 </tbody></table></div>
 

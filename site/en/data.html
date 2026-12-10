@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>h--d · Data</title>
-<meta name="description" content="The two hours of motion capture data used for training: where it comes from (the CMU mocap database and 100STYLE), how it was filtered, how it was unified onto one skeleton, plus licences and credits.">
+<meta name="description" content="The three hours of motion capture data used for training: where it comes from (the CMU mocap database and 100STYLE), how it was filtered, how it was unified onto one skeleton, plus licences and credits.">
 <link rel="alternate" hreflang="zh-CN" href="https://h--d.com/data.html">
 <link rel="alternate" hreflang="en" href="https://h--d.com/en/data.html">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
@@ -16,16 +16,17 @@
   <nav aria-label="Main"><ul><li><a href="./">Home</a></li><li><a href="../play.html?lang=en">Try it</a></li><li><a href="how.html">How it works</a></li><li><a href="training.html">Training log</a></li><li><a href="eval.html">Evaluation</a></li><li><a href="data.html" aria-current="page">Data</a></li><li><a href="reproduce.html">Reproduce / for AI</a></li><li><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></li><li><a class="lang" href="../data.html" lang="zh-CN" hreflang="zh-CN">中文</a></li></ul></nav>
 </div></header>
 <main><p class="eyebrow">Data</p>
-<h1>Two hours of real people walking and running</h1>
-<p class="lede">Everything the model has learned comes from two public motion capture datasets. Their skeletons, frame rates and units are all different, and most of the work was turning them into the same kind of thing.</p>
+<h1>Three hours of real people moving</h1>
+<p class="lede">Everything the model has learned comes from two public motion capture datasets: first two hours of forward walking and running, later one more hour of backward steps, sidesteps and standing in place. Their skeletons, frame rates and units are all different, and most of the work was turning them into the same kind of thing.</p>
 
 <figure data-chart="dataset" class="wide"></figure>
+<p class="dim">The chart shows the original two hours (forward walking and running). The hour added later is in section 04.</p>
 
 <h2><span class="no">01</span>Two sources</h2>
 <div class="table-wrap" tabindex="0" role="region" aria-label="The two datasets"><table>
 <thead><tr><th></th><th>CMU mocap database</th><th>100STYLE</th></tr></thead><tbody>
 <tr><th>Contents</th><td>Carnegie Mellon University's general-purpose mocap database, several thousand clips of all kinds of motion</td><td>One actor walking and running in 100 styles</td></tr>
-<tr><th>How much was used</th><td>Neutral walking and running on flat ground: 427 clips, 58 people</td><td>The 13 styles out of 100 closest to normal walking and running, taking only “walk forward” and “run forward”: 26 clips, 1 person</td></tr>
+<tr><th>How much was used</th><td>Neutral walking and running on flat ground: 427 clips, 58 people</td><td>The 13 styles out of 100 closest to normal walking and running, at first taking only “walk forward” and “run forward”: 26 clips, 1 person. Later the backward, sideways and in-place clips of the same 13 styles were added: 65 clips</td></tr>
 <tr><th>Original format</th><td>120 frames/s, a different skeleton for each person</td><td>60 frames/s, 28 bones</td></tr>
 <tr><th>Strengths</th><td>Many people with varied postures; has real fast running (about 3.6 m/s)</td><td>Clean; long individual clips; wide range of postures</td></tr>
 <tr><th>Weaknesses</th><td>Only 3.6 minutes of running in total, most clips under 3 seconds; noise in the toes and hands</td><td>The capture space is only 4.5 m square, so the “run” is really a jog, 2.6 m/s at most</td></tr>
@@ -56,16 +57,30 @@
 </tbody></table></div>
 <p>Clips with fewer than two steps are dropped (the phase cannot be computed). 6% of the clips are held out for validation and take no part in training.</p>
 
-<h2><span class="no">04</span>The data decides what it cannot do</h2>
+<h2 id="more"><span class="no">04</span>The hour added later: backward, sideways, in place</h2>
+<p>Besides forward walking and running, every 100STYLE style also has backward walking, backward running, sidestepping, sideways running and standing in place. For the same 13 styles all five kinds were taken, <span data-v="data3|新片段|0"></span> clips in total. With them the whole dataset is <span data-v="data3|小时|1"></span> hours and <span data-v="data3|片段|0"></span> clips.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="The added data"><table>
+<thead><tr><th>Content</th><th class="num">Minutes</th><th>Notes</th></tr></thead><tbody>
+<tr><th>Backward walk</th><td class="num" data-v="data3|后退走_分钟|1"></td><td>About 1.3 m/s at most</td></tr>
+<tr><th>Backward run</th><td class="num" data-v="data3|后退跑_分钟|1"></td><td>Really quick small backward steps, 0.7–1.5 m/s</td></tr>
+<tr><th>Sidestep (walk)</th><td class="num" data-v="data3|侧走_分钟|1"></td><td>Step out, then bring the feet together. Body speed varies by 26% within one step; in forward walking only 7%</td></tr>
+<tr><th>Sideways run</th><td class="num" data-v="data3|侧跑_分钟|1"></td><td>A sideways shuffle, about 1.7 m/s at most</td></tr>
+<tr><th>Standing in place</th><td class="num" data-v="data3|原地_分钟|1"></td><td>No steps; the phase is recorded as 0</td></tr>
+</tbody></table></div>
+<p>Two things are processed differently. When sidestepping, neither ankle is “in front”, so the phase is read from how the left–right distance between the feet changes. The statistics for posture (forward lean, arm swing) are computed from forward clips only, so that the new data does not change the scale of the knobs. The original clips in the validation set are kept the same, so that validation error can be compared between old and new models.</p>
+<p>Each style also has clips of “transitions between movements”. They were not taken, so the model has never seen a switch such as going straight from forward to backward.</p>
+
+<h2><span class="no">05</span>The data decides what it cannot do</h2>
 <ul>
-<li>The data contains only forward walking and running, so it cannot walk backwards, sidestep or jump.</li>
+<li>The data contains only three directions: straight ahead, straight back and straight sideways. So it cannot move diagonally, and it cannot jump. The backward and sideways data comes from one person.</li>
+<li>There are no clips of transitions between directions, so a sudden change of direction is something it has not learned.</li>
 <li>Walking tops out at about 1.6 m/s and fast running is about 3.6 m/s; 100STYLE's jogging fills in part of the gap between.</li>
 <li>Frames of standing still make up only 2–6%, which is one reason it could not stand steadily at first.</li>
 <li>There are 25 minutes of frames at around 0.6 m/s, but only 3 minutes of those are straight-line walking at a steady speed. Most of the slow-walking problems come from here.</li>
 </ul>
 <p>There is less usable data than you might expect. Of the other common motion datasets looked at during research, some have terms that explicitly forbid using them to train models, and some are limited to academic, non-commercial use. In the end these two were the only ones with no licensing doubts.</p>
 
-<h2 id="credit"><span class="no">05</span>Licences and credits</h2>
+<h2 id="credit"><span class="no">06</span>Licences and credits</h2>
 <p><strong>CMU Graphics Lab Motion Capture Database</strong><br>
 <span class="dim">The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.</span></p>
 <p><strong>The 100STYLE Dataset — Ian Mason</strong><br>

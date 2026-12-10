@@ -2,6 +2,8 @@
 
 This file is written for AI coding agents to read. It fully describes a small project: using about two hours of public motion capture data, train a character motion model on one consumer GPU so that it walks and runs on command, and make it run live in the browser. The original project's source code is at https://github.com/kk8o/h--d and can be used for comparison; this guide gives enough of a spec for you and your user to rebuild it from scratch.
 
+Sections 1–9 describe the first version: it only walks and runs forward, on about two hours of data. Backward and sideways movement was added later (about one more hour of data, and a single change on the training side) and is described in section 10. Do the first version before section 10.
+
 The versions for human readers are on the same site: how it works `how.html`, training `training.html`, evaluation `eval.html`, data `data.html`. All measured numbers are in `data.json`, at https://h--d.com/data.json.
 
 ## 0. How you (the AI agent) should use this guide
@@ -18,7 +20,7 @@ The versions for human readers are on the same site: how it works `how.html`, tr
 - Input: the desired route (direction and speed), walk/run, posture (forward lean angle, arm swing amplitude), cadence.
 - Output: full-body pose at 30 frames per second (3D positions of 22 joints), shown as a stick figure.
 - Kinematic model: predicts joint positions directly, with no physics simulation.
-- Only forward walking and running, turning, and stopping. No walking backwards, sidestepping or jumping.
+- The first version does only forward walking and running, turning, and stopping. Backward and sideways movement is in section 10. No diagonal movement or jumping.
 - Hardware reference: RTX 3080 laptop GPU (8 GB of memory). One full training run takes about 1 hour 45 minutes. It uses less than 2 GB of GPU memory, so 3–4 runs can train at the same time.
 - Software: Python, NumPy, PyTorch (confirm that the installed build has GPU support). The browser side needs no libraries.
 
@@ -154,7 +156,7 @@ Every model runs the same set of 40-second scenarios, all feeding on its own out
 |---|---|
 | Straight walk at 1.3 m/s | Forward lean angle, arm swing, stride length, forward lean over the last 10 seconds |
 | Slow walk at 0.6 m/s | Stride length, cadence, arm–leg coordination |
-| Turn right 90 degrees at second 5, turn back at second 11 | Forward lean after the turn, final deviation from the commanded route |
+| Turn left 90 degrees at second 5, turn back at second 11 | Forward lean after the turn, final deviation from the commanded route |
 | Lean back 4 degrees / forward lean 8 degrees / arm swing 12 / arm swing 45 | The values actually measured |
 | Slow walk, cadence 0.9 / 1.6 | Stride length |
 | Run at 3.0 / 3.5 / 4.0 m/s | Ankle lift range over the last 5 seconds, actual speed |
@@ -168,7 +170,7 @@ Metric definitions:
 - Foot sliding = on frames the model judges to be in contact, the mean horizontal speed of the toe and ankle in the world (m/s). As a reference, measure the same number on real data using the real contact labels: walking 0.08, running 0.13.
 - Arm–leg coordination = how strongly the front–back swing of an arm correlates with the front–back swing of the opposite leg (−1 to 1, 1 meaning fully in sync). Real straight walking at normal speed is 0.96; real slow walking has a median of 0.64 and is widely scattered.
 
-The numbers for the original project's live model (H = 512, two-stage training, 8-bit quantization) are in `eval.cur_q8` in `data.json`. The main ones: slow-walk stride length 56.5 cm, cadence 1.25; walking foot sliding after foot locking 0.07; running foot sliding after foot locking 0.28; ankle lift range when running at 3.5 m/s 40.8 cm; standing drift median 0.9, maximum 2.8 cm/s.
+The numbers for the original project's first live model (H = 512, two-stage training, 8-bit quantization) are in `eval.cur_q8` in `data.json` (the model now live is the one from section 10, in `eval.live_q8`). The main ones: slow-walk stride length 56.5 cm, cadence 1.25; walking foot sliding after foot locking 0.07; running foot sliding after foot locking 0.28; ankle lift range when running at 3.5 m/s 40.8 cm; standing drift median 0.9, maximum 2.8 cm/s.
 
 ## 8. Staged plan and acceptance criteria
 
@@ -209,10 +211,62 @@ You can start directly from the full spec without going one version at a time. B
 - Making the model narrower (H = 256): everything else is fine, but slow-walk stride length consistently drops to 48–50 cm. Distillation can recover it, but standing gets worse.
 - When drawing the 3D stick figure, check the sign of the pitch. When the original project went live, the picture was an upside-down mirror image.
 
-## 10. Unsolved problems (you are welcome to try)
+## 10. Added later: backward and sideways movement
 
-- Foot sliding when running is twice that of the real data. A clue: the stage of running where the ankle rolls over the toe is judged as contact by the model.
-- The forward lean knob responds at only about 70%.
+The original project did this step as two pre-registered experiments (write down and commit the hypotheses, metrics and pass lines first, then train; 3 seeds per group, with a control group). The registration documents and results are in the source under `motion/experiments/` (in Chinese). Doing it the same way is recommended.
+
+### Data
+
+- Besides forward walk (FW) and forward run (FR), every 100STYLE style has backward walk (BW), backward run (BR), sidestep walk (SW), sideways run (SR) and in place (ID). Take these five kinds for the 13 styles of section 2: 65 clips, about 66 minutes: backward walk 23.5, backward run 14.0, sidestep 18.2, sideways run 7.9, in place 2.7. In total 3.1 hours and 518 clips.
+- The transition clips (TR) were not taken.
+- Give every clip a direction class: 0 forward, 1 backward, 2 sideways, 3 in place.
+- Sampling weights for the new clips: in place 4, run 2, walk 1.
+- Keep the validation split unchanged for the original clips, so that validation error can be compared directly between old and new models.
+
+### Three changes to the features
+
+- **Phase for sideways clips.** Neither ankle is "in front". Use the left–right distance between the two ankles instead: subtract its sliding median over 1 second before and after, and count every zero crossing as half a step. Do this only for sideways clips; other clips are unchanged. Afterwards check that the step count matches the number of ankle contacts.
+- **In-place clips.** When there are fewer than two step events and the movement speed is below 0.15 m/s, set the phase to 0 instead of dropping the clip.
+- **Smooth the future route points.** In section 3 the 6 future points come from the route of the body center. Change this: take them from that route after Gaussian smoothing over 15 frames (0.5 s), expressed as "displacement from now". The past points, the root displacement and the pose stay as they are.
+
+The third change is the key one. A real sidestep is step out, then feet together, and body speed varies by 26% within one step (forward walking 7%). Without smoothing, the future route in training carries this rhythm while the route given at run time is a constant-speed straight line, and the model does not recognise it. In the original project, without smoothing, sidestep foot sliding was 0.30–0.40 m/s and the feet did not move apart; with smoothing it was 0.14–0.17 and the feet opened to 0.49–0.71 m (real data 0.65).
+
+Also: standardize posture (forward lean, arm swing) with statistics from forward clips only; store one default cadence curve per "gait × direction (forward, backward, sideways)", and fall back to the forward curve when a direction has too little data.
+
+### Training
+
+Exactly as in section 5 (12000 steps, then the standing fine-tune). The network is unchanged.
+
+### Runtime
+
+- Separate "movement direction" from "body facing" in the command: draw the future position points along the movement direction, and keep the facing points on the body facing.
+- Ramp the velocity as a vector (acceleration limit 1.5, deceleration limit 4.0 m/s²), so a change of direction slows down first and then speeds up.
+- Walk/run is stated in the command rather than guessed from a speed threshold: a backward run is only about 0.9 m/s.
+- Pick the cadence curve from the angle between movement direction and facing: within 45 degrees is forward, beyond 135 degrees is backward, the rest is sideways. The "running cadence reduced by 10%" rule applies to forward running only.
+- One direction at a time. There is no data for diagonal movement.
+
+### Evaluation and acceptance
+
+Four scenarios of 20 seconds each (stand for 1 second first), with the commanded facing unchanged, measured on the second half: backward walk 0.6, backward run 0.9, sidestep to the left 0.4, sideways run to the left 1.0 m/s.
+
+| Metric | Pass line |
+|---|---|
+| Actual speed ÷ command | 0.8–1.2 |
+| Largest facing deviation | under 20 degrees |
+| Foot sliding (before foot locking) | no more than 1.25 times the same model's forward foot sliding before foot locking, same gait |
+| Mean pelvis height | 0.93–1.03 m |
+
+Rerun the whole evaluation of section 7 as well, to confirm that nothing it could already do got worse. In the original project 2 of 3 seeds pass all four scenarios (the third had the pelvis 8 mm too high in backward walking); the numbers are in `data.json` under `eval.live_moves`, `eval.moves_new` (range over 3 seeds) and `eval.moves_ctl` (the control group without smoothing).
+
+Met but not solved in the original project: sideways-run foot sliding improved only slightly (0.22–0.24, real data 0.14); after the new data was added, slow-walk arm–leg coordination turned negative in 4 of 6 seeds; one seed follows the route worse.
+
+## 11. Unsolved problems (you are welcome to try)
+
+- Foot sliding in forward running varies between 0.14 and 0.28 across seeds, and the reason is unclear. A clue: the stage of running where the ankle rolls over the toe is judged as contact by the model.
+- Foot sliding in sideways running; reversed arm–leg coordination in slow walking (see section 10).
+- Diagonal movement, and transitions between directions.
+- The reaction to being pushed.
+- The accuracy of the posture knobs changes with the seed (asking for 8 degrees of forward lean gives 5.7–7.5).
 - Standing drift has not reached zero.
 - Give no phase input and let the model learn the rhythm by itself.
 - A model under 1 MB: add the standing constraint already during distillation.

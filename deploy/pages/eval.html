@@ -9,7 +9,7 @@
 <thead><tr><th>场景</th><th>量什么</th></tr></thead><tbody>
 <tr><th>直走 1.3 米/秒</th><td>前倾角、摆臂幅度、步幅；最后 10 秒的前倾（看有没有漂）；脚滑</td></tr>
 <tr><th>慢走 0.6 米/秒</th><td>步幅、步频、手脚配合</td></tr>
-<tr><th>第 5 秒右转 90 度，第 11 秒转回</th><td>转弯后的前倾；偏离指令路线多远</td></tr>
+<tr><th>第 5 秒左转 90 度，第 11 秒转回</th><td>转弯后的前倾；偏离指令路线多远</td></tr>
 <tr><th>体态旋钮四档</th><td>指定后仰 4 度、前倾 8 度、摆臂 12 厘米、摆臂 45 厘米，实际各得到多少</td></tr>
 <tr><th>步频旋钮两档</th><td>慢走时指定 0.9 步/秒（大步）和 1.6 步/秒（碎步），步幅各是多少</td></tr>
 <tr><th>跑 3.0 / 3.5 / 4.0 米/秒</th><td>脚踝起落幅度（区分“真的在跑”和“碎步快走”）、实际速度、脚滑</td></tr>
@@ -19,49 +19,75 @@
 
 <h2><span class="no">02</span>线上这个模型</h2>
 <div class="table-wrap" tabindex="0" role="region" aria-label="线上模型的评测结果"><table>
-<caption>隐藏层 512，8 位量化，3.6 MB。“参照”一列是真实动捕数据在同一量法下的数值，或指令本身。</caption>
+<caption>隐藏层 512，8 位量化，3.6 MB。用 3.1 小时数据训练的三个种子里的种子 1（<a href="training.html#moves">训练过程</a>第 06 节）。“参照”一列是真实动捕数据在同一量法下的数值，或指令本身。</caption>
 <thead><tr><th>指标</th><th class="num">模型</th><th class="num">参照</th><th>说明</th></tr></thead><tbody>
-<tr><th>直走步幅（厘米）</th><td class="num" data-v="cur_q8|直走步幅_厘米|1"></td><td class="num">69</td><td>真人常速直走</td></tr>
-<tr><th>直走前倾（度）</th><td class="num" data-v="cur_q8|直走前倾_度|1"></td><td class="num">2</td><td>指定值。旋钮偏弱</td></tr>
-<tr><th>直走摆臂（厘米）</th><td class="num" data-v="cur_q8|直走摆臂_厘米|1"></td><td class="num">25</td><td>指定值</td></tr>
-<tr><th>慢走步幅（厘米）</th><td class="num" data-v="cur_q8|慢走步幅_厘米|1"></td><td class="num">59</td><td>真人 0.6 米/秒匀速直行</td></tr>
-<tr><th>慢走步频（步/秒）</th><td class="num" data-v="cur_q8|慢走步频|2"></td><td class="num">1.1–1.2</td><td>同上</td></tr>
-<tr><th>慢走手脚配合</th><td class="num" data-v="cur_q8|慢走手脚配合|2"></td><td class="num">0.64</td><td>真人中位数；一半片段在 0.22–0.78</td></tr>
-<tr><th>走路脚滑，钉脚后（米/秒）</th><td class="num" data-v="cur_q8|走路脚滑_钉脚后|2"></td><td class="num">0.08</td><td>持平</td></tr>
-<tr class="hl"><th>跑步脚滑，钉脚后（米/秒）</th><td class="num" data-v="cur_q8|跑步脚滑_钉脚后|2"></td><td class="num">0.13</td><td>未解决</td></tr>
-<tr><th>跑 3.5 米/秒：脚踝起落（厘米）</th><td class="num" data-v="cur_q8|跑3.5_踝起伏_厘米|1"></td><td class="num">约 43</td><td>真人跑步</td></tr>
-<tr><th>跑 3.5 米/秒：实际速度</th><td class="num" data-v="cur_q8|跑3.5_实际速度|2"></td><td class="num">3.50</td><td>指令</td></tr>
-<tr><th>转弯场景偏离路线（米）</th><td class="num" data-v="cur_q8|路径偏离_米|2"></td><td class="num">0</td><td>40 秒后</td></tr>
-<tr><th>站立漂移，中位（厘米/秒）</th><td class="num" data-v="cur_q8|站立漂移_中位_厘米每秒|1"></td><td class="num">0</td><td>关站定锁</td></tr>
-<tr><th>站立漂移，最差（厘米/秒）</th><td class="num" data-v="cur_q8|站立漂移_最大_厘米每秒|1"></td><td class="num">0</td><td>关站定锁</td></tr>
+<tr><th>直走步幅（厘米）</th><td class="num" data-v="live_q8|直走步幅_厘米|1"></td><td class="num">69</td><td>真人常速直走</td></tr>
+<tr><th>直走前倾（度）</th><td class="num" data-v="live_q8|直走前倾_度|1"></td><td class="num">2</td><td>指定值</td></tr>
+<tr><th>直走摆臂（厘米）</th><td class="num" data-v="live_q8|直走摆臂_厘米|1"></td><td class="num">25</td><td>指定值</td></tr>
+<tr><th>慢走步幅（厘米）</th><td class="num" data-v="live_q8|慢走步幅_厘米|1"></td><td class="num">59</td><td>真人 0.6 米/秒匀速直行</td></tr>
+<tr><th>慢走步频（步/秒）</th><td class="num" data-v="live_q8|慢走步频|2"></td><td class="num">1.1–1.2</td><td>同上</td></tr>
+<tr class="hl"><th>慢走手脚配合</th><td class="num" data-v="live_q8|慢走手脚配合|2"></td><td class="num">0.64</td><td>真人中位数；一半片段在 0.22–0.78。<strong>模型是反的，未解决</strong></td></tr>
+<tr><th>走路脚滑，钉脚后（米/秒）</th><td class="num" data-v="live_q8|走路脚滑_钉脚后|2"></td><td class="num">0.08</td><td>持平</td></tr>
+<tr><th>跑步脚滑，钉脚后（米/秒）</th><td class="num" data-v="live_q8|跑步脚滑_钉脚后|2"></td><td class="num">0.13</td><td>接近。但换种子是 0.14–0.19</td></tr>
+<tr><th>跑 3.5 米/秒：脚踝起落（厘米）</th><td class="num" data-v="live_q8|跑3.5_踝起伏_厘米|1"></td><td class="num">约 43</td><td>真人跑步</td></tr>
+<tr><th>跑 3.5 米/秒：实际速度</th><td class="num" data-v="live_q8|跑3.5_实际速度|2"></td><td class="num">3.50</td><td>指令</td></tr>
+<tr><th>转弯场景偏离路线（米）</th><td class="num" data-v="live_q8|路径偏离_米|2"></td><td class="num">0</td><td>40 秒后</td></tr>
+<tr><th>站立漂移，中位（厘米/秒）</th><td class="num" data-v="live_q8|站立漂移_中位_厘米每秒|1"></td><td class="num">0</td><td>关站定锁</td></tr>
+<tr><th>站立漂移，最差（厘米/秒）</th><td class="num" data-v="live_q8|站立漂移_最大_厘米每秒|1"></td><td class="num">0</td><td>关站定锁</td></tr>
 </tbody></table></div>
 
 <h3>旋钮准不准</h3>
 <div class="table-wrap" tabindex="0" role="region" aria-label="旋钮响应"><table>
 <thead><tr><th>指定</th><th class="num">实际</th><th>评价</th></tr></thead><tbody>
-<tr><th>后仰 4 度</th><td class="num" data-v="cur_q8|旋钮_后仰4度|1"></td><td>准</td></tr>
-<tr class="hl"><th>前倾 8 度</th><td class="num" data-v="cur_q8|旋钮_前倾8度|1"></td><td>偏弱，只到七成</td></tr>
-<tr><th>摆臂 12 厘米</th><td class="num" data-v="cur_q8|旋钮_摆臂12|1"></td><td>准</td></tr>
-<tr><th>摆臂 45 厘米</th><td class="num" data-v="cur_q8|旋钮_摆臂45|1"></td><td>准</td></tr>
-<tr><th>慢走，步频 0.9（大步）</th><td class="num"><span data-v="cur_q8|旋钮_大步步幅|1"></span> 厘米</td><td>默认时 <span data-v="cur_q8|慢走步幅_厘米|1"></span> 厘米</td></tr>
-<tr><th>慢走，步频 1.6（碎步）</th><td class="num"><span data-v="cur_q8|旋钮_碎步步幅|1"></span> 厘米</td><td></td></tr>
+<tr><th>后仰 4 度</th><td class="num" data-v="live_q8|旋钮_后仰4度|1"></td><td>略弱</td></tr>
+<tr><th>前倾 8 度</th><td class="num" data-v="live_q8|旋钮_前倾8度|1"></td><td>准</td></tr>
+<tr><th>摆臂 12 厘米</th><td class="num" data-v="live_q8|旋钮_摆臂12|1"></td><td>准</td></tr>
+<tr><th>摆臂 45 厘米</th><td class="num" data-v="live_q8|旋钮_摆臂45|1"></td><td>略大</td></tr>
+<tr><th>慢走，步频 0.9（大步）</th><td class="num"><span data-v="live_q8|旋钮_大步步幅|1"></span> 厘米</td><td>默认时 <span data-v="live_q8|慢走步幅_厘米|1"></span> 厘米</td></tr>
+<tr><th>慢走，步频 1.6（碎步）</th><td class="num"><span data-v="live_q8|旋钮_碎步步幅|1"></span> 厘米</td><td></td></tr>
 </tbody></table></div>
 
-<h2 id="skate"><span class="no">03</span>脚</h2>
+<h2 id="moves"><span class="no">03</span>后退和侧移</h2>
+<p>四个场景各 20 秒：先站 1 秒，再按指定的方向和速度移动，身体朝向的指令始终不变。后一半时间用来量。</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="后退和侧移的评测结果"><table>
+<caption>线上模型。脚滑是钉脚前的原始输出；“向前”一列是同一个模型向前走或跑时钉脚前的脚滑，用作参照。</caption>
+<thead><tr><th>场景</th><th class="num">指令速度（米/秒）</th><th class="num">实际 ÷ 指令</th><th class="num">朝向最多偏了（度）</th><th class="num">脚滑</th><th class="num">向前时的脚滑</th><th class="num">骨盆高度（米）</th><th class="num">两脚间距，95 百分位（米）</th></tr></thead><tbody>
+<tr><th>后退走</th><td class="num">0.6</td><td class="num" data-v="live_moves|后退走_速度跟随|2"></td><td class="num" data-v="live_moves|后退走_朝向最大偏转_度|1"></td><td class="num" data-v="live_moves|后退走_脚滑|2"></td><td class="num" data-v="live_moves|后退走_同模型向前的脚滑|2"></td><td class="num" data-v="live_moves|后退走_骨盆高度|2"></td><td class="num" data-v="live_moves|后退走_脚间距_95|2"></td></tr>
+<tr><th>后退跑</th><td class="num">0.9</td><td class="num" data-v="live_moves|后退跑_速度跟随|2"></td><td class="num" data-v="live_moves|后退跑_朝向最大偏转_度|1"></td><td class="num" data-v="live_moves|后退跑_脚滑|2"></td><td class="num" data-v="live_moves|后退跑_同模型向前的脚滑|2"></td><td class="num" data-v="live_moves|后退跑_骨盆高度|2"></td><td class="num" data-v="live_moves|后退跑_脚间距_95|2"></td></tr>
+<tr><th>侧走</th><td class="num">0.4</td><td class="num" data-v="live_moves|侧走_速度跟随|2"></td><td class="num" data-v="live_moves|侧走_朝向最大偏转_度|1"></td><td class="num" data-v="live_moves|侧走_脚滑|2"></td><td class="num" data-v="live_moves|侧走_同模型向前的脚滑|2"></td><td class="num" data-v="live_moves|侧走_骨盆高度|2"></td><td class="num" data-v="live_moves|侧走_脚间距_95|2"></td></tr>
+<tr><th>侧跑</th><td class="num">1.0</td><td class="num" data-v="live_moves|侧跑_速度跟随|2"></td><td class="num" data-v="live_moves|侧跑_朝向最大偏转_度|1"></td><td class="num" data-v="live_moves|侧跑_脚滑|2"></td><td class="num" data-v="live_moves|侧跑_同模型向前的脚滑|2"></td><td class="num" data-v="live_moves|侧跑_骨盆高度|2"></td><td class="num" data-v="live_moves|侧跑_脚间距_95|2"></td></tr>
+</tbody></table></div>
+<p>合格线是训练前登记的：速度在指令的 0.8–1.2 倍之间，朝向偏转小于 20 度，脚滑不超过同一个模型向前同步态脚滑的 1.25 倍，骨盆高度在 0.93–1.03 米。线上模型四个场景都合格。真实数据的侧走，两脚间距的 95 百分位平均是 0.65 米。</p>
+<h3>换种子会怎样</h3>
+<div class="table-wrap" tabindex="0" role="region" aria-label="三个种子的范围"><table>
+<caption>每组三个种子的最小值–最大值，未量化。对照组的训练数据相同，只差“把未来路线抹平”这一处改动。</caption>
+<thead><tr><th>指标</th><th class="num">对照组</th><th class="num">改动后</th></tr></thead><tbody>
+<tr class="hl"><th>侧走脚滑（米/秒）</th><td class="num"><span data-v="moves_ctl|侧走_脚滑_最小|2"></span>–<span data-v="moves_ctl|侧走_脚滑_最大|2"></span></td><td class="num"><span data-v="moves_new|侧走_脚滑_最小|2"></span>–<span data-v="moves_new|侧走_脚滑_最大|2"></span></td></tr>
+<tr><th>侧走两脚间距（米）</th><td class="num"><span data-v="moves_ctl|侧走_脚间距_95_最小|2"></span>–<span data-v="moves_ctl|侧走_脚间距_95_最大|2"></span></td><td class="num"><span data-v="moves_new|侧走_脚间距_95_最小|2"></span>–<span data-v="moves_new|侧走_脚间距_95_最大|2"></span></td></tr>
+<tr><th>侧跑脚滑（米/秒）</th><td class="num"><span data-v="moves_ctl|侧跑_脚滑_最小|2"></span>–<span data-v="moves_ctl|侧跑_脚滑_最大|2"></span></td><td class="num"><span data-v="moves_new|侧跑_脚滑_最小|2"></span>–<span data-v="moves_new|侧跑_脚滑_最大|2"></span></td></tr>
+<tr><th>后退走脚滑（米/秒）</th><td class="num"><span data-v="moves_ctl|后退走_脚滑_最小|2"></span>–<span data-v="moves_ctl|后退走_脚滑_最大|2"></span></td><td class="num"><span data-v="moves_new|后退走_脚滑_最小|2"></span>–<span data-v="moves_new|后退走_脚滑_最大|2"></span></td></tr>
+<tr><th>后退跑脚滑（米/秒）</th><td class="num"><span data-v="moves_ctl|后退跑_脚滑_最小|2"></span>–<span data-v="moves_ctl|后退跑_脚滑_最大|2"></span></td><td class="num"><span data-v="moves_new|后退跑_脚滑_最小|2"></span>–<span data-v="moves_new|后退跑_脚滑_最大|2"></span></td></tr>
+<tr><th>四个场景全部合格的种子数</th><td class="num"><span data-v="moves_ctl|全部合格的种子数|0"></span> / 3</td><td class="num"><span data-v="moves_new|全部合格的种子数|0"></span> / 3</td></tr>
+</tbody></table></div>
+<p>只测了向左侧移。向右在接入操控页时确认过能走（速度跟得上），脚滑没有量。斜向和方向切换都没有测。</p>
+
+<h2 id="skate"><span class="no">04</span>脚</h2>
+<p>这一节到第 06 节的图和表是在<strong>上一版线上模型</strong>上做的（只用最初两小时数据训练，一个种子）。钉脚、站立微调和压缩实验都没有在新模型上重做。</p>
 <figure data-chart="skate" class="wide"></figure>
+<p>上一版的跑步脚滑 0.28 多半是运气不好：同样用旧数据重训的三个种子是 0.16–0.23，现在线上的是 0.14。</p>
 <p>钉脚还有两个代价，数字上可见，但没人仔细看过是否显眼：走路时骨盆平均低约 1.5 厘米；膝盖加速度的峰值约是不钉脚时的 1.8 倍。</p>
 
-<h2 id="stand"><span class="no">04</span>站立</h2>
+<h2 id="stand"><span class="no">05</span>站立</h2>
 <figure data-chart="stand" class="wide"></figure>
 
-<h2 id="size"><span class="no">05</span>压小之后丢了什么</h2>
+<h2 id="size"><span class="no">06</span>压小之后丢了什么</h2>
 <figure data-chart="size" class="wide"></figure>
 <p><strong>8 位量化是白拿的。</strong>每个权重矩阵按行找最大值，把这一行缩放到 −127 到 127 的整数。四种大小的模型量化前后，所有指标都只有小数点后的变化。量化前后的轨迹并不逐帧相同（同样的指令跑 30 秒，关节位置最多差 9 厘米），因为每帧的微小差异会累积，但统计上没有区别。</p>
 <p><strong>把网络变窄有代价，而且代价很具体。</strong></p>
 <figure data-chart="stride" class="wide"></figure>
 <div class="table-wrap" tabindex="0" role="region" aria-label="不同大小的模型对比"><table>
 <caption>全部 8 位量化后。256 一列是三个种子的范围。</caption>
-<thead><tr><th>指标</th><th class="num">512（线上）</th><th class="num">256 直接训练</th><th class="num">256 蒸馏</th><th class="num">128</th></tr></thead><tbody>
+<thead><tr><th>指标</th><th class="num">512（上一版线上）</th><th class="num">256 直接训练</th><th class="num">256 蒸馏</th><th class="num">128</th></tr></thead><tbody>
 <tr><th>大小（MB）</th><td class="num">3.64</td><td class="num">0.97</td><td class="num">0.97</td><td class="num">0.27</td></tr>
 <tr class="hl"><th>慢走步幅（厘米）</th><td class="num" data-v="cur_q8|慢走步幅_厘米|1"></td><td class="num">48.3–49.8</td><td class="num" data-v="d_a_q8|慢走步幅_厘米|1"></td><td class="num" data-v="h128_q8|慢走步幅_厘米|1"></td></tr>
 <tr><th>慢走手脚配合</th><td class="num" data-v="cur_q8|慢走手脚配合|2"></td><td class="num">0.17–0.91</td><td class="num" data-v="d_a_q8|慢走手脚配合|2"></td><td class="num" data-v="h128_q8|慢走手脚配合|2"></td></tr>
@@ -75,13 +101,14 @@
 <p>正常走、跑、转弯、跟路线，256 都保得住，有的还更好。丢的是慢走：步子变碎，这一点五次训练完全一致。隐藏层 64 的模型拖着脚跑（脚踝起落 27 厘米），没有列进表里。</p>
 <p>蒸馏把慢走救回来了，却把站立弄坏了；事后微调修站立，慢走又退回去一部分。目前的理解是这个大小装不下两样，但每种蒸馏设置只训了一次，这个结论不算牢靠。</p>
 
-<h2><span class="no">06</span>这些数字的局限</h2>
+<h2><span class="no">07</span>这些数字的局限</h2>
 <ul>
-<li><strong>多数结论只有一个种子。</strong>训练有随机性，同一设置换个种子，步幅可以差 2 厘米，摆臂旋钮可以差 10 厘米。输入怎么设计的那几步各训了三个种子；线上模型的最后几步（站立微调、量化）和蒸馏都只有一次。</li>
+<li><strong>多数结论只有一个种子。</strong>训练有随机性，同一设置换个种子，步幅可以差 2 厘米，摆臂旋钮可以差 10 厘米。输入怎么设计的那几步、加后退和侧移的两个实验各训了三个种子；量化和蒸馏都只有一次。</li>
+<li><strong>线上模型是看了结果之后挑的种子。</strong>它的数字比“随便训一次”能得到的要好一些，三个种子的范围更能说明问题。</li>
 <li><strong>指标不等于观感。</strong>这些数字是为了发现退步而设计的，数字好不代表动作好看。尤其是膝盖、骨盆高度这类细节，还没有人认真看过。</li>
 <li><strong>“着地”是模型自己说的。</strong>脚滑是在模型判断为着地的帧上量的。如果它对着地的判断本身有偏（跑步时确实有），脚滑的数字也会跟着偏。</li>
 <li><strong>实时版的钉脚没单独量过。</strong>浏览器里的钉脚只能用过去的信息，和离线评测用的版本略有不同。</li>
-<li><strong>参照值来自同一批数据。</strong>“真人”指的是训练用的这两小时动捕数据，不是另外采集的。</li>
+<li><strong>参照值来自同一批数据。</strong>“真人”指的是训练用的这三小时动捕数据，不是另外采集的。</li>
 </ul>
 
 <div class="next"><a href="training.html">← 训练过程</a><a href="data.html">数据：从哪来，怎么处理 →</a></div>

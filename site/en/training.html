@@ -17,7 +17,7 @@
 </div></header>
 <main><p class="eyebrow">Training log</p>
 <h1>Everything tried along the way</h1>
-<p class="lede">Getting from zero to the current version took about two days and close to forty training runs. Each step is written down below, in order: what problem showed up, what the guess was, what got changed, and what the numbers became. The experiments that didn't help and the wrong guesses are all here too.</p>
+<p class="lede">Getting from zero to the first live version took about two days and close to forty training runs. Adding backward steps and sidesteps later took two pre-registered experiments and nine more runs. Each step is written down below, in order: what problem showed up, what the guess was, what got changed, and what the numbers became. The experiments that didn't help and the wrong guesses are all here too.</p>
 <p class="note">How to read this: the "result" in each entry is the number measured at the time, with its unit next to it. Entries tagged <span class="tag ok">kept</span> went into the current model, <span class="tag no">dropped</span> did not, and <span class="tag part">partly</span> means half of it stayed.</p>
 
 <h2><span class="no">01</span>Get it walking first</h2>
@@ -101,7 +101,7 @@
 <dt>Result</dt><dd>Walking foot sliding 0.185 → 0.05–0.09 m/s, level with real people. Running 0.48 → 0.27, still twice that of real people.</dd>
 <dt>Along the way</dt><dd>The first version made the knee jerk sharply at the start of a walk. Once that was fixed, it turned out the foot had been lifted 1 cm and was hovering above the ground. The final version is "if the foot can't reach the ground, lower the body".</dd></dl></li>
 
-<li><h3><span class="code">H / I</span>It drifts away while standing <span class="tag ok">kept, the current model</span></h3>
+<li><h3><span class="code">H / I</span>It drifts away while standing <span class="tag ok">kept</span></h3>
 <p>This only showed up after live control was built: once the figure stops, it slowly drifts at 5–6 cm per second. Earlier tests only stopped for 4 seconds, which didn't expose it.</p>
 <dl><dt>Guesses ruled out</dt><dd>Three (see "Wrong guesses" below).</dd>
 <dt>The actual mechanism</dt><dd>The input includes joint velocities. Feed in the state "whole body gliding at constant speed, pose unchanged" and the output is that same state again. And the loss is computed on a global scale, so drifting 5 cm/s while standing counts as only a 4% error by walking standards. Training barely punishes it.</dd>
@@ -122,7 +122,28 @@
 </ol>
 <p>The charts and full numbers for this shrinking section are on the <a href="eval.html#size">Evaluation</a> page.</p>
 
-<h2 id="mistakes"><span class="no">06</span>Wrong guesses</h2>
+<h2 id="moves"><span class="no">06</span>Adding backward steps and sidesteps</h2>
+<p>The method changed from here on. For each experiment, the hypotheses, the metrics and the pass lines are written down and committed first, and only then does training start; each group has three seeds, there is a control group, and only one thing changes at a time; results are only appended at the end of the document. The registration documents are in the source under <a href="https://github.com/kk8o/h--d/tree/main/motion/experiments">motion/experiments</a> (in Chinese).</p>
+<ol class="timeline">
+<li><h3><span class="code">Experiment 001</span>Add the backward, sideways and in-place data <span class="tag part">half held</span></h3>
+<p>The data grew from 2.0 to 3.1 hours; the network and the training recipe stayed the same. The control group is three seeds retrained on the old data.</p>
+<dl><dt>Held</dt><dd>What it could already do did not get worse. Route following and standing drift came out on the high side, but did not cross the registered lines.</dd>
+<dt>Did not hold</dt><dd>It did not learn to sidestep: foot sliding 0.30–0.40 m/s, the feet barely move apart, the body just glides across.</dd>
+<dt>Also did not hold</dt><dd>The guess that “with more material, the reaction to a push will improve by itself”. Pushed by code 160 times while standing, foot sliding and the share of trials with a step were no different from the control group. But this test did not tell the model about the push; everything in its input looked normal. So the guess cannot be called refuted.</dd></dl></li>
+
+<li><h3><span class="code">Investigation</span>Why it did not learn to sidestep <span class="tag ok">found</span></h3>
+<p>The model can in fact sidestep: driven by routes from the real data, its feet open and close normally and foot sliding is 0.13–0.15. The problem was the command.</p>
+<dl><dt>Mechanism</dt><dd>A real sidestep is step out, then feet together, and body speed varies by 26% within one step (forward walking 7%, sideways running 12%). In training the “future route” comes from the data and carries this rhythm; control and evaluation give a constant-speed straight line. The model had never seen a constant-speed sideways route.</dd></dl></li>
+
+<li><h3><span class="code">Experiment 002</span>Smooth the future route in training <span class="tag ok">kept, the current model</span></h3>
+<dl><dt>Change</dt><dd>The future route points are taken from a route smoothed over half a second (Gaussian, 15 frames). Nothing else changes. The control group is the three seeds of experiment 001.</dd>
+<dt>Result</dt><dd>Sidestep foot sliding 0.30–0.40 → 0.14–0.17, all three seeds better than the best control seed; the feet open to 0.49–0.71 m (real people 0.65). Seeds that pass all four new scenarios: two of three, against none in the control group.</dd>
+<dt>Fell short</dt><dd>Sideways running is only slightly better (0.22–0.29 → 0.22–0.24). The registered standard was all three seeds below the best control value; only one made it.</dd>
+<dt>To watch</dt><dd>One seed follows the route worse (1.14 m off after 40 seconds, control 0.74–0.89), so the risk that turning got duller is not ruled out. Slow-walk arm–leg coordination is negative in two of the three seeds; the same is true of the control group, while the three seeds retrained on the old data are all positive. The live model is seed 1, one of the two negative ones.</dd>
+<dt>Which seed went live</dt><dd>It was chosen after seeing the results: seed 1 passes all four new scenarios and is the best of the three on sidestepping, running foot sliding and route following. The project owner watched it on the local control page and found it “quite natural”, but that is not the check that was registered.</dd></dl></li>
+</ol>
+
+<h2 id="mistakes"><span class="no">07</span>Wrong guesses</h2>
 <p>All of these calls were stated with confidence at the time and later overturned by the numbers. They are kept here because other people will probably take the same detours.</p>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Calls that were wrong and later corrected"><table>
 <thead><tr><th>What it looked like then</th><th>What it actually was</th><th>How it was found</th></tr></thead><tbody>
@@ -145,17 +166,21 @@
 <ul>
 <li><strong>The live model file got deleted during a release.</strong> A typo in the build script aborted the deployment, but the clean-up command right after it ran as usual. The demo wouldn't load for about a minute.</li>
 <li><strong>The picture was upside down.</strong> The pitch in the camera projection had its sign flipped, so the picture was really a mirror image seen from below the ground looking up. Someone pointed it out only after it went live. It is also why the ground grid had looked off before.</li>
+<li><strong>The picture was also flipped left to right.</strong> The fix above only corrected up and down. The figure's left-hand side is +x in the coordinates, but it was drawn on screen without negating it, so the whole picture had been a left–right mirror image all along: the blue "left" limbs were really drawn on the right, and the "turn right" in the evaluation was really a left turn. With forward walking only, nobody could tell. It was pointed out once sidestepping was added and pressing "left" made the figure go right.</li>
 <li><strong>The keywords for filtering the data were too broad</strong>: "repeated" matched "eat". And the minimum length was set too high, which threw away a batch of short running clips.</li>
 </ul>
 
-<h2 id="open"><span class="no">07</span>Still unsolved</h2>
+<h2 id="open"><span class="no">08</span>Still unsolved</h2>
 <ul>
-<li><strong>Feet still slide when running</strong> (0.28 m/s, real people 0.13). A lead: when running, the ankle rolls over the toes, and the network reports that stretch as "contact" too.</li>
-<li><strong>The forward lean knob is on the weak side</strong>: ask for 8 degrees and you get about 5.7.</li>
+<li><strong>Foot sliding in forward running varies a lot between seeds.</strong> The previous live model was at 0.28 m/s, this one is at 0.14 (real people 0.13). That cannot be credited to the new data: three seeds retrained on the old data give 0.16–0.23, and the six seeds on the new data give 0.14–0.19. The previous model was most likely unlucky. The old lead still stands: when running, the ankle rolls over the toes, and the network reports that stretch as "contact" too.</li>
+<li><strong>Foot sliding in sideways running</strong> (0.22–0.24 m/s, real people 0.14). The cause has not been broken down the way it was for sidestepping.</li>
+<li><strong>Arm–leg coordination is reversed in slow walking</strong> (live model −0.25, real median 0.64). It appeared only after the new data was added, in four seeds out of six. The cause has not been looked into.</li>
+<li><strong>How accurate the posture knobs are changes with the seed.</strong> In the previous version, asking for 8 degrees of forward lean gave only 5.7; this one gives 7.4, but asking to lean back 4 degrees gives 3.5, and 45 cm of arm swing gives 48.6.</li>
 <li><strong>Standing drift hasn't reached zero.</strong> The stand lock is still there as a safety net.</li>
 <li><strong>The default running cadence was lowered by 10% by hand.</strong> The labels in the data themselves haven't been fixed.</li>
-<li><strong>The live model was trained with only one seed.</strong> Foot locking, the standing fine-tune and quantization were never checked across multiple seeds.</li>
-<li><strong>It can only walk and run forwards.</strong> No walking backwards, no sidestepping, no styles. The other 87 styles in 100STYLE went unused.</li>
+<li><strong>The live model is one seed picked out of three.</strong> The four backward and sideways scenarios were measured on all three seeds; foot locking and quantization were never checked across multiple seeds.</li>
+<li><strong>It cannot move diagonally, and it has not learned to change direction.</strong> The data has only straight ahead, straight back and straight sideways, and the transition clips were not taken. No styles; the other 87 styles in 100STYLE went unused.</li>
+<li><strong>Being pushed.</strong> The test needs to be redone with the push told to the model. Not done yet.</li>
 <li><strong>"Don't give it a beat, let the network learn the rhythm by itself"</strong>: this more interesting question was sidestepped and never revisited.</li>
 <li><strong>A model under 1 MB.</strong> The idea for the next step is to build the standing constraint into the distillation itself, rather than fine-tuning afterwards. Not done.</li>
 </ul>

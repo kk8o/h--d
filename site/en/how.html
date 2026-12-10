@@ -50,7 +50,7 @@
 
 <h2><span class="no">01</span>First, what it is not</h2>
 <p>This is a <strong>kinematic</strong> model: it states directly where each joint will be in the next frame, and does not compute forces, mass or collisions. The upside is simplicity. It trains in two hours on one laptop GPU, and each step takes only a few milliseconds in the browser. The cost is that it knows no physics: the feet can slide on the ground, the body can take poses a real person cannot, and it cannot be pushed over. All of these costs show up later on.</p>
-<p>It is also not “playing back animation”. The training data is two hours of motion capture of real people, but at run time not a single frame of the original data is in the browser, only the network's weights.</p>
+<p>It is also not “playing back animation”. The training data is three hours of motion capture of real people, but at run time not a single frame of the original data is in the browser, only the network's weights.</p>
 
 <h2><span class="no">02</span>Input: 174 numbers</h2>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Parts of the input"><table>
@@ -64,6 +64,7 @@
 <tr><th>Phase</th><td class="num">2</td><td>Where in the step cycle it is, written as a sine and a cosine</td><td>Gives the network a steady beat, so the two legs do not slowly drift out of sync</td></tr>
 </tbody></table></div>
 <p>All positions are converted into coordinates where the body is the origin and the body's heading is straight ahead. That way walking east and walking north look like the same thing to the network, and it does not have to learn the same data twice.</p>
+<p>Position and heading in the trajectory are two separate things, so stepping backward and sidestepping need no new input: draw the future points behind or beside the body, keep the heading unchanged, and that is a backward step or a sidestep. One thing matters here: the future points are taken from a route smoothed over half a second, not from the route the body center really followed. A real sidestep is step out, then feet together, so the body speeds up and slows down; the route given at control time has constant speed. Without the smoothing in training, the model does not recognise a constant-speed sideways route (<a href="training.html#moves">Training log</a>, section 06).</p>
 
 <h2><span class="no">03</span>Output: 164 numbers</h2>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Parts of the output"><table>

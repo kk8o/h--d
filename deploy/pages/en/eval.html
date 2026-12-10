@@ -9,7 +9,7 @@
 <thead><tr><th>Scenario</th><th>What is measured</th></tr></thead><tbody>
 <tr><th>Walking straight at 1.3 m/s</th><td>Forward lean angle, arm swing, stride length; forward lean over the last 10 seconds (to see whether it drifts); foot sliding</td></tr>
 <tr><th>Slow walk at 0.6 m/s</th><td>Stride length, cadence, arm–leg coordination</td></tr>
-<tr><th>Turn right 90 degrees at second 5, turn back at second 11</th><td>Forward lean after the turn; how far it strays from the commanded route</td></tr>
+<tr><th>Turn left 90 degrees at second 5, turn back at second 11</th><td>Forward lean after the turn; how far it strays from the commanded route</td></tr>
 <tr><th>Posture knobs, four settings</th><td>Set to lean back 4 degrees, forward lean 8 degrees, arm swing 12 cm, arm swing 45 cm; what each one actually gives</td></tr>
 <tr><th>Cadence knob, two settings</th><td>In a slow walk, set to 0.9 steps/s (long strides) and 1.6 steps/s (shuffling); the stride length for each</td></tr>
 <tr><th>Running at 3.0 / 3.5 / 4.0 m/s</th><td>Ankle lift range (tells “really running” apart from “fast shuffling”), actual speed, foot sliding</td></tr>
@@ -19,49 +19,75 @@
 
 <h2><span class="no">02</span>The live model</h2>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Evaluation results for the live model"><table>
-<caption>Hidden size 512, 8-bit quantized, 3.6 MB. The “Reference” column is the value for real motion capture data measured the same way, or the command itself.</caption>
+<caption>Hidden size 512, 8-bit quantized, 3.6 MB. Seed 1 of the three seeds trained on 3.1 hours of data (<a href="training.html#moves">Training log</a>, section 06). The “Reference” column is the value for real motion capture data measured the same way, or the command itself.</caption>
 <thead><tr><th>Metric</th><th class="num">Model</th><th class="num">Reference</th><th>Notes</th></tr></thead><tbody>
-<tr><th>Straight walk stride length (cm)</th><td class="num" data-v="cur_q8|直走步幅_厘米|1"></td><td class="num">69</td><td>Real people walking straight at normal speed</td></tr>
-<tr><th>Straight walk forward lean (degrees)</th><td class="num" data-v="cur_q8|直走前倾_度|1"></td><td class="num">2</td><td>The set value. The knob is on the weak side</td></tr>
-<tr><th>Straight walk arm swing (cm)</th><td class="num" data-v="cur_q8|直走摆臂_厘米|1"></td><td class="num">25</td><td>The set value</td></tr>
-<tr><th>Slow walk stride length (cm)</th><td class="num" data-v="cur_q8|慢走步幅_厘米|1"></td><td class="num">59</td><td>Real people walking straight at a steady 0.6 m/s</td></tr>
-<tr><th>Slow walk cadence (steps/s)</th><td class="num" data-v="cur_q8|慢走步频|2"></td><td class="num">1.1–1.2</td><td>Same as above</td></tr>
-<tr><th>Slow walk arm–leg coordination</th><td class="num" data-v="cur_q8|慢走手脚配合|2"></td><td class="num">0.64</td><td>Median for real people; half the clips fall within 0.22–0.78</td></tr>
-<tr><th>Walking foot sliding, after foot locking (m/s)</th><td class="num" data-v="cur_q8|走路脚滑_钉脚后|2"></td><td class="num">0.08</td><td>On par</td></tr>
-<tr class="hl"><th>Running foot sliding, after foot locking (m/s)</th><td class="num" data-v="cur_q8|跑步脚滑_钉脚后|2"></td><td class="num">0.13</td><td>Unsolved</td></tr>
-<tr><th>Running at 3.5 m/s: ankle lift range (cm)</th><td class="num" data-v="cur_q8|跑3.5_踝起伏_厘米|1"></td><td class="num">about 43</td><td>Real people running</td></tr>
-<tr><th>Running at 3.5 m/s: actual speed</th><td class="num" data-v="cur_q8|跑3.5_实际速度|2"></td><td class="num">3.50</td><td>The command</td></tr>
-<tr><th>Turning scenario: deviation from the route (m)</th><td class="num" data-v="cur_q8|路径偏离_米|2"></td><td class="num">0</td><td>After 40 seconds</td></tr>
-<tr><th>Standing drift, median (cm/s)</th><td class="num" data-v="cur_q8|站立漂移_中位_厘米每秒|1"></td><td class="num">0</td><td>Stand lock off</td></tr>
-<tr><th>Standing drift, worst (cm/s)</th><td class="num" data-v="cur_q8|站立漂移_最大_厘米每秒|1"></td><td class="num">0</td><td>Stand lock off</td></tr>
+<tr><th>Straight walk stride length (cm)</th><td class="num" data-v="live_q8|直走步幅_厘米|1"></td><td class="num">69</td><td>Real people walking straight at normal speed</td></tr>
+<tr><th>Straight walk forward lean (degrees)</th><td class="num" data-v="live_q8|直走前倾_度|1"></td><td class="num">2</td><td>The set value</td></tr>
+<tr><th>Straight walk arm swing (cm)</th><td class="num" data-v="live_q8|直走摆臂_厘米|1"></td><td class="num">25</td><td>The set value</td></tr>
+<tr><th>Slow walk stride length (cm)</th><td class="num" data-v="live_q8|慢走步幅_厘米|1"></td><td class="num">59</td><td>Real people walking straight at a steady 0.6 m/s</td></tr>
+<tr><th>Slow walk cadence (steps/s)</th><td class="num" data-v="live_q8|慢走步频|2"></td><td class="num">1.1–1.2</td><td>Same as above</td></tr>
+<tr class="hl"><th>Slow walk arm–leg coordination</th><td class="num" data-v="live_q8|慢走手脚配合|2"></td><td class="num">0.64</td><td>Median for real people; half the clips fall within 0.22–0.78. <strong>The model has it reversed. Unsolved</strong></td></tr>
+<tr><th>Walking foot sliding, after foot locking (m/s)</th><td class="num" data-v="live_q8|走路脚滑_钉脚后|2"></td><td class="num">0.08</td><td>On par</td></tr>
+<tr><th>Running foot sliding, after foot locking (m/s)</th><td class="num" data-v="live_q8|跑步脚滑_钉脚后|2"></td><td class="num">0.13</td><td>Close. But other seeds give 0.14–0.19</td></tr>
+<tr><th>Running at 3.5 m/s: ankle lift range (cm)</th><td class="num" data-v="live_q8|跑3.5_踝起伏_厘米|1"></td><td class="num">about 43</td><td>Real people running</td></tr>
+<tr><th>Running at 3.5 m/s: actual speed</th><td class="num" data-v="live_q8|跑3.5_实际速度|2"></td><td class="num">3.50</td><td>The command</td></tr>
+<tr><th>Turning scenario: deviation from the route (m)</th><td class="num" data-v="live_q8|路径偏离_米|2"></td><td class="num">0</td><td>After 40 seconds</td></tr>
+<tr><th>Standing drift, median (cm/s)</th><td class="num" data-v="live_q8|站立漂移_中位_厘米每秒|1"></td><td class="num">0</td><td>Stand lock off</td></tr>
+<tr><th>Standing drift, worst (cm/s)</th><td class="num" data-v="live_q8|站立漂移_最大_厘米每秒|1"></td><td class="num">0</td><td>Stand lock off</td></tr>
 </tbody></table></div>
 
 <h3>How accurate the knobs are</h3>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Knob response"><table>
 <thead><tr><th>Set to</th><th class="num">Actual</th><th>Verdict</th></tr></thead><tbody>
-<tr><th>Lean back 4 degrees</th><td class="num" data-v="cur_q8|旋钮_后仰4度|1"></td><td>Accurate</td></tr>
-<tr class="hl"><th>Forward lean 8 degrees</th><td class="num" data-v="cur_q8|旋钮_前倾8度|1"></td><td>On the weak side, only gets 70% of the way</td></tr>
-<tr><th>Arm swing 12 cm</th><td class="num" data-v="cur_q8|旋钮_摆臂12|1"></td><td>Accurate</td></tr>
-<tr><th>Arm swing 45 cm</th><td class="num" data-v="cur_q8|旋钮_摆臂45|1"></td><td>Accurate</td></tr>
-<tr><th>Slow walk, cadence 0.9 (long strides)</th><td class="num"><span data-v="cur_q8|旋钮_大步步幅|1"></span> cm</td><td><span data-v="cur_q8|慢走步幅_厘米|1"></span> cm at the default</td></tr>
-<tr><th>Slow walk, cadence 1.6 (shuffling)</th><td class="num"><span data-v="cur_q8|旋钮_碎步步幅|1"></span> cm</td><td></td></tr>
+<tr><th>Lean back 4 degrees</th><td class="num" data-v="live_q8|旋钮_后仰4度|1"></td><td>Slightly weak</td></tr>
+<tr><th>Forward lean 8 degrees</th><td class="num" data-v="live_q8|旋钮_前倾8度|1"></td><td>Accurate</td></tr>
+<tr><th>Arm swing 12 cm</th><td class="num" data-v="live_q8|旋钮_摆臂12|1"></td><td>Accurate</td></tr>
+<tr><th>Arm swing 45 cm</th><td class="num" data-v="live_q8|旋钮_摆臂45|1"></td><td>Slightly large</td></tr>
+<tr><th>Slow walk, cadence 0.9 (long strides)</th><td class="num"><span data-v="live_q8|旋钮_大步步幅|1"></span> cm</td><td><span data-v="live_q8|慢走步幅_厘米|1"></span> cm at the default</td></tr>
+<tr><th>Slow walk, cadence 1.6 (shuffling)</th><td class="num"><span data-v="live_q8|旋钮_碎步步幅|1"></span> cm</td><td></td></tr>
 </tbody></table></div>
 
-<h2 id="skate"><span class="no">03</span>Feet</h2>
+<h2 id="moves"><span class="no">03</span>Backward and sideways</h2>
+<p>Four scenarios of 20 seconds each: stand for 1 second, then move in the given direction at the given speed, while the commanded facing never changes. The second half is what gets measured.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Evaluation results for backward and sideways movement"><table>
+<caption>The live model. Foot sliding is the raw output before foot locking; the “forward” column is the same model's foot sliding before foot locking when walking or running forward, used as the reference.</caption>
+<thead><tr><th>Scenario</th><th class="num">Commanded speed (m/s)</th><th class="num">Actual ÷ commanded</th><th class="num">Largest facing deviation (degrees)</th><th class="num">Foot sliding</th><th class="num">Foot sliding going forward</th><th class="num">Pelvis height (m)</th><th class="num">Distance between feet, 95th percentile (m)</th></tr></thead><tbody>
+<tr><th>Backward walk</th><td class="num">0.6</td><td class="num" data-v="live_moves|后退走_速度跟随|2"></td><td class="num" data-v="live_moves|后退走_朝向最大偏转_度|1"></td><td class="num" data-v="live_moves|后退走_脚滑|2"></td><td class="num" data-v="live_moves|后退走_同模型向前的脚滑|2"></td><td class="num" data-v="live_moves|后退走_骨盆高度|2"></td><td class="num" data-v="live_moves|后退走_脚间距_95|2"></td></tr>
+<tr><th>Backward run</th><td class="num">0.9</td><td class="num" data-v="live_moves|后退跑_速度跟随|2"></td><td class="num" data-v="live_moves|后退跑_朝向最大偏转_度|1"></td><td class="num" data-v="live_moves|后退跑_脚滑|2"></td><td class="num" data-v="live_moves|后退跑_同模型向前的脚滑|2"></td><td class="num" data-v="live_moves|后退跑_骨盆高度|2"></td><td class="num" data-v="live_moves|后退跑_脚间距_95|2"></td></tr>
+<tr><th>Sidestep (walk)</th><td class="num">0.4</td><td class="num" data-v="live_moves|侧走_速度跟随|2"></td><td class="num" data-v="live_moves|侧走_朝向最大偏转_度|1"></td><td class="num" data-v="live_moves|侧走_脚滑|2"></td><td class="num" data-v="live_moves|侧走_同模型向前的脚滑|2"></td><td class="num" data-v="live_moves|侧走_骨盆高度|2"></td><td class="num" data-v="live_moves|侧走_脚间距_95|2"></td></tr>
+<tr><th>Sideways run</th><td class="num">1.0</td><td class="num" data-v="live_moves|侧跑_速度跟随|2"></td><td class="num" data-v="live_moves|侧跑_朝向最大偏转_度|1"></td><td class="num" data-v="live_moves|侧跑_脚滑|2"></td><td class="num" data-v="live_moves|侧跑_同模型向前的脚滑|2"></td><td class="num" data-v="live_moves|侧跑_骨盆高度|2"></td><td class="num" data-v="live_moves|侧跑_脚间距_95|2"></td></tr>
+</tbody></table></div>
+<p>The pass lines were registered before training: speed within 0.8–1.2 times the command, facing deviation under 20 degrees, foot sliding no more than 1.25 times the same model's forward foot sliding in the same gait, pelvis height within 0.93–1.03 m. The live model passes all four scenarios. In the real sidestep data, the 95th percentile of the distance between the feet averages 0.65 m.</p>
+<h3>What changes with the seed</h3>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Range across three seeds"><table>
+<caption>Minimum–maximum over the three seeds of each group, not quantized. The control group uses the same training data and differs only in the one change, “smooth the future route”.</caption>
+<thead><tr><th>Metric</th><th class="num">Control</th><th class="num">With the change</th></tr></thead><tbody>
+<tr class="hl"><th>Sidestep foot sliding (m/s)</th><td class="num"><span data-v="moves_ctl|侧走_脚滑_最小|2"></span>–<span data-v="moves_ctl|侧走_脚滑_最大|2"></span></td><td class="num"><span data-v="moves_new|侧走_脚滑_最小|2"></span>–<span data-v="moves_new|侧走_脚滑_最大|2"></span></td></tr>
+<tr><th>Sidestep distance between feet (m)</th><td class="num"><span data-v="moves_ctl|侧走_脚间距_95_最小|2"></span>–<span data-v="moves_ctl|侧走_脚间距_95_最大|2"></span></td><td class="num"><span data-v="moves_new|侧走_脚间距_95_最小|2"></span>–<span data-v="moves_new|侧走_脚间距_95_最大|2"></span></td></tr>
+<tr><th>Sideways run foot sliding (m/s)</th><td class="num"><span data-v="moves_ctl|侧跑_脚滑_最小|2"></span>–<span data-v="moves_ctl|侧跑_脚滑_最大|2"></span></td><td class="num"><span data-v="moves_new|侧跑_脚滑_最小|2"></span>–<span data-v="moves_new|侧跑_脚滑_最大|2"></span></td></tr>
+<tr><th>Backward walk foot sliding (m/s)</th><td class="num"><span data-v="moves_ctl|后退走_脚滑_最小|2"></span>–<span data-v="moves_ctl|后退走_脚滑_最大|2"></span></td><td class="num"><span data-v="moves_new|后退走_脚滑_最小|2"></span>–<span data-v="moves_new|后退走_脚滑_最大|2"></span></td></tr>
+<tr><th>Backward run foot sliding (m/s)</th><td class="num"><span data-v="moves_ctl|后退跑_脚滑_最小|2"></span>–<span data-v="moves_ctl|后退跑_脚滑_最大|2"></span></td><td class="num"><span data-v="moves_new|后退跑_脚滑_最小|2"></span>–<span data-v="moves_new|后退跑_脚滑_最大|2"></span></td></tr>
+<tr><th>Seeds that pass all four scenarios</th><td class="num"><span data-v="moves_ctl|全部合格的种子数|0"></span> / 3</td><td class="num"><span data-v="moves_new|全部合格的种子数|0"></span> / 3</td></tr>
+</tbody></table></div>
+<p>Only sidestepping to the left was measured. Sidestepping to the right was confirmed to work when the control page was wired up (the speed keeps up), but its foot sliding was not measured. Diagonal movement and changes of direction were not tested.</p>
+
+<h2 id="skate"><span class="no">04</span>Feet</h2>
+<p>The charts and tables from here to section 06 were made on the <strong>previous live model</strong> (trained only on the original two hours of data, one seed). Foot locking, the standing fine-tune and the compression experiments have not been redone on the new model.</p>
 <figure data-chart="skate" class="wide"></figure>
+<p>The previous model's running foot sliding of 0.28 was most likely bad luck: three seeds retrained on the same old data give 0.16–0.23, and the model now live is at 0.14.</p>
 <p>Foot locking has two more costs. They show in the numbers, but nobody has looked closely at whether they are noticeable: when walking, the pelvis is about 1.5 cm lower on average; and the peak knee acceleration is about 1.8 times what it is without foot locking.</p>
 
-<h2 id="stand"><span class="no">04</span>Standing</h2>
+<h2 id="stand"><span class="no">05</span>Standing</h2>
 <figure data-chart="stand" class="wide"></figure>
 
-<h2 id="size"><span class="no">05</span>What is lost when it is made smaller</h2>
+<h2 id="size"><span class="no">06</span>What is lost when it is made smaller</h2>
 <figure data-chart="size" class="wide"></figure>
 <p><strong>8-bit quantization comes for free.</strong> For each weight matrix, find the largest value in each row and scale that row to integers from −127 to 127. For models of all four sizes, every metric changes only in the decimal places between before and after quantization. The trajectories before and after quantization are not identical frame by frame (running the same commands for 30 seconds, joint positions differ by up to 9 cm), because the tiny differences in each frame add up, but statistically there is no difference.</p>
 <p><strong>Making the network narrower has a cost, and the cost is very specific.</strong></p>
 <figure data-chart="stride" class="wide"></figure>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Comparison of models of different sizes"><table>
 <caption>All after 8-bit quantization. The 256 column is the range across three seeds.</caption>
-<thead><tr><th>Metric</th><th class="num">512 (live)</th><th class="num">256 trained directly</th><th class="num">256 distillation</th><th class="num">128</th></tr></thead><tbody>
+<thead><tr><th>Metric</th><th class="num">512 (previous live model)</th><th class="num">256 trained directly</th><th class="num">256 distillation</th><th class="num">128</th></tr></thead><tbody>
 <tr><th>Size (MB)</th><td class="num">3.64</td><td class="num">0.97</td><td class="num">0.97</td><td class="num">0.27</td></tr>
 <tr class="hl"><th>Slow walk stride length (cm)</th><td class="num" data-v="cur_q8|慢走步幅_厘米|1"></td><td class="num">48.3–49.8</td><td class="num" data-v="d_a_q8|慢走步幅_厘米|1"></td><td class="num" data-v="h128_q8|慢走步幅_厘米|1"></td></tr>
 <tr><th>Slow walk arm–leg coordination</th><td class="num" data-v="cur_q8|慢走手脚配合|2"></td><td class="num">0.17–0.91</td><td class="num" data-v="d_a_q8|慢走手脚配合|2"></td><td class="num" data-v="h128_q8|慢走手脚配合|2"></td></tr>
@@ -75,13 +101,14 @@
 <p>Normal walking, running, turning and following a route all hold up at 256, and some are even better. What is lost is the slow walk: the steps turn into shuffling, and on this point all five training runs agree completely. The model with hidden size 64 drags its feet when it runs (ankle lift range 27 cm) and is not listed in the table.</p>
 <p>Distillation rescued the slow walk but broke standing; fine-tuning afterwards to fix standing made the slow walk slip back part of the way. The current understanding is that this size can't hold both, but each distillation setup was trained only once, so this conclusion is not solid.</p>
 
-<h2><span class="no">06</span>The limits of these numbers</h2>
+<h2><span class="no">07</span>The limits of these numbers</h2>
 <ul>
-<li><strong>Most conclusions rest on a single seed.</strong> Training is random; with the same settings and a different seed, stride length can differ by 2 cm and the arm swing knob by 10 cm. The steps about how the inputs are designed were each trained with three seeds; the last steps of the live model (standing fine-tune, quantization) and the distillation were each done only once.</li>
+<li><strong>Most conclusions rest on a single seed.</strong> Training is random; with the same settings and a different seed, stride length can differ by 2 cm and the arm swing knob by 10 cm. The steps about how the inputs are designed, and the two experiments that added backward and sideways movement, were each trained with three seeds; quantization and distillation were each done only once.</li>
+<li><strong>The live model is a seed picked after seeing the results.</strong> Its numbers are somewhat better than what “train once at random” would give; the range across the three seeds says more.</li>
 <li><strong>Metrics are not the same as how it looks.</strong> These numbers were designed to catch regressions; good numbers don't mean the motion looks good. Details like the knees and pelvis height in particular have not been looked at carefully by anyone yet.</li>
 <li><strong>“Contact” is the model's own word.</strong> Foot sliding is measured on the frames the model judges to be in contact. If its judgment of contact is itself biased (when running, it is), the foot sliding numbers are biased along with it.</li>
 <li><strong>Foot locking in the real-time version has not been measured separately.</strong> Foot locking in the browser can only use past information, so it differs slightly from the version used in offline evaluation.</li>
-<li><strong>The reference values come from the same data.</strong> “Real people” means these two hours of motion capture data used for training, not data collected separately.</li>
+<li><strong>The reference values come from the same data.</strong> “Real people” means these three hours of motion capture data used for training, not data collected separately.</li>
 </ul>
 
 <div class="next"><a href="training.html">← Training</a><a href="data.html">Data: where it comes from, how it's processed →</a></div>

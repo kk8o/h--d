@@ -85,7 +85,7 @@ addEventListener('blur', () => keys.clear());
 
 let drag = null;
 cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); cv.focus(); };
-cv.onpointermove = e => { if (!drag) return; camYaw -= (e.clientX - drag[0]) * 0.008; pitch = Math.max(-0.1, Math.min(1.5, pitch + (e.clientY - drag[1]) * 0.006)); drag = [e.clientX, e.clientY]; };
+cv.onpointermove = e => { if (!drag) return; camYaw += (e.clientX - drag[0]) * 0.008; pitch = Math.max(-0.1, Math.min(1.5, pitch + (e.clientY - drag[1]) * 0.006)); drag = [e.clientX, e.clientY]; };
 cv.onpointerup = () => { drag = null; };
 cv.onwheel = e => { e.preventDefault(); dist = Math.max(2, Math.min(40, dist * (1 + Math.sign(e.deltaY) * 0.1))); };
 function resize() { const r = devicePixelRatio || 1; cv.width = cv.clientWidth * r; cv.height = cv.clientHeight * r; }
@@ -105,10 +105,10 @@ function command() {
     return { speed, heading, move, gait, lean: val('lean'), swing: val('swing'), cadScale: val('cad'), footlock };
   }
   if (cruise) {                                   // 巡航：一直往前走，左右键转向
-    heading += ix * (Math.PI / 2) / FPS; speed = running ? val('run') : val('walk');
+    heading -= ix * (Math.PI / 2) / FPS; speed = running ? val('run') : val('walk');
     if (iz < 0) speed = 0;
   } else if (ix || iz) {                          // 朝镜头里的方向走；方向变化限速，避免瞬间掉头
-    const want = camYaw + Math.atan2(ix, iz);
+    const want = camYaw + Math.atan2(-ix, iz);      // 人物左手边是 +x，所以屏幕右边是朝向角减小的方向
     let d = Math.atan2(Math.sin(want - heading), Math.cos(want - heading));
     heading += Math.max(-Math.PI * 1.2 / FPS, Math.min(Math.PI * 1.2 / FPS, d));
     speed = running ? val('run') : val('walk');
@@ -132,7 +132,7 @@ function project(p) {
   const y2 = y * cp + z1 * sp, z2 = z1 * cp - y * sp + dist;
   if (z2 < 0.1) return null;
   const f = cv.height * 1.1 / z2;
-  return [cv.width / 2 + x1 * f, cv.height * 0.55 - y2 * f, z2];
+  return [cv.width / 2 - x1 * f, cv.height * 0.55 - y2 * f, z2];
 }
 function line(a, b) { const pa = project(a), pb = project(b); if (!pa || !pb) return; ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); }
 
