@@ -28,6 +28,8 @@ def build(dataset, val_frac=0.06, seed=0):
     d = np.load(dataset)
     P, st, gaits, mir = d["pos"], d["starts"], d["gaits"], d["mirror"]
     cw = d["weight"] if "weight" in d else np.where(gaits > 0, 8.0, 1.0)      # 每个片段被抽到的权重
+    kind = d["kind"] if "kind" in d else np.zeros(len(gaits), int)             # 0 向前，1 后退，2 侧向，3 原地
+    n_base = int(d["n_base"]) if "n_base" in d else len(gaits)
     canon = F.canon_lengths(P, d["parents"], mir)      # 所有片段统一成同一副骨架
     rng = np.random.default_rng(seed)
     clips = []
@@ -37,13 +39,15 @@ def build(dataset, val_frac=0.06, seed=0):
         clips.append(c)
     sty = np.stack([F.style_raw(c) for c in clips])
     # 体态按"同一步态的人群"标准化：0 表示这种步态下的平均体态
-    sstat = {g: (sty[gaits == g].mean(0), sty[gaits == g].std(0)) for g in (0, 1)}
-    val = set(rng.choice(len(gaits), int(len(gaits) * val_frac), replace=False).tolist())
+    # 只用向前走/跑的片段算：加入后退、侧走之后，旋钮的含义和以前保持一致
+    sstat = {g: (sty[(gaits == g) & (kind == 0)].mean(0), sty[(gaits == g) & (kind == 0)].std(0)) for g in (0, 1)}
+    val = set(rng.choice(n_base, int(n_base * val_frac), replace=False).tolist())      # 原有片段的验证集划分不变
+    if n_base < len(gaits): val |= set((n_base + rng.choice(len(gaits) - n_base, max(1, int((len(gaits) - n_base) * val_frac)), replace=False)).tolist())
     parts = {"train": ([], [], [], [], []), "val": ([], [], [], [], [])}
     for i in range(len(gaits)):
         c = clips[i]; g_ = int(gaits[i]); z_ = (sty[i] - sstat[g_][0]) / sstat[g_][1]
         for clip in (c, F.mirror(c, mir)):
-            r = F.extract(clip, g_, z_)
+            r = F.extract(clip, g_, z_, side=(kind[i] == 2))
             if r is None: continue
             x, y = r
             xs, ys, lens, gs, vs = parts["val" if i in val else "train"]
@@ -56,15 +60,30 @@ def build(dataset, val_frac=0.06, seed=0):
     k = np.ones(15) / 15
     spd = np.convolve(np.linalg.norm(Y[:, F.D_POSE:F.D_POSE + 2], axis=1) * F.FPS, k, "same")
     turn = np.abs(np.convolve(Y[:, F.D_POSE + 2] * F.FPS, k, "same"))      # 先平均再取绝对值：跑步时躯干左右扭动不算转弯
+    # 移动方向相对身体：0 向前，1 向后，2 侧向
+    vloc = np.stack([np.convolve(Y[:, F.D_POSE + k_] * F.FPS, k, "same") for k_ in (0, 1)], 1)
+    dirc = np.where(np.abs(vloc[:, 0]) > np.abs(vloc[:, 1]), 2, np.where(vloc[:, 1] < 0, 1, 0))
     curve = []
     for g_, edges in ((0, np.arange(0.3, 2.01, 0.2)), (1, np.arange(1.2, 4.61, 0.4))):
         pts = [(0.0, 0.0)] if g_ == 0 else []
         for lo, hi in zip(edges[:-1], edges[1:]):
-            m = (gcol == g_) & (spd >= lo) & (spd < hi) & (turn < 0.2)
+            m = (gcol == g_) & (spd >= lo) & (spd < hi) & (turn < 0.2) & (dirc == 0)
             if m.sum() >= 200: pts.append(((lo + hi) / 2, float(np.median(X[m, CC]))))
         pts = np.array(pts); pts[:, 1] = np.maximum.accumulate(pts[:, 1])      # 步频随速度只增不减
         c = np.full((12, 2), np.nan); c[:len(pts)] = pts; curve.append(c)
     out["cad_curve"] = np.stack(curve)
+    # 后退和侧向各自的默认步频（步态 × 方向）；向前的仍用上面那两条
+    cdir = np.full((2, 3, 12, 2), np.nan); cdir[:, 0] = out["cad_curve"]
+    for g_ in (0, 1):
+        for dc in (1, 2):
+            pts = [(0.0, 0.0)] if g_ == 0 else []
+            edges = np.arange(0.2, 2.41, 0.2)
+            for lo, hi in zip(edges[:-1], edges[1:]):
+                m = (gcol == g_) & (spd >= lo) & (spd < hi) & (turn < 0.2) & (dirc == dc)
+                if m.sum() >= 200: pts.append(((lo + hi) / 2, float(np.median(X[m, CC]))))
+            if len(pts) > 1:
+                pts = np.array(pts); pts[:, 1] = np.maximum.accumulate(pts[:, 1]); cdir[g_, dc, :len(pts)] = pts[:12]
+    out["cad_curve_dir"] = cdir
     out["bone_len"] = canon; out["style_stats"] = np.stack([np.stack(sstat[0]), np.stack(sstat[1])])   # (步态, 均值/标准差, 2)
     return out
 
@@ -137,6 +156,9 @@ def main():
     for g_, nm in ((0, "走"), (1, "跑")):
         c = data["cad_curve"][g_]; c = c[~np.isnan(c[:, 0])]
         print(f"默认步频（{nm}）: " + " ".join(f"{v:.1f}米/秒→{f:.2f}" for v, f in c), flush=True)
+        for dc, dn in ((1, "后退"), (2, "侧向")):
+            c = data["cad_curve_dir"][g_, dc]; c = c[~np.isnan(c[:, 0])]
+            if len(c): print(f"默认步频（{nm}·{dn}）: " + " ".join(f"{v:.1f}米/秒→{f:.2f}" for v, f in c), flush=True)
     print(f"设备 {dev}；训练帧 {len(Xtr)}，验证帧 {len(Xva)}；训练窗口 {len(st_tr)}，验证窗口 {len(st_va)}", flush=True)
 
     net = Net(a.hidden).to(dev)
@@ -266,7 +288,7 @@ def main():
             print(f"步 {step:6d} 自接概率 {p_self:.2f} 训练 {m.item():.4f} | 验证(给标准答案) {ev['给标准答案'][0]:.4f} "
                   f"验证(自己接自己) {ev['自己接自己'][0]:.4f} | {time.time()-t0:.0f} 秒", flush=True)
     torch.save({"state": net.state_dict(), "hidden": a.hidden, "x_mean": x_mean, "x_std": x_std,
-                "y_mean": y_mean, "y_std": y_std, "params": n_par, "d_in": F.D_IN, "style_stats": data["style_stats"], "bone_len": data["bone_len"], "cad_curve": data["cad_curve"]}, os.path.join(a.out, "model.pt"))
+                "y_mean": y_mean, "y_std": y_std, "params": n_par, "d_in": F.D_IN, "style_stats": data["style_stats"], "bone_len": data["bone_len"], "cad_curve": data["cad_curve"], "cad_curve_dir": data["cad_curve_dir"]}, os.path.join(a.out, "model.pt"))
     json.dump(log, open(os.path.join(a.out, "log.json"), "w"), indent=1)
     print("已保存", os.path.join(a.out, "model.pt"), flush=True)
 

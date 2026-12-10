@@ -62,14 +62,24 @@ def root_traj(P):
     return _smooth(ext, ROOT_SIGMA)[n:-n], np.unwrap(np.arctan2(f[:, 0], f[:, 1]))
 
 
-def gait_phase(P, yaw, h=0.05):
+SIDE_GAIN = 2.0      # 侧走时左右间距的摆幅比前后走时小，放大到相近的幅度
+
+
+def gait_phase(P, yaw, h=0.05, side=False):
     """步伐周期（连续递增的弧度）。以两脚踝前后位置之差过零为事件，每个事件推进半个周期。
 
     返回 (phase, 事件数)。用带回差的阈值避免站立时的抖动被当成迈步。
     """
     rel = P[:, [L_ANK, R_ANK]][:, :, [0, 2]] - P[:, :1, [0, 2]]
-    z = to_local(rel, yaw[:, None])[..., 1]
-    s = z[:, 0] - z[:, 1]
+    loc = to_local(rel, yaw[:, None])
+    s = loc[:, 0, 1] - loc[:, 1, 1]
+    if side:
+        # 侧着走时两脚前后不交替，改看两脚左右间距的"张开/并拢"：每张开或并拢一次是一步。
+        # 间距围绕一个随片段和速度变化的中心摆动，所以减去前后约 2 秒的滑动中位数。
+        dx = loc[:, 0, 0] - loc[:, 1, 0]; r = 30
+        pad = np.pad(dx, (r, r), mode="edge")
+        med = np.median(np.lib.stride_tricks.sliding_window_view(pad, 2 * r + 1), axis=1)
+        s = SIDE_GAIN * (dx - med)
     T = len(s); state = 0; ev_t, ev_k = [], []
     for t in range(T):
         new = 1 if s[t] > h else (-1 if s[t] < -h else 0)
@@ -107,13 +117,14 @@ def style_raw(P):
     return np.array([lean, (p2p(z[:, 16] - z[:, 14]) + p2p(z[:, 20] - z[:, 18])) / 2 * 100], np.float32)
 
 
-def extract(P, gait=0, style=(0.0, 0.0)):
+def extract(P, gait=0, style=(0.0, 0.0), side=False):
     """P: (T,22,3) -> (x, y)，长度 T-1；片段里迈步事件不足两次时返回 None。"""
     T = len(P)
     root, yaw = root_traj(P)
-    phase, n_ev = gait_phase(P, yaw)
+    phase, n_ev = gait_phase(P, yaw, side=side)
     if n_ev < 2:
-        return None
+        if T < 30 or np.linalg.norm(root[-1] - root[0]) / (T / FPS) > 0.15: return None
+        phase = np.zeros(T)      # 原地站着的片段：没有迈步，周期不动
     # 两端按末端速度外推，保证短片段也有完整的轨迹窗口
     pad = 32
     v0, v1 = (root[min(5, T - 1)] - root[0]) / max(1, min(5, T - 1)), (root[-1] - root[-min(6, T)]) / max(1, min(5, T - 1))
