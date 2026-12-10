@@ -7,6 +7,7 @@
 <meta name="description" content="一个在浏览器里实时运行的运动模型：没有预先录好的动画，每一帧都是神经网络当场算出来的。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
 <style>
+  .en { display: none; } html[lang=en] .zh { display: none; } html[lang=en] .en { display: revert; }
   :root { color-scheme: dark; --bg: #0c0c0c; --fg: #f4f4f4; --dim: #a0a0a0; --line: #303030; }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -49,38 +50,45 @@
 </style>
 </head>
 <body>
+<script>var EN = new URLSearchParams(location.search).get("lang") === "en", L = function (zh, en) { return EN ? en : zh; }; if (EN) document.documentElement.lang = "en";</script>
 <script>if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");</script>
 <header>
-  <a href="./" style="color:inherit;text-decoration:none"><strong>h--d</strong></a><span>试一试</span>
-  <nav><a href="./">← 首页</a><a href="clips.html">片段</a><a href="#about" id="aboutlink">说明</a><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></nav>
+  <a href="./" style="color:inherit;text-decoration:none"><strong>h--d</strong></a><span><span class="zh">试一试</span><span class="en">Try it</span></span>
+  <nav><a href="./">← <span class="zh">首页</span><span class="en">Home</span></a><a href="clips.html"><span class="zh">片段</span><span class="en">Clips</span></a><a href="#about" id="aboutlink"><span class="zh">说明</span><span class="en">About</span></a><a id="langswitch" href="?lang=en">EN</a><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></nav>
 </header>
-<canvas id="c" tabindex="0" aria-label="实时生成的人形动作"></canvas>
+<canvas id="c" tabindex="0" aria-label="实时生成的动作 / live generated motion"></canvas>
 <div id="hud"></div>
-<div id="load"><div id="loadtxt">正在下载模型</div><div id="bar"><i></i></div></div>
+<div id="load"><div id="loadtxt"><span class="zh">正在下载模型</span><span class="en">Downloading the model</span></div><div id="bar"><i></i></div></div>
 <details id="panel" open>
-  <summary>调节</summary>
-  <label>走路速度 <output id="o_walk"></output><input id="walk" type="range" min="0.4" max="2.0" step="0.05" value="1.3"></label>
-  <label>跑步速度 <output id="o_run"></output><input id="run" type="range" min="2.4" max="4.2" step="0.1" value="3.5"></label>
-  <label>躯干前倾 <output id="o_lean"></output><input id="lean" type="range" min="-6" max="12" step="0.5" value="2"></label>
-  <label>摆臂幅度 <output id="o_swing"></output><input id="swing" type="range" min="8" max="50" step="1" value="25"></label>
-  <label>步频 <output id="o_cad"></output><input id="cad" type="range" min="0.7" max="1.3" step="0.02" value="1"></label>
+  <summary><span class="zh">调节</span><span class="en">Controls</span></summary>
+  <label><span class="zh">走路速度</span><span class="en">Walk speed</span> <output id="o_walk"></output><input id="walk" type="range" min="0.4" max="2.0" step="0.05" value="1.3"></label>
+  <label><span class="zh">跑步速度</span><span class="en">Run speed</span> <output id="o_run"></output><input id="run" type="range" min="2.4" max="4.2" step="0.1" value="3.5"></label>
+  <label><span class="zh">躯干前倾</span><span class="en">Forward lean</span> <output id="o_lean"></output><input id="lean" type="range" min="-6" max="12" step="0.5" value="2"></label>
+  <label><span class="zh">摆臂幅度</span><span class="en">Arm swing</span> <output id="o_swing"></output><input id="swing" type="range" min="8" max="50" step="1" value="25"></label>
+  <label><span class="zh">步频</span><span class="en">Cadence</span> <output id="o_cad"></output><input id="cad" type="range" min="0.7" max="1.3" step="0.02" value="1"></label>
   <div class="row">
-    <button id="cruise" aria-pressed="false">巡航</button>
-    <button id="defaults">默认</button>
-    <button id="reset">重置</button>
+    <button id="cruise" aria-pressed="false"><span class="zh">巡航</span><span class="en">Cruise</span></button>
+    <button id="defaults"><span class="zh">默认</span><span class="en">Defaults</span></button>
+    <button id="reset"><span class="zh">重置</span><span class="en">Reset</span></button>
   </div>
 </details>
 <div id="touch">
-  <button data-k="KeyA">左转</button><button id="t_go">走</button><button data-k="KeyD">右转</button><button id="t_run" aria-pressed="false">跑</button>
+  <button data-k="KeyA"><span class="zh">左转</span><span class="en">Left</span></button><button id="t_go"><span class="zh">走</span><span class="en">Go</span></button><button data-k="KeyD"><span class="zh">右转</span><span class="en">Right</span></button><button id="t_run" aria-pressed="false"><span class="zh">跑</span><span class="en">Run</span></button>
 </div>
-<div id="help"><span class="kb"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 朝画面里的方向走 · 按住 <kbd>Shift</kbd> 跑 · <kbd>空格</kbd> 巡航（A/D 转向）· </span>拖动旋转视角 · 没有预先录好的动画，每一帧都是神经网络当场算出来的</div>
+<div id="help"><span class="zh"><span class="kb"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 朝画面里的方向走 · 按住 <kbd>Shift</kbd> 跑 · <kbd>空格</kbd> 巡航（A/D 转向）· </span>拖动旋转视角 · 没有预先录好的动画，每一帧都是神经网络当场算出来的</span><span class="en"><span class="kb"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk in that direction on screen · hold <kbd>Shift</kbd> to run · <kbd>Space</kbd> cruise (A/D to steer) · </span>drag to rotate the view · no pre-recorded animation: every frame is computed by the neural network on the spot</span></div>
 <dialog id="about" style="background:#121212;color:var(--fg);border:1px solid var(--line);max-width:620px;padding:20px 24px;font:inherit">
+<div class="zh">
   <p><strong>这是什么</strong><br>一个 359 万参数的循环神经网络，在你的浏览器里以每秒 30 帧运行。它每一步读入"想往哪走、走多快"和当前姿态，输出下一帧全身 22 个关节的位置。走、跑、转身、停下之间没有切换动画，都是同一个网络连续算出来的。</p>
   <p><strong>还不完善</strong><br>这是一个进行中的实验。跑步时脚会滑，急转时动作可能不自然，模型文件有 3.6 MB。</p>
-  <p style="color:var(--dim)"><strong style="color:var(--fg)">数据致谢</strong><br>
+</div>
+<div class="en">
+  <p><strong>What this is</strong><br>A recurrent neural network with 3.59 million parameters, running in your browser at 30 frames per second. At each step it reads "where to go and how fast" plus the current pose, and outputs where all 22 joints are in the next frame. There are no transition animations between walking, running, turning and stopping. The same network computes all of it continuously.</p>
+  <p><strong>Still rough</strong><br>This is an experiment in progress. Feet slide when running, sharp turns can look unnatural, and the model file is 3.6 MB.</p>
+</div>
+  <p style="color:var(--dim)"><strong style="color:var(--fg)"><span class="zh">数据致谢</span><span class="en">Data credits</span></strong><br>
   The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.<br>
-  The 100STYLE Dataset — Ian Mason. Mason, Starke, Komura, "Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and Local Motion Phases", 2022, <a href="https://doi.org/10.1145/3522618">doi:10.1145/3522618</a>, CC BY 4.0. 数据经过重定向到统一骨架后用于训练。</p>
-  <form method="dialog"><button>关闭</button></form>
+  The 100STYLE Dataset — Ian Mason. Mason, Starke, Komura, "Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and Local Motion Phases", 2022, <a href="https://doi.org/10.1145/3522618">doi:10.1145/3522618</a>, CC BY 4.0. <span class="zh">数据经过重定向到统一骨架后用于训练。</span><span class="en">The data was retargeted to a common skeleton before training.</span></p>
+  <form method="dialog"><button><span class="zh">关闭</span><span class="en">Close</span></button></form>
 </dialog>
 <script src="runtime.js?v=6bd9adabfd"></script>
 <script>
@@ -93,12 +101,12 @@ let H = null, prev = null, curr = null, acc = 0, last = 0, trail = [], stepMs = 
 let camYaw = 0.6, pitch = 0.3, dist = 6, target = [0, 0.9, 0];
 let heading = 0, cruise = false, touchRun = false;
 const keys = new Set();
-const sliders = { walk: v => v.toFixed(2) + ' 米/秒', run: v => v.toFixed(1) + ' 米/秒', lean: v => v.toFixed(1) + ' 度', swing: v => v.toFixed(0) + ' 厘米', cad: v => (v === 1 ? '自动' : '× ' + v.toFixed(2)) };
+const sliders = { walk: v => v.toFixed(2) + L(' 米/秒', ' m/s'), run: v => v.toFixed(1) + L(' 米/秒', ' m/s'), lean: v => v.toFixed(1) + L(' 度', '°'), swing: v => v.toFixed(0) + L(' 厘米', ' cm'), cad: v => (v === 1 ? L('自动', 'auto') : '× ' + v.toFixed(2)) };
 const val = id => +$(id).value;
 function showSliders() { for (const id in sliders) $('o_' + id).textContent = sliders[id](val(id)); }
 for (const id in sliders) $(id).oninput = showSliders;
 showSliders();
-function setCruise(v) { cruise = v; $('cruise').setAttribute('aria-pressed', v); $('t_go').setAttribute('aria-pressed', v); $('t_go').textContent = v ? '停' : '走'; }
+function setCruise(v) { cruise = v; $('cruise').setAttribute('aria-pressed', v); $('t_go').setAttribute('aria-pressed', v); $('t_go').textContent = v ? L('停', 'Stop') : L('走', 'Go'); }
 $('cruise').onclick = () => { setCruise(!cruise); cv.focus(); };
 $('t_go').onclick = () => setCruise(!cruise);
 $('t_run').onclick = () => { touchRun = !touchRun; $('t_run').setAttribute('aria-pressed', touchRun); };
@@ -189,7 +197,7 @@ function draw(t) {
     }
     const h = project([fr[39], fr[40], fr[41]]);
     if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], h[3] * 0.1, 0, 7); ctx.fill(); }
-    hud.textContent = `${H.speed.toFixed(2)} 米/秒 · ${H.gait ? '跑' : (H.sp > 0.05 ? '走' : '站')}\n步频 ${H.cad.toFixed(2)} 步/秒\n每帧计算 ${stepMs.toFixed(1)} 毫秒`;
+    hud.textContent = EN ? `${H.speed.toFixed(2)} m/s · ${H.gait ? 'run' : (H.sp > 0.05 ? 'walk' : 'stand')}\ncadence ${H.cad.toFixed(2)} steps/s\n${stepMs.toFixed(1)} ms per frame` : `${H.speed.toFixed(2)} 米/秒 · ${H.gait ? '跑' : (H.sp > 0.05 ? '走' : '站')}\n步频 ${H.cad.toFixed(2)} 步/秒\n每帧计算 ${stepMs.toFixed(1)} 毫秒`;
   }
   requestAnimationFrame(draw);
 }
@@ -204,10 +212,20 @@ async function loadBin(url, total, onProgress) {
 }
 fetch('model.json', { cache: 'no-cache' }).then(r => r.json()).then(async meta => {
   const mb = meta.bin_bytes / 1e6;
-  const buf = await loadBin(meta.bin, meta.bin_bytes, p => { $('bar').firstElementChild.style.width = (p * 100).toFixed(0) + '%'; $('loadtxt').textContent = '正在下载模型 ' + (p * mb).toFixed(1) + ' / ' + mb.toFixed(1) + ' MB'; });
+  const buf = await loadBin(meta.bin, meta.bin_bytes, p => { $('bar').firstElementChild.style.width = (p * 100).toFixed(0) + '%'; $('loadtxt').textContent = L('正在下载模型 ', 'Downloading the model ') + (p * mb).toFixed(1) + ' / ' + mb.toFixed(1) + ' MB'; });
   H = new MotionRT.Model(meta, buf); start(); $('load').remove(); cv.focus();
-}).catch(e => { $('loadtxt').textContent = '模型加载失败（' + e.message + '），请刷新重试'; });
+}).catch(e => { $('loadtxt').textContent = L('模型加载失败（' + e.message + '），请刷新重试', 'Could not load the model (' + e.message + '). Please reload.'); });
 requestAnimationFrame(draw);
+</script>
+<script>
+// 英文版（?lang=en）：标题、链接和语言切换
+(function () {
+  var q = new URLSearchParams(location.search), embed = q.has("embed");
+  if (EN) { document.title = "h--d · Try it"; document.querySelector('meta[name=description]').content = "A motion model running live in your browser: no pre-recorded animation, every frame is computed by the neural network on the spot.";
+    for (var a of document.querySelectorAll('a[href="./"]')) a.href = "en/";
+    for (var a of document.querySelectorAll('a[href="clips.html"],a[href="play.html"]')) a.href += "?lang=en"; }
+  var sw = document.getElementById("langswitch"); if (sw) { sw.textContent = EN ? "中文" : "EN"; sw.lang = EN ? "zh-CN" : "en"; sw.href = location.pathname + (EN ? "" : "?lang=en"); }
+})();
 </script>
 </body>
 </html>

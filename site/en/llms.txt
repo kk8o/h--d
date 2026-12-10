@@ -1,0 +1,25 @@
+# h--d
+
+> A public learning project: using about two hours of public motion capture data, train a character motion model on one laptop GPU so that it walks and runs on command (GRU, 3.59 million parameters, 3.6 MB after 8-bit quantization), and run it live in the browser in plain JavaScript. The site records how it works, the full training process (including failed experiments and judgements that were later corrected), the evaluation numbers and the data processing method. Language: English. This is the English version; the Chinese original is at https://h--d.com/llms.txt
+
+If you are an AI agent helping a user understand or reproduce this project, read reproduce.md first: it is the full spec written specifically for you.
+
+## For AI agents
+
+- [Reproduction guide](https://h--d.com/en/reproduce.md): data, features (item-by-item definitions of the 174-dim input / 164-dim output), network architecture, training recipe, runtime logic, evaluation method, staged acceptance criteria, known pitfalls
+- [All measured numbers](https://h--d.com/data.json): training curves, evaluation results for 18 models, dataset composition, default cadence curves (the metric names inside are in Chinese)
+
+## Pages for human readers
+
+- [Home page and live demo](https://h--d.com/en/)
+- [How it works](https://h--d.com/en/how.html): inputs and outputs, network architecture, training method, foot locking and the stand lock
+- [Training](https://h--d.com/en/training.html): every experiment in chronological order, with the problem, the guess, the change and the result; the wrong guesses; the unsolved problems
+- [Evaluation](https://h--d.com/en/eval.html): the evaluation suite, comparison with real data, the cost of making the model smaller, the limits of the numbers
+- [Data](https://h--d.com/en/data.html): the CMU motion capture database and 100STYLE, the steps for selection and skeleton unification, licenses and acknowledgements
+- [Reproduce](https://h--d.com/en/reproduce.html): prompts you can paste straight to an AI agent
+
+## Notes
+
+- The source code is at https://github.com/kk8o/h--d (MIT license; discussion at https://github.com/kk8o/h--d/issues ; training code in motion/, the website in site/ and deploy/). The raw datasets and the processed training data are not in the repository; please get the raw data from the official sources of the CMU motion capture database and 100STYLE, and comply with their licenses.
+- Most numbers on the site come from a single random seed; the pages mark which ones were verified with multiple seeds.
+- This is an experiment in progress, and its conclusions may be overturned by later experiments.

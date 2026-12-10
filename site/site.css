@@ -118,3 +118,4 @@ footer a { color: var(--dim); }
 .next { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; margin-top: 4rem; padding-top: 1.25rem; border-top: 1px solid var(--line); max-width: none; }
 
 @media (max-width: 48rem) { .site-header { position: static; } .site-header nav { margin-left: 0; } html { scroll-padding-top: 1rem; } thead th { position: static; } }
+.site-header nav a.lang { border: 1px solid var(--line); padding: 0.1rem 0.45rem; border-radius: 3px; }

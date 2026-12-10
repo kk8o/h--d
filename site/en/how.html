@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>h--d · How it works</title>
+<meta name="description" content="The inputs, outputs, network structure and training method of this motion model: a recurrent neural network that predicts the next full-body pose every 1/30 of a second, then uses its own output as the next step's input.">
+<link rel="alternate" hreflang="zh-CN" href="https://h--d.com/how.html">
+<link rel="alternate" hreflang="en" href="https://h--d.com/en/how.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../site.css?v=2485743b3f">
+</head>
+<body>
+<header class="site-header"><div class="in">
+  <a class="brand" href="./">h--d</a>
+  <nav aria-label="Main"><ul><li><a href="./">Home</a></li><li><a href="../play.html?lang=en">Try it</a></li><li><a href="how.html" aria-current="page">How it works</a></li><li><a href="training.html">Training log</a></li><li><a href="eval.html">Evaluation</a></li><li><a href="data.html">Data</a></li><li><a href="reproduce.html">Reproduce / for AI</a></li><li><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></li><li><a class="lang" href="../how.html" lang="zh-CN" hreflang="zh-CN">中文</a></li></ul></nav>
+</div></header>
+<main><p class="eyebrow">How it works</p>
+<h1>How it gets walking</h1>
+<p class="lede">Every 1/30 of a second, a small neural network reads “where to go” and “what the body looks like now”, and writes “what the body looks like in the next frame”. Then it takes the frame it just wrote as the input for the next step, and so on in a loop. There are no animation clips, no state machine and no physics engine.</p>
+
+<figure class="diagram wide" aria-label="Data flow for each step of the model">
+<svg viewBox="0 0 860 300" role="img" aria-label="Data flow: the command and the current pose go into the network, which outputs the next-frame pose, root displacement and contact flags; the pose goes back to the input, forming a loop; the output goes through foot locking and is drawn on screen">
+  <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#a0a0a0"/></marker></defs>
+  <g fill="none" stroke="#484848"><rect x="10" y="20" width="230" height="104"/><rect x="10" y="150" width="230" height="64"/><rect x="330" y="60" width="170" height="120"/><rect x="590" y="20" width="260" height="194"/><rect x="590" y="244" width="260" height="46"/></g>
+  <text x="24" y="44">Your command</text>
+  <text class="d" x="24" y="66">Path: past 0.5 s + next 1 s</text>
+  <text class="d" x="24" y="84">Walk / run</text>
+  <text class="d" x="24" y="102">Posture: lean, arms · cadence</text>
+  <text x="24" y="174">The body right now</text>
+  <text class="d" x="24" y="196">22 joints: pos + vel · phase</text>
+  <text x="352" y="100">Recurrent network</text>
+  <text class="d" x="352" y="122">GRU, 2 layers × 512</text>
+  <text class="d" x="352" y="140">3.59M parameters</text>
+  <text class="d" x="352" y="158">remembers last step</text>
+  <text x="604" y="44">Next frame</text>
+  <text class="d" x="604" y="68">22 joints: position and velocity</text>
+  <text class="d" x="604" y="88">How far the body moved and turned</text>
+  <text class="d" x="604" y="108">Contact for the four foot joints</text>
+  <text class="d" x="604" y="128">Its own guess at the next 1 s path</text>
+  <text class="d" x="604" y="148">How far the step phase advanced</text>
+  <text class="d" x="604" y="196">164 numbers in total</text>
+  <text x="604" y="272">Foot locking → draw on screen</text>
+  <g stroke="#a0a0a0" fill="none" marker-end="url(#ar)"><path d="M240,72 L330,100"/><path d="M240,182 L330,146"/><path d="M500,120 L590,120"/><path d="M720,214 L720,244"/>
+  <path d="M640,214 L640,232 L290,232 L290,196 L240,196" stroke-dasharray="none"/></g>
+  <text class="d" x="300" y="224">Pose feeds back: next step uses its own output</text>
+  <text class="d" x="24" y="240">174 numbers in total</text>
+</svg>
+</figure>
+
+<h2><span class="no">01</span>First, what it is not</h2>
+<p>This is a <strong>kinematic</strong> model: it states directly where each joint will be in the next frame, and does not compute forces, mass or collisions. The upside is simplicity. It trains in two hours on one laptop GPU, and each step takes only a few milliseconds in the browser. The cost is that it knows no physics: the feet can slide on the ground, the body can take poses a real person cannot, and it cannot be pushed over. All of these costs show up later on.</p>
+<p>It is also not “playing back animation”. The training data is two hours of motion capture of real people, but at run time not a single frame of the original data is in the browser, only the network's weights.</p>
+
+<h2><span class="no">02</span>Input: 174 numbers</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Parts of the input"><table>
+<thead><tr><th>Part</th><th class="num">Count</th><th>Contents</th><th>Why it is needed</th></tr></thead>
+<tbody>
+<tr><th>Trajectory</th><td class="num">36</td><td>3 moments over the past half second and 6 moments over the next second; for each moment: the body centre's position relative to now (2) and its heading (2)</td><td>This is the “command”. To make it turn right, draw the future points to the right</td></tr>
+<tr><th>Pose</th><td class="num">132</td><td>22 joints, each with a position (3) and a velocity (3), all measured relative to the body itself</td><td>It has to know how far into the step it is right now</td></tr>
+<tr><th>Walk / run</th><td class="num">1</td><td>0 is walk, 1 is run</td><td rowspan="3">These three cannot be guessed from speed alone; see below</td></tr>
+<tr><th>Posture</th><td class="num">2</td><td>How far the torso leans forward, how wide the arms swing</td></tr>
+<tr><th>Cadence</th><td class="num">1</td><td>Steps per second</td></tr>
+<tr><th>Phase</th><td class="num">2</td><td>Where in the step cycle it is, written as a sine and a cosine</td><td>Gives the network a steady beat, so the two legs do not slowly drift out of sync</td></tr>
+</tbody></table></div>
+<p>All positions are converted into coordinates where the body is the origin and the body's heading is straight ahead. That way walking east and walking north look like the same thing to the network, and it does not have to learn the same data twice.</p>
+
+<h2><span class="no">03</span>Output: 164 numbers</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Parts of the output"><table>
+<thead><tr><th>Part</th><th class="num">Count</th><th>Contents</th><th>What it is used for</th></tr></thead>
+<tbody>
+<tr><th>Next-frame pose</th><td class="num">132</td><td>Same format as the pose in the input</td><td>Drawn on screen, and fed back into the input</td></tr>
+<tr><th>Root displacement</th><td class="num">3</td><td>How far the whole body moved forward and sideways this frame, and how much it turned</td><td>Added up, this gives the character's position in the world</td></tr>
+<tr><th>Contact</th><td class="num">4</td><td>Whether the left ankle, left toe, right ankle and right toe are each on the ground</td><td>Used by the “foot locking” step afterwards</td></tr>
+<tr><th>Future trajectory</th><td class="num">24</td><td>How it expects to move over the next second</td><td>At run time it is blended with your command in some proportion and used as the trajectory input for the next step, which makes turns smoother</td></tr>
+<tr><th>Phase advance</th><td class="num">1</td><td>How far the step cycle moved forward this frame</td><td>Added up and fed back into the input</td></tr>
+</tbody></table></div>
+
+<h2><span class="no">04</span>The network itself is ordinary</h2>
+<pre>Input 174 → dense 512 + ELU
+          → GRU 512 (layer 1) → GRU 512 (layer 2)
+          → append the 2 phase numbers → dense 512 + ELU → dense 164 → output</pre>
+<p>A GRU is a recurrent network with memory: at each step, besides looking at the current input, it carries its own “internal state” on to the next step. The phase is fed in a second time at the end because experiments showed it gets washed out on the way up from the bottom layer.</p>
+<p>There is nothing new in the structure. Almost everything that actually matters in this project is in “what to feed it” and “how to train it”.</p>
+
+<h2><span class="no">05</span>The most important lesson: when one command can be carried out in several ways, turn the choice into an input</h2>
+<p>The training goal is to make the output as close to the real data as possible. If the same input matches several different correct answers in the data, the network cannot get them all right, so it outputs their average. And the average of several motions is usually not a sensible motion.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="The same kind of problem, three times"><table>
+<thead><tr><th>Symptom</th><th>Cause</th><th>Input added</th></tr></thead>
+<tbody>
+<tr><th>Around 1.5 m/s the motion goes floaty, half walk and half run</th><td>At this speed the data contains both fast walking and slow jogging</td><td>Walk / run switch</td></tr>
+<tr><th>As it walks, the body slumps further and further forward</th><td>Different people in the data have different postures, and the network drifts between them</td><td>Forward lean angle, arm swing size</td></tr>
+<tr><th>Shuffling when walking slowly; suddenly dropping into shuffling when running fast</th><td>At the same speed you can take big steps slowly or small steps quickly</td><td>Cadence</td></tr>
+</tbody></table></div>
+<figure data-chart="cadence" class="wide"></figure>
+<p>All three were the same pattern, and each time I only recognized it after chasing it as some other problem first. <a href="training.html">Training log</a> has the story of each one. A side effect: at run time these inputs became knobs you can turn.</p>
+
+<h2><span class="no">06</span>Training: it has to practice “feeding on its own output”</h2>
+<p>The most direct way to train is to feed the network the <em>real</em> previous frame at every step and have it predict the next one (teacher-forced). A model trained this way is accurate for a single step, but once it has to carry on from its own output, small errors pile up step by step and it falls apart within seconds. The reason is simple: it has never seen an input that is slightly wrong.</p>
+<figure data-chart="curve" class="wide"></figure>
+<p>So during training the input is gradually swapped for its own output from the previous step: the first 10% of training uses real data only, from there to 60% the share rises linearly to 100%, and the last 40% is entirely feeding on its own output (free-running). Two small measures go with this:</p>
+<ul>
+<li><strong>Add a little noise to the input</strong>, so it gets used to imperfect inputs.</li>
+<li><strong>Pull the bone lengths back to their standard values before feeding the pose back.</strong> The network outputs joint positions, and nothing guarantees the thigh stays the same length. Left alone, bone-length errors pile up too.</li>
+</ul>
+<h3>Training settings</h3>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Training settings"><table>
+<tbody>
+<tr><th>Training clip length</th><td>Three lengths in rotation: 1 s, 1.6 s and 3 s (30, 48 and 90 frames). The middle one was added for running: most running clips are shorter than 3 seconds</td></tr>
+<tr><th>Batch size</th><td>256 / 192 / 128 clips (the longer the clip, the fewer per batch)</td></tr>
+<tr><th>Optimizer</th><td>AdamW, peak learning rate 0.001, ramped up then down, weight decay 0.0001, gradient clipping 1.0</td></tr>
+<tr><th>Steps and time</th><td>12000 steps, about 1 hour 45 minutes on an RTX 3080 laptop GPU</td></tr>
+<tr><th>Loss</th><td>Mean squared error between output and ground truth (root displacement and phase advance weighted ×3, future trajectory ×0.5), plus cross-entropy on the contact flags ×0.2</td></tr>
+<tr><th>Sampling</th><td>Running clips are 8 times as likely to be drawn as walking clips; every clip is used a second time mirrored left to right</td></tr>
+<tr><th>Validation</th><td>6% of the clips take no part in training and are used only to test it</td></tr>
+</tbody></table></div>
+
+<h2><span class="no">07</span>Two patches after the output</h2>
+<h3>Foot locking</h3>
+<p>A kinematic model does not know the ground has friction. The feet the network outputs still slide more than ten centimeters per second while “in contact”, which looks like walking on ice. I tried adding a penalty during training, and it did not help (see <a href="training.html">Training log</a>). In the end it is fixed after the output:</p>
+<ol>
+<li>When the network says a foot is in contact, its position at that moment is recorded, and the foot is then locked there until the network says it has lifted off.</li>
+<li>Once the foot is locked, the knee's position is recomputed with geometry (given the hip, the foot and the two leg segment lengths, the knee's position is determined).</li>
+<li>If the leg cannot reach the locked position even when fully straight, the whole body is lowered a little, by at most 3 cm.</li>
+</ol>
+<figure data-chart="skate" class="wide"></figure>
+<h3>Stand lock</h3>
+<p>When the commanded speed is zero and both feet are in contact, the body's displacement is simply set to zero. This is a safety catch: early models would slowly drift away while standing. Most of that was later fixed in training (<a href="eval.html#stand">Evaluation</a> has the numbers), but the lock is still there.</p>
+<p class="note"><strong>Neither of these two steps is “learned”.</strong> They are rules that patch the gaps left by a model that knows no physics. The evaluation reports numbers before and after patching separately, so the rules' work is not credited to the model.</p>
+
+<h2><span class="no">08</span>Running in the browser</h2>
+<p>The network's forward pass is just a few “matrix times vector” operations plus a few element-wise functions, and needs no machine learning library. The runtime is a single JavaScript file of a little over two hundred lines with no dependencies, taking 3–9 milliseconds per step. Given the same input, it matches the Python code used for training frame by frame (within 2 millimeters over 20 seconds).</p>
+<p>The weights were originally 32-bit floats, 14.4 MB in total. Compressing each weight matrix row by row into 8-bit integers brings that to 3.6 MB, with no measurable change in any evaluation metric. Compressing further starts to cost something; see <a href="eval.html#size">Evaluation</a>.</p>
+
+<div class="next"><a href="./">← Home</a><a href="training.html">Training log: what was tried along the way →</a></div>
+</main>
+<footer><div class="in">
+  <span>h--d © 2026 / Always unfinished_</span>
+  <span>An open learning project. Data from the <a href="data.html">CMU mocap database and 100STYLE</a>. <a href="https://github.com/kk8o/h--d">Source</a> · <a href="https://github.com/kk8o/h--d/issues">Discuss</a> · <a href="llms.txt">llms.txt</a></span>
+</div></footer>
+<script src="../charts.js?v=4248cf97e2" defer></script>
+</body>
+</html>

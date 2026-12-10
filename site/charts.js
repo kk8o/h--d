@@ -1,6 +1,57 @@
 // 站内图表：按容器实际宽度画 SVG，带悬停读数、图例和可展开的数据表。数字全部来自 data.json。
 (() => {
   const NS = 'http://www.w3.org/2000/svg';
+
+  // ---- 英文版：页面 <html lang="en"> 时，把图表里的文字换成英文。中文是原文，这里只是对照表 ----
+  const EN = document.documentElement.lang === 'en';
+  const DICT = {
+    '看数字': 'Show the numbers', '（数据表）': ' (data table)', '图表数据加载失败，请刷新重试。': 'Could not load chart data. Please reload.',
+    '已复制': 'Copied', '复制失败，请手动选中': 'Copy failed. Please select the text manually.',
+    '训练过程中的验证误差': 'Validation error during training',
+    '同一批没见过的片段，两种考法：每一步都把真实的上一帧姿态喂给它（给标准答案），或让它拿自己的输出接着往下走 3 秒（自己接自己）。越低越好。': 'The same held-out clips, tested two ways: feed it the true previous pose at every step (teacher-forced), or let it carry on from its own output for 3 seconds (free-running). Lower is better.',
+    '训练步数': 'Training step', '归一化后的均方误差': 'Normalized mean squared error', '逐步改成自己接自己': 'Gradually switched to its own output',
+    '自己接自己': 'Free-running', '给标准答案': 'Teacher-forced',
+    '只会"给标准答案"的模型一旦自己接自己就崩（第 1000 步：0.05 对 1.34）。训练中途逐步把输入换成它自己的输出后，两条线才靠拢。给标准答案的误差反而略升，是因为模型不再只为那一种考法优化。': 'A model that has only seen teacher forcing falls apart as soon as it runs on its own output (step 1000: 0.05 vs 1.34). The two lines only come together once training gradually swaps its input for its own output. The teacher-forced error rises a little because the model is no longer optimized for that test alone.',
+    '步数': 'Step', '自接比例': 'Own-output ratio', '用时（秒）': 'Time (s)',
+    '走路': 'Walking', '跑步': 'Running', '模型原始输出': 'Raw model output', '钉脚之后': 'After foot locking', '真实动捕数据': 'Real mocap data',
+    '脚着地时还在滑多快': 'How fast the foot still slides while on the ground',
+    '模型自己判断"脚着地"的那些帧里，脚在地面上的平均移动速度（米/秒）。理想值不是 0：真实数据的着地标注本身就带一点滑动。': 'Average speed of the foot over the ground (m/s) in the frames where the model itself says the foot is in contact. The ideal is not 0: the contact labels in the real data include a little sliding too.',
+    '米/秒': 'm/s', '厘米/秒': 'cm/s', '步/秒': 'steps/s', '厘米': 'cm', '分钟': 'min',
+    '走路在钉脚之后和真实数据持平；跑步仍是真实数据的两倍多，还没解决。': 'After foot locking, walking matches the real data. Running is still more than twice the real data. Not solved.',
+    '十次里的中位数': 'Median of ten trials', '十次里最差的一次': 'Worst of ten trials', '修之前': 'Before the fix', '修之后': 'After the fix',
+    '站着不动时的漂移': 'Drift while standing still',
+    '走一段后把指令速度设为 0，量站定后人物的平移速度（厘米/秒）。关掉"站定锁"测的，量的是模型本身。': 'Walk for a while, set the commanded speed to 0, then measure how fast the figure keeps sliding once it has stopped (cm/s). Measured with the stand lock off, so this is the model itself.',
+    '修法是换一种对站立更敏感的损失，并让站立片段在训练里被抽到的次数变多，在原模型上再训练 2500 步。': 'The fix: a loss that is more sensitive to standing, standing clips sampled more often, and 2,500 more training steps on top of the original model.',
+    '数据里的人走多快、迈多密': 'How fast people in the data move, and how often they step',
+    '训练数据中匀速直行时的典型步频（步/秒，中位数），按速度分档。生成时没指定步频就按这两条线取。': 'Typical cadence (steps/s, median) for steady straight-line motion in the training data, binned by speed. When no cadence is given at run time, it is read off these two lines.',
+    '速度（米/秒）': 'Speed (m/s)', '走': 'Walk', '跑': 'Run',
+    '1.4–1.8 米/秒这一段走和跑都存在，步频却差出一截。只告诉模型速度，它不知道该用哪一种，所以走/跑和步频都得作为输入明说。': 'Between 1.4 and 1.8 m/s both walking and running exist, at clearly different cadences. Given only a speed, the model cannot tell which one is wanted, so walk/run and cadence both have to be explicit inputs.',
+    '训练数据有多少': 'How much training data there is', '来源 · 步态': 'Source · gait', '片段数': 'Clips',
+    'CMU 的跑步只有 3.6 分钟，而且大多不到 3 秒。这是跑步比走路难训的直接原因，训练时跑步片段被抽到的权重调高到 8 倍。': 'CMU has only 3.6 minutes of running, most clips under 3 seconds. That is the direct reason running is harder to train than walking. Running clips are sampled with 8× weight during training.',
+    '隐藏层 512，原始': 'Hidden size 512, float32', '512 + 8 位量化': '512 + 8-bit quantization', '256 + 8 位量化': '256 + 8-bit quantization', '128 + 8 位量化': '128 + 8-bit quantization', '线上在用': 'live',
+    '模型文件大小': 'Model file size', '浏览器要下载的权重文件。蓝色是线上在用的。': 'The weight file the browser downloads. Blue is the one in use.', '方案': 'Variant',
+    '线上在用（两段训练）': 'Live (two-stage training)', '512 一次训完': '512 trained in one go', '种子 0': 'seed 0', '种子 1': 'seed 1', '种子 2': 'seed 2',
+    '两段式·第一段': 'two-stage, stage 1', '两段式·第二段': 'two-stage, stage 2', '老师 + 0.3 真实数据': 'teacher + 0.3 real data', '只学老师': 'teacher only',
+    '微调：只学数据': 'fine-tune: data only', '微调：继续跟老师': 'fine-tune: keep the teacher', '128 直接训练': '128 trained directly',
+    '256 直接训练\n0.97 MB': '256 direct\n0.97 MB', '256 蒸馏\n0.97 MB': '256 distilled\n0.97 MB', '256 蒸馏后微调\n0.97 MB': '256 distilled + fine-tuned\n0.97 MB',
+    '256 直接训练': '256 direct', '256 蒸馏': '256 distilled', '256 蒸馏后微调': '256 distilled + fine-tuned',
+    '模型越小，慢走的步子越碎': 'The smaller the model, the shorter its slow-walk steps', '线上模型': 'Live model',
+    '直接训练的 256 五次都落在 48–50 厘米。让 512 当老师教它（蒸馏）能回到 57，但站立变差；再微调修站立，步幅又退回 53–55。128 的步幅没掉，但它在别的指标上坏了（见下表）。': 'All five directly trained 256 runs land at 48–50 cm. With the 512 model as a teacher (distillation) it gets back to 57, but standing gets worse; fine-tuning to fix standing drops the stride back to 53–55. The 128 model keeps its stride but breaks on other metrics (see the table below).',
+    '训练': 'Training run', '慢走步幅（厘米）': 'Slow-walk stride length (cm)',
+  };
+  const RULES = [
+    [/^第 (\d+) 步$/, m => `step ${m[1]}`], [/^([\d.]+) 米\/秒$/, m => `${m[1]} m/s`], [/^(\d+) 个片段$/, m => `${m[1]} clips`],
+    [/^一共 ([\d.]+) 小时、(\d+) 个片段，30 帧\/秒。按来源和步态分。$/, m => `${m[1]} hours and ${m[2]} clips in total, at 30 frames per second. Split by source and gait.`],
+    [/^以 0\.6 米\/秒慢走时的平均步幅（厘米）。每个点是一次独立训练，全部做了 8 位量化。灰色横线是线上模型（([\d.]+) 厘米）。$/, m => `Average stride length (cm) when walking slowly at 0.6 m/s. Each dot is one independent training run, all 8-bit quantized. The grey line is the live model (${m[1]} cm).`],
+  ];
+  const tx = s => {
+    if (!EN || typeof s !== 'string') return s;
+    if (DICT[s] != null) return DICT[s];
+    for (const [re, f] of RULES) { const m = s.match(re); if (m) return f(m); }
+    if (s.includes(' · ')) return s.split(' · ').map(tx).join(' · ');
+    return s;
+  };
+  const deep = o => Array.isArray(o) ? o.map(deep) : typeof o === 'function' ? (...a) => tx(o(...a)) : o && typeof o === 'object' ? Object.fromEntries(Object.entries(o).map(([k, v]) => [k, deep(v)])) : tx(o);
   const C = { s1: '#338ced', s2: '#e76624', s3: '#00a888', ref: '#8a8a8a', grid: '#222222', axis: '#3a3a3a', bg: '#0c0c0c', mute: '#5a5a5a' };
   const el = (tag, attrs = {}, text) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; };
   const h = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -38,8 +89,8 @@
     const plot = h('div', 'plot'); fig.append(plot);
     if (spec.caption) fig.append(h('figcaption', '', spec.caption));
     if (spec.table) {
-      const det = h('details'); det.append(h('summary', '', '看数字'));
-      const wrap = h('div', 'table-wrap'); wrap.tabIndex = 0; wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', spec.title + '（数据表）');
+      const det = h('details'); det.append(h('summary', '', tx('看数字')));
+      const wrap = h('div', 'table-wrap'); wrap.tabIndex = 0; wrap.setAttribute('role', 'region'); wrap.setAttribute('aria-label', spec.title + tx('（数据表）'));
       const t = h('table'), th = h('thead'), tr = h('tr');
       spec.table.head.forEach((c, i) => { const x = h('th', i ? 'num' : '', c); tr.append(x); }); th.append(tr); t.append(th);
       const tb = h('tbody');
@@ -147,7 +198,7 @@
       svg.append(el('line', { x1: m.l, x2: W - m.r, y1: Y(r.v), y2: Y(r.v), stroke: C.ref, 'stroke-width': 1 }));
     }
     const band = (W - m.l - m.r) / spec.groups.length, narrow = band < 120, MARK = '①②③④⑤⑥⑦⑧';
-    if (narrow) { const key = h('div', 'legend'); spec.groups.forEach((g, i) => key.append(h('span', '', MARK[i] + ' ' + g.label.replace('\n', '，')))); plot.after(key); }
+    if (narrow) { const key = h('div', 'legend'); spec.groups.forEach((g, i) => key.append(h('span', '', MARK[i] + ' ' + g.label.replace('\n', EN ? ', ' : '，')))); plot.after(key); }
     spec.groups.forEach((g, i) => {
       const cx = m.l + band * (i + 0.5);
       if (narrow) svg.append(el('text', { x: cx, y: H - m.b + 20, 'text-anchor': 'middle', class: 'val' }, MARK[i]));
@@ -229,17 +280,17 @@
     for (const fig of document.querySelectorAll('figure[data-chart]')) {
       const make = SPECS[fig.dataset.chart]; if (!make) continue;
       const open = fig.querySelector('details')?.open;
-      const [fn, spec] = make(DATA); fn(fig, spec);
+      const [fn, spec] = make(DATA); fn(fig, EN ? deep(spec) : spec);
       if (open) fig.querySelector('details').open = true;
     }
   }
   if (document.querySelector('figure[data-chart]')) {
-    fetch('data.json', { cache: 'no-cache' }).then(r => r.json()).then(d => {
+    fetch((EN ? '../' : '') + 'data.json', { cache: 'no-cache' }).then(r => r.json()).then(d => {
       DATA = d; renderAll();
       let w = innerWidth, t; addEventListener('resize', () => { if (innerWidth === w) return; w = innerWidth; clearTimeout(t); t = setTimeout(renderAll, 150); });
       // 表格里引用 data.json 的数字：<td data-v="cur_q8|慢走步幅_厘米|1"></td>
       for (const c of document.querySelectorAll('[data-v]')) { const [k, m, dg] = c.dataset.v.split('|'); const v = E(d, k, m); c.textContent = v == null ? '—' : v.toFixed(dg == null ? 2 : +dg); }
-    }).catch(() => { for (const f of document.querySelectorAll('figure[data-chart]')) f.textContent = '图表数据加载失败，请刷新重试。'; });
+    }).catch(() => { for (const f of document.querySelectorAll('figure[data-chart]')) f.textContent = tx('图表数据加载失败，请刷新重试。'); });
   }
 
   // 复制按钮
@@ -248,7 +299,7 @@
     const b = ev.target.closest('button.copy-button'); if (!b) return;
     const target = document.getElementById(b.dataset.copy), st = b.nextElementSibling; if (!target) return;
     let ok = true; try { await navigator.clipboard.writeText(target.innerText.trim()); } catch { ok = false; }
-    clearTimeout(timers.get(b)); st.textContent = ''; requestAnimationFrame(() => { st.textContent = ok ? '已复制' : '复制失败，请手动选中'; });
+    clearTimeout(timers.get(b)); st.textContent = ''; requestAnimationFrame(() => { st.textContent = tx(ok ? '已复制' : '复制失败，请手动选中'); });
     timers.set(b, setTimeout(() => { st.textContent = ''; }, 2000));
   });
 })();

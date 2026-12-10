@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>h--d · Data</title>
+<meta name="description" content="The two hours of motion capture data used for training: where it comes from (the CMU mocap database and 100STYLE), how it was filtered, how it was unified onto one skeleton, plus licences and credits.">
+<link rel="alternate" hreflang="zh-CN" href="https://h--d.com/data.html">
+<link rel="alternate" hreflang="en" href="https://h--d.com/en/data.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../site.css?v=2485743b3f">
+</head>
+<body>
+<header class="site-header"><div class="in">
+  <a class="brand" href="./">h--d</a>
+  <nav aria-label="Main"><ul><li><a href="./">Home</a></li><li><a href="../play.html?lang=en">Try it</a></li><li><a href="how.html">How it works</a></li><li><a href="training.html">Training log</a></li><li><a href="eval.html">Evaluation</a></li><li><a href="data.html" aria-current="page">Data</a></li><li><a href="reproduce.html">Reproduce / for AI</a></li><li><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></li><li><a class="lang" href="../data.html" lang="zh-CN" hreflang="zh-CN">中文</a></li></ul></nav>
+</div></header>
+<main><p class="eyebrow">Data</p>
+<h1>Two hours of real people walking and running</h1>
+<p class="lede">Everything the model has learned comes from two public motion capture datasets. Their skeletons, frame rates and units are all different, and most of the work was turning them into the same kind of thing.</p>
+
+<figure data-chart="dataset" class="wide"></figure>
+
+<h2><span class="no">01</span>Two sources</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="The two datasets"><table>
+<thead><tr><th></th><th>CMU mocap database</th><th>100STYLE</th></tr></thead><tbody>
+<tr><th>Contents</th><td>Carnegie Mellon University's general-purpose mocap database, several thousand clips of all kinds of motion</td><td>One actor walking and running in 100 styles</td></tr>
+<tr><th>How much was used</th><td>Neutral walking and running on flat ground: 427 clips, 58 people</td><td>The 13 styles out of 100 closest to normal walking and running, taking only “walk forward” and “run forward”: 26 clips, 1 person</td></tr>
+<tr><th>Original format</th><td>120 frames/s, a different skeleton for each person</td><td>60 frames/s, 28 bones</td></tr>
+<tr><th>Strengths</th><td>Many people with varied postures; has real fast running (about 3.6 m/s)</td><td>Clean; long individual clips; wide range of postures</td></tr>
+<tr><th>Weaknesses</th><td>Only 3.6 minutes of running in total, most clips under 3 seconds; noise in the toes and hands</td><td>The capture space is only 4.5 m square, so the “run” is really a jog, 2.6 m/s at most</td></tr>
+</tbody></table></div>
+<p>The 13 styles chosen: Neutral, Rushed, Elated, Proud, Strutting, Depressed, BigSteps, Angry, WildArms, ArmsBySide, Stiff, BentForward, LeanBack. What they have in common is that the footwork is still normal walking and running, they differ only in posture and arm swing, and they are left–right symmetric. These styles widened the posture range in the data a great deal: forward lean from −17 to 43 degrees, arm swing from 7 cm to 83 cm. The posture knobs work because of them.</p>
+
+<h2><span class="no">02</span>Turning them into the same thing</h2>
+<ol>
+<li><strong>Keep joint positions only.</strong> Both datasets record bone rotations. Here the position of each joint in space is computed first, and only positions are used from then on. Drawing a stick figure needs only positions, and this skips “moving one skeleton's rotations onto another”, the step where things go wrong most easily. The cost is that nothing guarantees bone lengths stay constant, which was later solved by pulling them back to standard lengths every frame.</li>
+<li><strong>The same set of 22 joints.</strong> Pelvis; hip, knee, ankle and toe for each leg; three spine segments, neck, head; shoulder, elbow, wrist and hand for each arm.</li>
+<li><strong>The same scale.</strong> Each person is scaled so that “thigh plus shin = 0.86 m”. Units are meters, the Y axis points up, the ground is at 0.</li>
+<li><strong>The same frame rate.</strong> Everything is reduced to 30 frames/s.</li>
+<li><strong>Align the conventions of the two skeletons.</strong> CMU's pelvis point sits about 10 cm above the line between the hips, and its hips are also narrower; 100STYLE's root joint sits right on the line between the hips. Without aligning them, the same standing pose would measure a different “forward lean angle” in the two datasets. On the first mapping, 100STYLE's neutral walk measured a forward lean of 12 degrees; after alignment it is 4.4 degrees, in line with CMU.</li>
+<li><strong>The same bone lengths.</strong> The 59 people all have different skeleton proportions. The average over everyone (made symmetric left and right) is taken as the standard length, every bone in every clip is stretched along its original direction to the standard length, and the result is re-aligned to the ground.</li>
+<li><strong>Left–right mirroring.</strong> Every clip is flipped and used a second time. This doubles the data, and keeps the model from learning one person's left–right habits.</li>
+</ol>
+
+<h2><span class="no">03</span>Computing what training needs from the positions</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Quantities computed from the data"><table>
+<thead><tr><th>Quantity</th><th>How it is computed</th></tr></thead><tbody>
+<tr><th>Body heading</th><td>Add the line between the hips and the line between the shoulders, take the perpendicular direction, then smooth</td></tr>
+<tr><th>Path of the body centre</th><td>The pelvis projected onto the ground, with the side-to-side sway of each step smoothed out. Without smoothing, the network can “peek” at the step rhythm through the wobble in the path</td></tr>
+<tr><th>Phase</th><td>Look at which ankle is in front. Each time the front–back order flips counts as half a step, with even interpolation over time in between</td></tr>
+<tr><th>Cadence</th><td>The average rate of phase advance over about 1 second before and after, converted to steps/s</td></tr>
+<tr><th>Contact</th><td>Ankle lower than 13 cm (toe lower than 8 cm) and speed below 0.45 m/s</td></tr>
+<tr><th>Posture</th><td>Averages over the whole clip: how many degrees the neck leans forward relative to the pelvis; how far the wrist swings back and forth relative to the shoulder</td></tr>
+<tr><th>Walk or run</th><td>From the labels that come with the datasets</td></tr>
+</tbody></table></div>
+<p>Clips with fewer than two steps are dropped (the phase cannot be computed). 6% of the clips are held out for validation and take no part in training.</p>
+
+<h2><span class="no">04</span>The data decides what it cannot do</h2>
+<ul>
+<li>The data contains only forward walking and running, so it cannot walk backwards, sidestep or jump.</li>
+<li>Walking tops out at about 1.6 m/s and fast running is about 3.6 m/s; 100STYLE's jogging fills in part of the gap between.</li>
+<li>Frames of standing still make up only 2–6%, which is one reason it could not stand steadily at first.</li>
+<li>There are 25 minutes of frames at around 0.6 m/s, but only 3 minutes of those are straight-line walking at a steady speed. Most of the slow-walking problems come from here.</li>
+</ul>
+<p>There is less usable data than you might expect. Of the other common motion datasets looked at during research, some have terms that explicitly forbid using them to train models, and some are limited to academic, non-commercial use. In the end these two were the only ones with no licensing doubts.</p>
+
+<h2 id="credit"><span class="no">05</span>Licences and credits</h2>
+<p><strong>CMU Graphics Lab Motion Capture Database</strong><br>
+<span class="dim">The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.</span></p>
+<p><strong>The 100STYLE Dataset — Ian Mason</strong><br>
+<span class="dim">Ian Mason, Sebastian Starke, Taku Komura. “Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and Local Motion Phases.” 2022. <a href="https://doi.org/10.1145/3522618">doi:10.1145/3522618</a>. CC BY 4.0. This project converted the data for 13 of its styles onto the 22-joint skeleton described above and used it for training.</span></p>
+<p class="note">This site does not provide any original files from these two datasets, nor the processed training data. To reproduce the work, please download them from their own official sources; the <a href="reproduce.html">Reproduce page</a> has the steps.</p>
+
+<div class="next"><a href="eval.html">← Evaluation</a><a href="reproduce.html">Reproduce: redo it with your own AI assistant →</a></div>
+</main>
+<footer><div class="in">
+  <span>h--d © 2026 / Always unfinished_</span>
+  <span>An open learning project. Data from the <a href="data.html">CMU mocap database and 100STYLE</a>. <a href="https://github.com/kk8o/h--d">Source</a> · <a href="https://github.com/kk8o/h--d/issues">Discuss</a> · <a href="llms.txt">llms.txt</a></span>
+</div></footer>
+<script src="../charts.js?v=4248cf97e2" defer></script>
+</body>
+</html>

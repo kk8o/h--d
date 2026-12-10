@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>h--d · Training log</title>
+<meta name="description" content="From the first model that could walk to the current version: what went wrong at each step, what the guess was, what got changed and how it turned out, including the experiments that didn't help and the calls that were wrong and later corrected.">
+<link rel="alternate" hreflang="zh-CN" href="https://h--d.com/training.html">
+<link rel="alternate" hreflang="en" href="https://h--d.com/en/training.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../site.css?v=2485743b3f">
+</head>
+<body>
+<header class="site-header"><div class="in">
+  <a class="brand" href="./">h--d</a>
+  <nav aria-label="Main"><ul><li><a href="./">Home</a></li><li><a href="../play.html?lang=en">Try it</a></li><li><a href="how.html">How it works</a></li><li><a href="training.html" aria-current="page">Training log</a></li><li><a href="eval.html">Evaluation</a></li><li><a href="data.html">Data</a></li><li><a href="reproduce.html">Reproduce / for AI</a></li><li><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></li><li><a class="lang" href="../training.html" lang="zh-CN" hreflang="zh-CN">中文</a></li></ul></nav>
+</div></header>
+<main><p class="eyebrow">Training log</p>
+<h1>Everything tried along the way</h1>
+<p class="lede">Getting from zero to the current version took about two days and close to forty training runs. Each step is written down below, in order: what problem showed up, what the guess was, what got changed, and what the numbers became. The experiments that didn't help and the wrong guesses are all here too.</p>
+<p class="note">How to read this: the "result" in each entry is the number measured at the time, with its unit next to it. Entries tagged <span class="tag ok">kept</span> went into the current model, <span class="tag no">dropped</span> did not, and <span class="tag part">partly</span> means half of it stayed.</p>
+
+<h2><span class="no">01</span>Get it walking first</h2>
+<ol class="timeline">
+<li><h3><span class="code">v0</span>First version: it walks, turns and stops <span class="tag ok">the approach works</span></h3>
+<p>A two-layer GRU. The only inputs are "the path it should follow" and "the current pose". Trained for 42 minutes.</p>
+<dl><dt>Result</dt><dd>Walking straight, turning, circling and walk–stop–walk all work. After 20 seconds it is 0.1–0.5 m off the path. Turning was learned. Not one line of "turn around" code was written.</dd>
+<dt>What's wrong</dt><dd>The motion slowly "melts away". Walking straight, the arm swing shrinks from 23 cm to 4 cm within 20 seconds. In slow walking, the stride length shrinks from 45 cm to 9 cm, and in the end the body stands upright and slides along the ground. Arm–leg coordination is 0.42. For real people it is 0.96.</dd></dl></li>
+
+<li><h3><span class="code">v1</span>Give it a beat <span class="tag ok">kept</span></h3>
+<p>Guess: at slow speed, "which foot should step now" is ambiguous. The network took the average, so neither foot steps.</p>
+<dl><dt>Change</dt><dd>Work out from the data where each frame sits in the step cycle (the phase) and feed that in as an input. Also lengthen the stretch of training where it is feeding on its own output from 1 second to 3 seconds.</dd>
+<dt>Result</dt><dd>Arm–leg coordination 0.42 → 0.94. Slow-walk stride length holds at 45–50 cm.</dd>
+<dt>New problem</dt><dd>Walking straight, the arm swing keeps growing (31 → 44 cm). Slow walking is hunched over (forward lean 10–13 degrees, real people 2.9 degrees).</dd></dl></li>
+
+<li><h3><span class="code">v2</span>The bones were quietly getting longer <span class="tag ok">kept</span></h3>
+<p>The cause, once tracked down: the network outputs joint positions, and nothing guarantees that bone lengths stay the same. In slow walking the neck got stretched from 20 cm to 27.6 cm. The deformed skeleton was fed back in, and it drifted further with every step.</p>
+<dl><dt>Change</dt><dd>On every frame, pull each bone back to its standard length along its current direction before feeding it back in. The skeletons of the 58 people in the training data were also unified into a single one.</dd>
+<dt>Result</dt><dd>Walking straight for 40 seconds, the arm swing stays at 26–31 cm and the forward lean stays within ±1 degree. Zero bone-length error.</dd>
+<dt>New problem</dt><dd>When told to run, it doesn't run. It speeds the walk up into shuffling, and ends up 9.5 m off the path.</dd></dl></li>
+</ol>
+
+<h2><span class="no">02</span>It won't run</h2>
+<ol class="timeline">
+<li><h3><span class="code">v3</span>Two guesses, one useful <span class="tag part">partly</span></h3>
+<p>Guess one: running clips average only 70 frames, so the long 3-second training segments contain almost no running. Guess two: the phase is given during training but accumulated by the model itself at run time, and the two don't match.</p>
+<dl><dt>Change</dt><dd>Add a tier of 1.6-second training segments. Let the phase accumulate on its own during training as well.</dd>
+<dt>Result</dt><dd>Running is still shuffling (the ankle rises and falls 16 cm, real people about 43). Slow walking actually got worse (stride length 55 → 39 cm).</dd>
+<dt>Conclusion</dt><dd>The 1.6-second tier stayed. Self-accumulated phase was dropped.</dd></dl></li>
+
+<li><h3><span class="code">—</span>Ruling things out one by one <span class="tag no">none of the four guesses</span></h3>
+<div class="table-wrap" tabindex="0" role="region" aria-label="The four guesses that were ruled out"><table>
+<thead><tr><th>Guess</th><th>How it was tested</th><th>Result</th></tr></thead><tbody>
+<tr><th>Unifying the skeleton broke the running data</th><td>Start from a real running clip and let it carry on by itself</td><td>Normal. Ruled out</td></tr>
+<tr><th>The beat runs out of control</th><td>Fix the beat to the beat of real running</td><td>Still shuffling. Ruled out</td></tr>
+<tr><th>It never learned to switch from walking to running</th><td>Start directly from a running pose</td><td>Still degrades within 5 seconds. Ruled out</td></tr>
+<tr><th>It keeps speeding up until it leaves the range of the data</th><td>Add feedback to hold the speed down at 3.5</td><td>Speed is right, still shuffling. Ruled out</td></tr>
+</tbody></table></div></li>
+
+<li><h3><span class="code">v4</span>It doesn't know it should "run" <span class="tag ok">kept</span></h3>
+<p>In the data, the fastest walking is about 1.6 m/s and running is about 3.6 m/s. In between there is nothing. The input only says how fast the path is. To the network, "switch to running" and "speed up the walk" both make sense.</p>
+<dl><dt>Change</dt><dd>Add a walk/run switch as an input. At run time, limit acceleration (at most 1.5 m/s gained per second) so the command can't jump instantly.</dd>
+<dt>Result</dt><dd>Ankle rise and fall 15 → 40–44 cm, stride length 60 → 79 cm (real people 80). Both changes are needed. Neither works alone.</dd>
+<dt>New problem</dt><dd>The walking settings barely changed across these versions, yet the forward lean in slow walking jumped between 1.1, 6.4 and 4.6 degrees. It was no longer possible to tell whether a change really worked or was just luck.</dd></dl></li>
+</ol>
+
+<h2><span class="no">03</span>First, work out what is luck</h2>
+<ol class="timeline">
+<li><h3><span class="code">A / B</span>Train the same settings three times <span class="tag ok">done this way ever since</span></h3>
+<p>Two sets of settings, three random seeds each. With identical settings, the forward lean when walking straight ranged from −2.5 to 4.6 degrees, and the arm swing from 23 to 35 cm.</p>
+<dl><dt>The cause, once tracked down</dt><dd>It isn't unstable training. It's the data. Take the 14 people walking straight at normal speed in the real data: the standard deviation of forward lean between people is 5.0 degrees, and within one person it is only 1.2 degrees. Some people swing their arms 16 cm, others 45 cm. Nothing in the input says "who this is", so each training run lands on one posture at random.</dd></dl></li>
+
+<li><h3><span class="code">C</span>Posture becomes an input <span class="tag ok">kept</span></h3>
+<dl><dt>Change</dt><dd>Add two inputs: how many degrees the torso leans forward, and how many centimeters the arms swing. During training they are measured from each clip. At run time you set them.</dd>
+<dt>Result</dt><dd>Forward lean when walking straight, across three seeds: 0.7, 0.8 and 0.6 degrees (the six earlier models ranged from −2.5 to 4.6). Asking for 8 degrees of forward lean gives 6.8–7.6 degrees. Asking for 45 cm of arm swing gives 42–44 cm.</dd></dl></li>
+
+<li><h3><span class="code">D</span>Too little running data, so go and find some <span class="tag ok">kept</span></h3>
+<p>At this point, 2 out of 9 training runs still fell back into shuffling when running. CMU has only 3.6 minutes of running in total.</p>
+<dl><dt>Change</dt><dd>Merge in 13 styles from the 100STYLE dataset that are close to normal walking and running: 22.9 minutes of walking, 13.5 minutes of running.</dd>
+<dt>Result</dt><dd>All three seeds run at 3.0, 3.5 and 4.0 m/s, with the ankle rising and falling 39–45 cm.</dd>
+<dt>What didn't improve</dt><dd>Slow-walk stride length is still only 45–50 cm (real people 59).</dd></dl></li>
+
+<li><h3><span class="code">E</span>Cadence becomes an input <span class="tag ok">kept, became the baseline</span></h3>
+<p>At 0.6 m/s, real people take 1.1–1.2 steps per second. The model takes 1.3–1.5. Back to the data: there are 25 minutes of frames at this speed, but only 3 minutes are steady walking in a straight line. The rest is turning, starting and stopping, with cadence anywhere from 0.8 to 1.8. What the network learned is exactly the average.</p>
+<dl><dt>A cheap check first</dt><dd>No retraining. On the existing model, force the beat down to 1.1 steps/s: stride length immediately rises from 47–49 to 53–55 cm. Only once the guess held up was the training changed.</dd>
+<dt>Change</dt><dd>Add one input: how many steps per second.</dd>
+<dt>Result</dt><dd>Slow-walk cadence 1.23–1.27, stride length 50–56 cm.</dd>
+<dt>Unexpected bonus</dt><dd>This also turned up the reason running sometimes fell into shuffling: it falls whenever the cadence is set above 3.3 steps/s. The cadence labels for running in the data are on the high side, and the default sat right on the boundary. After lowering the default running cadence by 10%, all 18 tests came out normal.</dd></dl></li>
+</ol>
+
+<h2><span class="no">04</span>Feet and standing</h2>
+<ol class="timeline">
+<li><h3><span class="code">F / G</span>Penalize foot sliding during training <span class="tag no">dropped</span></h3>
+<p>The foot in contact slides on the ground: 0.11–0.21 m/s when walking, 0.08 for real people.</p>
+<dl><dt>Change</dt><dd>Add a loss term: for whichever foot is in contact in the real data, its displacement has to match the real value. Three models trained, 3 hours in total.</dd>
+<dt>Result</dt><dd>Foot sliding only dropped from 0.185 to 0.12–0.17. At the same time slow-walk stride length fell from 56 to 42–46 cm, and running started to drag: after 40 seconds it was 2.5–3.1 m behind the command.</dd>
+<dt>Conclusion</dt><dd>The easy way out the network found was "move less".</dd></dl></li>
+
+<li><h3><span class="code">Foot locking</span>Stop training for it, fix it after the output <span class="tag ok">kept</span></h3>
+<dl><dt>Method</dt><dd>When the network says a foot is in contact, pin the foot in place and re-pose the leg with geometry (<a href="how.html">How it works</a>, section 07).</dd>
+<dt>Result</dt><dd>Walking foot sliding 0.185 → 0.05–0.09 m/s, level with real people. Running 0.48 → 0.27, still twice that of real people.</dd>
+<dt>Along the way</dt><dd>The first version made the knee jerk sharply at the start of a walk. Once that was fixed, it turned out the foot had been lifted 1 cm and was hovering above the ground. The final version is "if the foot can't reach the ground, lower the body".</dd></dl></li>
+
+<li><h3><span class="code">H / I</span>It drifts away while standing <span class="tag ok">kept, the current model</span></h3>
+<p>This only showed up after live control was built: once the figure stops, it slowly drifts at 5–6 cm per second. Earlier tests only stopped for 4 seconds, which didn't expose it.</p>
+<dl><dt>Guesses ruled out</dt><dd>Three (see "Wrong guesses" below).</dd>
+<dt>The actual mechanism</dt><dd>The input includes joint velocities. Feed in the state "whole body gliding at constant speed, pose unchanged" and the output is that same state again. And the loss is computed on a global scale, so drifting 5 cm/s while standing counts as only a 4% error by walking standards. Training barely punishes it.</dd>
+<dt>Change</dt><dd>Switch to a loss that divides the error by the speed at that moment, so it is sensitive at slow speeds too. Also raise the sampling weight of standing clips 8 times. Train the baseline model for another 2500 steps.</dd>
+<dt>Result</dt><dd>Median drift after walking and then stopping: 6.1 → 0.9 cm/s. Other metrics basically unchanged.</dd></dl></li>
+</ol>
+
+<h2><span class="no">05</span>How small can it get</h2>
+<ol class="timeline">
+<li><h3><span class="code">Quantization</span>32-bit → 8-bit <span class="tag ok">kept</span></h3>
+<dl><dt>Result</dt><dd>14.4 MB → 3.6 MB. Every metric moves only in the decimals.</dd></dl></li>
+<li><h3><span class="code">Width</span>Make the network narrower <span class="tag no">comes at a cost</span></h3>
+<dl><dt>Result</dt><dd>Hidden size 64: it runs dragging its feet. Unusable. 128: arms and legs out of sync, and the arm swing knob stops working. 256: everything else is fine, but slow-walk stride length is 48–50 cm, the same in all five training runs.</dd></dl></li>
+<li><h3><span class="code">Distillation</span>Let the big model teach the small one <span class="tag part">works, not kept</span></h3>
+<p>Guess: the small model can't hold the many ways of doing things that are in the data, so it averages them. The big model gives one definite answer for each input, so a small model that copies it doesn't have to average.</p>
+<dl><dt>Result</dt><dd>Slow-walk stride length at 256 comes back to 57 cm, level with the big model. But standing drift goes from 0.9 to 4.8 cm/s. A further fine-tune to fix standing pushes stride length back down to 53–55 cm.</dd>
+<dt>Conclusion</dt><dd>At size 256, "the detail of slow walking" and "standing still" are fighting over capacity. The live model stays at 3.6 MB.</dd></dl></li>
+</ol>
+<p>The charts and full numbers for this shrinking section are on the <a href="eval.html#size">Evaluation</a> page.</p>
+
+<h2 id="mistakes"><span class="no">06</span>Wrong guesses</h2>
+<p>All of these calls were stated with confidence at the time and later overturned by the numbers. They are kept here because other people will probably take the same detours.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Calls that were wrong and later corrected"><table>
+<thead><tr><th>What it looked like then</th><th>What it actually was</th><th>How it was found</th></tr></thead><tbody>
+<tr><th>Real people swing their arms about 18 cm, and the model swings too much</th><td>That number was pulled down by the one person with the most clips. The average over everyone is about 28 cm. The model was fine</td><td>Counted the values separately for 61 clips and 14 people</td></tr>
+<tr><th>Same settings, different results: training is unstable</th><td>People in the data have different postures, and the network learned one at random</td><td>Split the real data by person and computed the variance</td></tr>
+<tr><th>Slow-walk stride length is short because there is little slow-walk data</th><td>There are 25 minutes of slow-walk data, but only 3 minutes are steady walking in a straight line, and the cadence is all over the place</td><td>Filtered for "steady, straight" and counted again</td></tr>
+<tr><th>Arm–leg coordination in slow walking comes and goes, and that is a defect</th><td>Real people walk slowly like that anyway: median coordination 0.64, with half the clips falling between 0.22 and 0.78</td><td>Computed the same metric on the real data</td></tr>
+<tr><th>The second version could run, and it only got worse in the third</th><td>The second version couldn't either. Change the command from instant acceleration to accelerating over 2 seconds and it falls into shuffling just the same. When it ran before, that was a fluke</td><td>Retested the old model with a different way of accelerating</td></tr>
+<tr><th>100STYLE can fill in the fast-running data</th><td>It was recorded in a 4.5 m square space. Its "running" is jogging, 2.6 m/s at the fastest</td><td>Only found out by measuring the speed after downloading. It wasn't checked before downloading</td></tr>
+<tr><th>The 256 model has lower foot sliding when running (0.17)</th><td>The other two seeds were 0.29 and 0.25. Luck</td><td>Trained two more seeds</td></tr>
+<tr><th>Poor slow walking at 256 might be down to the training method</th><td>Switched to exactly the same training method as the big model. Still 48–50 cm</td><td>Retrained to check</td></tr>
+</tbody></table></div>
+<h3>Standing drift: the three guesses ruled out</h3>
+<ul>
+<li><strong>The future path predicted by the network is reinforcing itself.</strong> Forcing the future path to zero when stopped only brought the drift down from 5.0 to 3.8 cm/s.</li>
+<li><strong>It stops too abruptly and the feet don't come together.</strong> With gentler deceleration the drift was still 3–6 cm/s. When stopped, the feet are only 7 cm apart front to back.</li>
+<li><strong>When stopped, the cadence input is 0, but standing frames in the data have a cadence of about 0.5.</strong> Changing it to 0.3 or 0.5 made no difference to the drift.</li>
+</ul>
+<h3>Engineering incidents</h3>
+<ul>
+<li><strong>The live model file got deleted during a release.</strong> A typo in the build script aborted the deployment, but the clean-up command right after it ran as usual. The demo wouldn't load for about a minute.</li>
+<li><strong>The picture was upside down.</strong> The pitch in the camera projection had its sign flipped, so the picture was really a mirror image seen from below the ground looking up. Someone pointed it out only after it went live. It is also why the ground grid had looked off before.</li>
+<li><strong>The keywords for filtering the data were too broad</strong>: "repeated" matched "eat". And the minimum length was set too high, which threw away a batch of short running clips.</li>
+</ul>
+
+<h2 id="open"><span class="no">07</span>Still unsolved</h2>
+<ul>
+<li><strong>Feet still slide when running</strong> (0.28 m/s, real people 0.13). A lead: when running, the ankle rolls over the toes, and the network reports that stretch as "contact" too.</li>
+<li><strong>The forward lean knob is on the weak side</strong>: ask for 8 degrees and you get about 5.7.</li>
+<li><strong>Standing drift hasn't reached zero.</strong> The stand lock is still there as a safety net.</li>
+<li><strong>The default running cadence was lowered by 10% by hand.</strong> The labels in the data themselves haven't been fixed.</li>
+<li><strong>The live model was trained with only one seed.</strong> Foot locking, the standing fine-tune and quantization were never checked across multiple seeds.</li>
+<li><strong>It can only walk and run forwards.</strong> No walking backwards, no sidestepping, no styles. The other 87 styles in 100STYLE went unused.</li>
+<li><strong>"Don't give it a beat, let the network learn the rhythm by itself"</strong>: this more interesting question was sidestepped and never revisited.</li>
+<li><strong>A model under 1 MB.</strong> The idea for the next step is to build the standing constraint into the distillation itself, rather than fine-tuning afterwards. Not done.</li>
+</ul>
+<p class="dim">If you have an idea about any of these, or want to try it yourself, the <a href="reproduce.html">Reproduce page</a> has full instructions from scratch.</p>
+
+<div class="next"><a href="how.html">← How it works</a><a href="eval.html">Evaluation: how it was measured, and what came out →</a></div>
+</main>
+<footer><div class="in">
+  <span>h--d © 2026 / Always unfinished_</span>
+  <span>An open learning project. Data from the <a href="data.html">CMU mocap database and 100STYLE</a>. <a href="https://github.com/kk8o/h--d">Source</a> · <a href="https://github.com/kk8o/h--d/issues">Discuss</a> · <a href="llms.txt">llms.txt</a></span>
+</div></footer>
+<script src="../charts.js?v=4248cf97e2" defer></script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<!-- h--d | A public learning project: a small neural network trained on two hours of motion capture data to walk and run, running live in the browser. Here you'll find the demo, how it works, the full training process, the evaluation numbers, and instructions for having your AI assistant redo it. | index -->
+<p class="eyebrow">Between two states. · A learning project in progress</p>
+<h1>Teaching a small neural network to walk</h1>
+<p class="lede">The stick figure below has no pre-recorded animation. Every frame is computed on the spot, in your browser, by a 3.6 MB neural network: you say which way to go and how fast, and it decides where all 22 joints of the body will be the next moment.</p>
+
+<div class="demo">
+  <iframe src="../play.html?embed&lang=en" title="Live demo: control the stick figure's walking and running with the keyboard or buttons" loading="lazy"></iframe>
+  <div class="bar"><span>Click the view first, then press <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, hold <kbd>Shift</kbd> to run, <kbd>Space</kbd> to go forward automatically. Drag to rotate the view.</span><span><a href="../play.html?lang=en">Open full screen →</a> · <a href="../clips.html?lang=en">Watch fixed clips →</a></span></div>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="v">3.6 MB</div><div class="l">model size, 3.59 million parameters</div></div>
+  <div class="stat"><div class="v">2 hours</div><div class="l">of motion capture data from real people, used for training</div></div>
+  <div class="stat"><div class="v">1</div><div class="l">laptop GPU, about two hours per training run</div></div>
+  <div class="stat"><div class="v">3–9 ms</div><div class="l">to compute one frame in the browser, with no libraries</div></div>
+</div>
+
+<h2><span class="no">01</span>What this is, and what it isn't</h2>
+<p>This is a learning project started from scratch, made by one person and an AI coding assistant working together. The goal is modest: to understand what is actually hard about “getting a neural network to learn to walk”, and to write the process down as it happened.</p>
+<p>It is not a paper and claims no new method; the network architecture is the kind that has been around for thirty years. It is not a product either. It is a lab record with all the numbers and all the detours, written for people who want to understand the same thing.</p>
+<p>It is still far from finished. The feet slide when it runs, it can only walk forward, and when standing it needs a rule to keep it from drifting away. All of this is written up on these pages.</p>
+
+<h2><span class="no">02</span>Where to start</h2>
+<div class="cards">
+<a class="card" href="how.html"><p class="k">How it works</p><h3>How it gets walking</h3><p>What goes in, what comes out, what the network looks like, and why it has to “practice feeding on its own output”. One diagram and a few tables.</p></a>
+<a class="card" href="training.html"><p class="k">Training</p><h3>What was tried along the way</h3><p>Nearly forty training runs, in order: what problem showed up, what the guess was, what was changed, what the numbers became. Including experiments that didn't help and guesses that were wrong.</p></a>
+<a class="card" href="eval.html"><p class="k">Evaluation</p><h3>How it was measured, and what came out</h3><p>The same commands, the same yardstick, compared against data from real people. What exactly is lost when the model is made smaller. The limits of these numbers.</p></a>
+<a class="card" href="data.html"><p class="k">Data</p><h3>Two hours of real people walking and running</h3><p>Two public datasets, how they were filtered, and how they were mapped onto the same skeleton. The data decides what it can't do.</p></a>
+<a class="card" href="reproduce.html"><p class="k">Reproduce / for AI</p><h3>Have your AI assistant redo it</h3><p>Prompts you can paste directly, and a full spec written for an AI to read. The source code is on GitHub too.</p></a>
+<a class="card" href="../play.html?lang=en"><p class="k">Try it</p><h3>Full-screen control</h3><p>Five knobs: walking speed, running speed, forward lean, arm swing, cadence. Try turning the cadence all the way down.</p></a>
+</div>
+
+<h2><span class="no">03</span>Three things learned</h2>
+<h3>When one command can be carried out in several ways, the network averages them, and an averaged motion is not a motion</h3>
+<p>The same 1.5 m/s can be a fast walk or a slow jog; the same slow walking speed can be long strides or shuffling steps. The data has both, the network can't be right about both, so it outputs something in between that looks like neither. The fix is the same every time: turn “which one is it” into an explicit input. This happened three times in this project, and each time it was first investigated as some other problem before being recognized. <a href="how.html">→ How it works 05</a></p>
+<h3>Predicting one step accurately does not mean it can keep walking by itself</h3>
+<p>If you only train it to “predict the next frame while looking at the correct answer”, the error can be very low, but as soon as it has to continue from its own output, it falls apart within seconds. It has to practice facing its own imperfections during training. <a href="how.html">→ How it works 06</a></p>
+<h3>When results differ from run to run, don't blame the training first</h3>
+<p>Train three times with the same settings and the body's forward lean can differ by 7 degrees. The cause is not the training, it is the data: real people differ from each other by that much, and the network doesn't know whom it should resemble. <a href="training.html">→ Training 03</a></p>
+
+<h2><span class="no">04</span>Questions still open</h2>
+<ul>
+<li>When running, the feet slide on the ground twice as fast as a real person's.</li>
+<li>Whether it can learn the rhythm of walking by itself, without being told the beat.</li>
+<li>When the model is squeezed under 1 MB, only one of two things can be kept: the detail of slow walking, or standing steadily.</li>
+<li>What “one step” looks like in this network's internal state.</li>
+</ul>
+<p><a href="training.html#open">All unsolved problems →</a></p>
+<p>If you have an idea, got a result from trying something, or think something here is wrong, say so in <a href="https://github.com/kk8o/h--d/issues">GitHub Issues</a>. The source code is at <a href="https://github.com/kk8o/h--d">github.com/kk8o/h--d</a>, under the MIT license.</p>
+
+<h2><span class="no">05</span>Credits</h2>
+<p class="dim">The training data comes from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, created with funding from NSF EIA-0196217) and The 100STYLE Dataset (Ian Mason; Mason, Starke, Komura 2022; CC BY 4.0). See the <a href="data.html#credit">data page</a> for details.</p>

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>h--d · Reproduce / for AI</title>
+<meta name="description" content="Rebuild this project from scratch with your own AI coding agent: prompts you can paste as they are, a staged approach, the hardware and data you need, and a full spec written for an AI to read.">
+<link rel="alternate" hreflang="zh-CN" href="https://h--d.com/reproduce.html">
+<link rel="alternate" hreflang="en" href="https://h--d.com/en/reproduce.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../site.css?v=2485743b3f">
+</head>
+<body>
+<header class="site-header"><div class="in">
+  <a class="brand" href="./">h--d</a>
+  <nav aria-label="Main"><ul><li><a href="./">Home</a></li><li><a href="../play.html?lang=en">Try it</a></li><li><a href="how.html">How it works</a></li><li><a href="training.html">Training log</a></li><li><a href="eval.html">Evaluation</a></li><li><a href="data.html">Data</a></li><li><a href="reproduce.html" aria-current="page">Reproduce / for AI</a></li><li><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></li><li><a class="lang" href="../reproduce.html" lang="zh-CN" hreflang="zh-CN">中文</a></li></ul></nav>
+</div></header>
+<main><p class="eyebrow">Reproduce / for AI</p>
+<h1>Have your AI agent build it again</h1>
+<p class="lede">This project was made from start to finish by one person working with one AI coding agent: the person set the direction, looked at the results and made the decisions; the AI wrote the code, ran the training and measured the numbers. So it can be rebuilt the same way. This page gives the prompts and a full spec written for an AI to read.</p>
+<p class="note"><strong>The source code is on <a href="https://github.com/kk8o/h--d">GitHub</a>.</strong> You can read it, or run it. But the approach this page recommends is still to have an AI write its own code from the spec: you will learn more than by running someone else's code, and you are more likely to notice where this site got something wrong. The raw datasets and the trained intermediate artifacts are not in the repository.</p>
+
+<h2><span class="no">01</span>What you need</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="What you need"><table><tbody>
+<tr><th>AI coding agent</th><td>The kind that can read and write files and run commands on your computer (not a chat-only web version). It needs to be able to run Python and start long training jobs</td></tr>
+<tr><th>GPU</th><td>The original project used an RTX 3080 laptop GPU (8 GB of memory). One full training run takes about 1 hour 45 minutes and uses less than 2 GB of GPU memory. A smaller GPU can train it too, more slowly</td></tr>
+<tr><th>Disk</th><td>The raw data is about 5 GB</td></tr>
+<tr><th>Time</th><td>The original project took about two days, more than half of it spent on detours. Building the final version straight from the spec, the training itself is two or three hours</td></tr>
+<tr><th>Background</th><td>You do not need to know machine learning. You need to be willing to look at numbers, watch a stick figure walk, and ask "how do you know?" when the AI says "done"</td></tr>
+</tbody></table></div>
+
+<h2><span class="no">02</span>Two approaches</h2>
+<div class="cards">
+<div class="card"><p class="k">Approach A</p><h3>One version at a time</h3><p>Start from the simplest model, see its flaws with your own eyes, then add inputs one by one to fix them. 12 stages, each with acceptance criteria. Slow, but this is the way to learn something.</p></div>
+<div class="card"><p class="k">Approach B</p><h3>Straight to the final version</h3><p>Implement the full spec in one go. Half a day to a day. Suited to people who want to use it as a starting point for trying other ideas, such as the problems that are still unsolved.</p></div>
+</div>
+
+<h2><span class="no">03</span>Prompts</h2>
+<p>Paste the whole block below to your AI agent. It will go and read the spec itself.</p>
+
+<h3>Approach A: one version at a time</h3>
+<div class="copyable"><span class="copy"><button type="button" class="copy-button" data-copy="prompt-a" aria-label="Copy the prompt for approach A">Copy</button><span class="status" role="status"></span></span>
+<pre><code id="prompt-a">I want to work with you to reproduce a small project from scratch: train a character motion model on public motion capture data so that it walks and runs on command, and make it run live in the browser.
+
+The full spec is here. Please read all of it first:
+https://h--d.com/en/reproduce.md
+The measured numbers are at https://h--d.com/data.json and can be used for comparison.
+
+Please follow the stage order in section 8 of the spec, one stage at a time. Requirements:
+
+1. Before starting, tell me your understanding of the whole project, and whether my computer meets the requirements (check the GPU, Python, whether PyTorch has GPU support, and disk space).
+2. Before downloading any data, tell me the file name, source and size, and wait for me to agree.
+3. Before each stage, tell me in a few sentences what problem this stage solves and why it is done this way. I do not have a machine learning background, so please explain in plain language.
+4. At the end of each stage, show me: the numbers you measured, how they compare with the acceptance criteria in the spec, and a stick figure page I can open in my browser. If the acceptance criteria are not met, stop and work out the cause with me. Do not move on to the next stage.
+5. Run training in the background and write progress to a log. When I ask "training progress", tell me how far it has got and how much longer it will take.
+6. When your results differ from the numbers in the spec, tell me honestly by how much. Do not tune parameters to make them match.
+7. When judging whether a change helps, if the difference is small, confirm it with 3 different random seeds. Do not draw a conclusion from a single training run.
+8. For every judgement you make, if it later turns out to be wrong, tell me directly what was wrong.
+
+Now please start from step 1.</code></pre></div>
+
+<h3>Approach B: straight to the final version</h3>
+<div class="copyable"><span class="copy"><button type="button" class="copy-button" data-copy="prompt-b" aria-label="Copy the prompt for approach B">Copy</button><span class="status" role="status"></span></span>
+<pre><code id="prompt-b">Please implement the final version of a character motion model from this spec. There is no need to go through the intermediate versions:
+https://h--d.com/en/reproduce.md
+The measured numbers are at https://h--d.com/data.json .
+
+Order: data pipeline (spec sections 2 and 3) → model and training (sections 4 and 5, including the standing fine-tune) → generation and foot locking (section 6) → evaluation script (section 7) → browser runtime, 8-bit quantization and a live control page (end of section 8).
+
+Requirements:
+- Before starting, check my environment (GPU, PyTorch with GPU support, disk space). Before downloading data, tell me the file name, source and size, and wait for me to agree.
+- When the data pipeline is done, pause so that I can look at a few processed clips in the browser, and report the check values from section 2.3 of the spec.
+- Run training in the background and write a log.
+- When training is finished, run the full evaluation and give me a table with your numbers side by side with the numbers in eval.cur_q8 in data.json. Mark the items that differ by more than 15% and say what you think the cause is.
+- Section 9 of the spec lists known pitfalls. If you see something similar, check there first.
+- If the results are different, say so honestly. Do not tune parameters to make them match.</code></pre></div>
+
+<h3>Just want to ask questions</h3>
+<p>If you do not plan to build anything and only want an AI to explain it to you, that works too:</p>
+<div class="copyable"><span class="copy"><button type="button" class="copy-button" data-copy="prompt-c" aria-label="Copy the prompt for asking questions">Copy</button><span class="status" role="status"></span></span>
+<pre><code id="prompt-c">Please read https://h--d.com/en/llms.txt and the reproduce.md it links to, then answer my questions about this project. I do not have a machine learning background, so please explain in plain language, and explain any term before you use it. When an answer involves a specific number, tell me which section it comes from. If you think something the pages say is wrong or not rigorous enough, point it out directly.
+
+My first question is:</code></pre></div>
+
+<h2><span class="no">04</span>Files written for AI</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Files for AI"><table>
+<thead><tr><th>File</th><th>Contents</th></tr></thead><tbody>
+<tr><th><a href="reproduce.md">reproduce.md</a></th><td>The full spec. Every step of data selection and skeleton unification, item-by-item definitions of the 174 inputs and 164 outputs, network architecture, training recipe, what the runtime does on each frame, foot locking, evaluation method, acceptance criteria for the 12 stages, known pitfalls, unsolved problems</td></tr>
+<tr><th><a href="../data.json">data.json</a></th><td>The numbers behind every chart on this site: training curves, all evaluation metrics for 18 models, dataset composition, default cadence curves</td></tr>
+<tr><th><a href="llms.txt">llms.txt</a></th><td>Site index that tells an AI what each page is</td></tr>
+</tbody></table></div>
+
+<h2><span class="no">05</span>A few lessons from running experiments with an AI</h2>
+<p>These are not part of the spec. They are practices that kept paying off in the original project. Some of them are already written into the prompts.</p>
+<ul>
+<li><strong>Look for a cheap check first.</strong> When cadence was suspected as the cause, we did not retrain right away. We forced a different cadence on the existing model and took a look, and in five minutes knew the guess held. The three guesses about standing drift were also all ruled out without retraining.</li>
+<li><strong>Change one thing at a time.</strong> Change two things together and when it gets better you do not know which to thank, and when it gets worse you do not know which to blame.</li>
+<li><strong>Measure the noise before talking about progress.</strong> Train the same setup three times, and the difference between the results is the size of "luck". Any improvement smaller than that difference does not count.</li>
+<li><strong>Measure real data with the same ruler.</strong> Several times we thought the model had a defect, then measured the real data and found that real people do the same.</li>
+<li><strong>Keep separate records of what rules fix and what the model learned.</strong> Foot locking and the stand lock make the picture look much better, but that is not the model's ability.</li>
+<li><strong>Have the AI report failures.</strong> The numbers it measured, where it fell short, the judgements it got wrong earlier: have it say all of these plainly. The "wrong guesses" table in <a href="training.html#mistakes">Training</a> came about this way.</li>
+<li><strong>You have to look for yourself.</strong> Metrics are designed to catch regressions. With something like the picture being upside down, every metric is normal.</li>
+</ul>
+
+<h2><span class="no">06</span>If you get different results</h2>
+<p>That is probably more interesting than getting the same ones. Most of the conclusions here come from a single training run, and the spec was put together afterwards from the code and the records, so it may have gaps or mistakes. The <a href="training.html#open">unsolved problems</a> are all still open too.</p>
+<p>You are welcome to post to <a href="https://github.com/kk8o/h--d/issues">GitHub Issues</a>: the numbers you measured when reproducing, places where the spec is unclear, judgements on the pages that you think are wrong. All of these are welcome.</p>
+
+<div class="next"><a href="data.html">← Data</a><a href="../play.html?lang=en">Try it →</a></div>
+</main>
+<footer><div class="in">
+  <span>h--d © 2026 / Always unfinished_</span>
+  <span>An open learning project. Data from the <a href="data.html">CMU mocap database and 100STYLE</a>. <a href="https://github.com/kk8o/h--d">Source</a> · <a href="https://github.com/kk8o/h--d/issues">Discuss</a> · <a href="llms.txt">llms.txt</a></span>
+</div></footer>
+<script src="../charts.js?v=4248cf97e2" defer></script>
+</body>
+</html>
