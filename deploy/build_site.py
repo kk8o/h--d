@@ -50,7 +50,7 @@ for f in sorted(os.listdir(PAGES)):
 <body>
 <header class="site-header"><div class="in">
   <a class="brand" href="./">h--d</a>
-  <nav aria-label="主导航"><ul>{nav}</ul></nav>
+  <nav aria-label="主导航"><ul>{nav}<li><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></li></ul></nav>
 </div></header>
 <main>{body.strip()}
 </main>
