@@ -23,6 +23,15 @@
 
 仓库里没有原始数据集、处理后的训练集和训练中间产物。数据请从官方来源获取，步骤见 [`deploy/pages/reproduce.md`](deploy/pages/reproduce.md)。
 
+## 下载模型
+
+训练好的模型在 [Releases](https://github.com/kk8o/h--d/releases/latest)：
+
+- `model.c1439843aa.bin` + `model.json`：浏览器用的 8 位量化版（3.6 MB），就是网站上在跑的那个，配合 `site/runtime.js` 使用。仓库的 `site/` 里也有同一份。
+- `model.pt`：PyTorch 检查点（14.4 MB），可以用来生成、评测、继续训练或微调。放到 `motion/runs/<名字>/model.pt` 即可被脚本读取。
+
+检查点是 pickle 文件，加载时可以执行代码，请核对 Release 里的校验值。
+
 ## 状态
 
 进行中，很不完善：跑步时脚会滑，只会向前走，站立靠一条规则稳住。多数数字来自单个随机种子。代码是边做实验边写的，没有整理成库。

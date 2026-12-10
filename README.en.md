@@ -25,6 +25,15 @@ The repository does not contain the raw datasets, the processed training set or 
 
 Code comments and the experiment tooling are in Chinese. The Chinese pages are the originals; the English pages are translations.
 
+## Download the model
+
+The trained model is in [Releases](https://github.com/kk8o/h--d/releases/latest):
+
+- `model.c1439843aa.bin` + `model.json`: the 8-bit quantized version for the browser (3.6 MB), the one running on the website; use it with `site/runtime.js`. The same files are in `site/` in the repo.
+- `model.pt`: the PyTorch checkpoint (14.4 MB) for generation, evaluation, further training or fine-tuning. Put it at `motion/runs/<name>/model.pt` and the scripts will find it.
+
+The checkpoint is a pickle file, which can run code when loaded. Verify it against the checksums in the release.
+
 ## Status
 
 In progress and rough: feet slide when running, it only moves forward, and standing still is held in place by a rule. Most numbers come from a single random seed. The code was written alongside the experiments and has not been tidied into a library.
