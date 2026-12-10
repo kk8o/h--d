@@ -1,5 +1,5 @@
 import sys, numpy as np, torch
-sys.path.insert(0, "model"); sys.path.insert(0, "experiments/scratch"); import features as F, eval001 as E
+sys.path.insert(0, "model"); sys.path.insert(0, "experiments/001-side-walk"); import features as F, eval001 as E
 from side_diag import stats, show
 run = sys.argv[1]; ck = torch.load(run + "/model.pt", weights_only=False); ss = ck["style_stats"]
 d = np.load("dataset/locomotion3.npz"); P, st, kind, g, par = d["pos"], d["starts"], d["kind"], d["gaits"], d["parents"]

@@ -1,6 +1,6 @@
 """从真实侧走片段的状态起步（先按真实输入走 2 秒），然后切换成"匀速直线侧移、朝向不变"的合成路线走 20 秒。"""
 import sys, math, numpy as np, torch
-sys.path.insert(0, "model"); sys.path.insert(0, "experiments/scratch"); import features as F, eval001 as E
+sys.path.insert(0, "model"); sys.path.insert(0, "experiments/001-side-walk"); import features as F, eval001 as E
 from side_diag import stats, show
 from generate import NF, TAU, W_POS, W_DIR
 run, clipname = sys.argv[1], sys.argv[2]

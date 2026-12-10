@@ -1,6 +1,6 @@
 """用真实侧走片段的控制输入驱动模型（姿态由模型自己接自己），看它会不会做出侧走。逐项把输入换成评测里的合成值。"""
 import sys, math, numpy as np, torch
-sys.path.insert(0, "model"); sys.path.insert(0, "experiments/scratch"); import features as F, eval001 as E
+sys.path.insert(0, "model"); sys.path.insert(0, "experiments/001-side-walk"); import features as F, eval001 as E
 from side_diag import stats, show
 from generate import NF, TAU
 run, clipname = sys.argv[1], sys.argv[2]
