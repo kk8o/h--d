@@ -43,8 +43,8 @@ def load(run, dataset="dataset/locomotion2.npz"):
     return dict(net=net, xm=xm, xs=xs, ym=ym, ys=ys, parents=parents, canon=canon, x0=x0, r0=r0, y0=y0, z=z, cad_of=cad_of)
 
 
-def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=None):
-    """先站 t_on 秒，再按 (速度, 相对身体的移动方向) 走。push = (时刻秒, 局部方向, Δv)。返回 帧、着地概率、(根x, 根z, 朝向)。"""
+def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=None, t_off=None):
+    """先站 t_on 秒，再按 (速度, 相对身体的移动方向) 走；给了 t_off 就在那一刻把指令速度设回 0。push = (时刻秒, 局部方向, Δv)。返回 帧、着地概率、(根x, 根z, 朝向)。"""
     net, parents, canon = S["net"], S["parents"], S["canon"]
     PS = slice(F.D_TRAJ, F.D_TRAJ + F.D_POSE); t0 = 20
     root = S["r0"][t0].copy(); yaw = yaw0 = float(S["y0"][t0])
@@ -55,7 +55,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
     dvec = F.to_world(np.array(move, float)[None], yaw0)[0]      # 移动方向（世界），朝向指令始终是 yaw0
     ip = int(push[0] * F.FPS) if push else -1
     for i in range(int(seconds * F.FPS)):
-        want = speed if i / F.FPS >= t_on else 0.0
+        want = speed if i / F.FPS >= t_on and (t_off is None or i / F.FPS < t_off) else 0.0
         sp = sp + float(np.clip(want - sp, -4.0 / F.FPS, 1.5 / F.FPS))
         if i == ip: vp = F.to_world(np.array(push[1], float)[None] * push[2], yaw)[0]
         past_p = np.stack([F.to_local(hist[o - 1][0] - root, yaw) for o in F.PAST])
