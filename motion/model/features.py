@@ -51,15 +51,18 @@ def to_world(v, yaw):
     return np.stack([v[..., 0] * c + v[..., 1] * s, -v[..., 0] * s + v[..., 1] * c], -1)
 
 
-def root_traj(P):
+CTRL_SIGMA = None      # 给了数值（帧）时，输入和输出里的"未来路线"改用这个更强的平滑：去掉一步之内的快慢，和操控时给的匀速路线一致
+
+
+def root_traj(P, sigma=None):
     """平滑后的根位置 (T,2) 与朝向角 (T,)。"""
-    f = facing(P)
-    r = P[:, 0, [0, 2]].astype(np.float64); n = int(ROOT_SIGMA * 3); T = len(r)
+    f = facing(P); sigma = ROOT_SIGMA if sigma is None else sigma
+    r = P[:, 0, [0, 2]].astype(np.float64); n = int(sigma * 3); T = len(r)
     # 两端先按末端速度线性外推再平滑，否则平滑后的根在片段首尾会滞后
     m = max(1, min(8, T - 1)); k = np.arange(1, n + 1)[:, None]
     v0, v1 = (r[m] - r[0]) / m, (r[-1] - r[-1 - m]) / m
     ext = np.concatenate([r[0] - v0 * k[::-1], r, r[-1] + v1 * k])
-    return _smooth(ext, ROOT_SIGMA)[n:-n], np.unwrap(np.arctan2(f[:, 0], f[:, 1]))
+    return _smooth(ext, sigma)[n:-n], np.unwrap(np.arctan2(f[:, 0], f[:, 1]))
 
 
 SIDE_GAIN = 2.0      # 侧走时左右间距的摆幅比前后走时小，放大到相近的幅度
@@ -145,6 +148,11 @@ def extract(P, gait=0, style=(0.0, 0.0), side=False):
     # 轨迹窗口
     idx = np.arange(T)[:, None] + np.array(OFFSETS)[None] + pad              # (T,9)
     tp = to_local(root_e[idx] - root[:, None], yaw[:, None])                 # 位置
+    if CTRL_SIGMA:      # 未来的点：强平滑后的路线上，从现在起的位移（过去的点不变，仍是实际走过的）
+        ctrl = root_traj(P, CTRL_SIGMA)[0]; nf_ = len(FUTURE)
+        c0, c1 = (ctrl[min(5, T - 1)] - ctrl[0]) / max(1, min(5, T - 1)), (ctrl[-1] - ctrl[-min(6, T)]) / max(1, min(5, T - 1))
+        ctrl_e = np.concatenate([ctrl[0] - c0 * k[::-1], ctrl, ctrl[-1] + c1 * k])
+        tp[:, -nf_:] = to_local(ctrl_e[idx[:, -nf_:]] - ctrl[:, None], yaw[:, None])
     dy = yaw_e[idx] - yaw[:, None]
     td = np.stack([np.sin(dy), np.cos(dy)], -1)                              # 朝向
     traj = np.concatenate([tp, td], -1).reshape(T, -1)                       # (T,36)
