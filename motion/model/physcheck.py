@@ -98,10 +98,27 @@ def measure(P):
     out["脚滑"] = np.where(grounded, np.where(low, v, np.inf).min(1), 0.0) / np.maximum(vc, V_REF)
     out["穿地"] = np.maximum(-P[:, FEET, 1].min(1), 0)
     for k in out: out[k][:2] = 0; out[k][-2:] = 0
-    return out, dict(com=c, fv=fv, fh=fh, zmp=zmp, grounded=grounded)
+    return out, dict(com=c, fv=fv, fh=fh, zmp=zmp, grounded=grounded, speed=np.concatenate([vc[1:2], vc[1:]]))
 
 
 def score(P):
     """一段动作各项检查的得分：逐帧违反量的平均。"""
     m, _ = measure(P)
     return {k: float(m[k][2:-2].mean()) if len(P) > 4 else 0.0 for k in CHECKS}
+
+
+# ---- 第二版判定（实验 005）：2 秒平均 或 按速度分档的短时峰值，任一超线即不合格 ----
+SPEED_EDGES = [0.3, 1.0, 2.2]     # 身体速度分档（米/秒）：站、慢、走、跑
+PEAK_N = 5                        # 短时峰值：连续 5 帧（1/6 秒）的平均
+
+
+def judge(P, th):
+    """th: {"平均": {检查: 阈值}, "分档": 4×7, "峰值线": {检查: 线}}。返回 (触发的项的列表, 细节)。"""
+    m, x = measure(P); b = np.digitize(x["speed"], SPEED_EDGES); hit = []; det = {}
+    for j, k in enumerate(CHECKS):
+        mean = float(m[k][2:-2].mean()); z = (m[k] / np.asarray(th["分档"])[b, j])[2:-2]
+        pk = float(np.convolve(z, np.ones(PEAK_N) / PEAK_N, "valid").max()) if len(z) >= PEAK_N else 0.0
+        det[k] = (mean, pk)
+        if mean > th["平均"][k]: hit.append(k + "·平均")
+        if pk > th["峰值线"][k]: hit.append(k + "·峰值")
+    return hit, det
