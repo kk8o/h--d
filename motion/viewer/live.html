@@ -169,17 +169,18 @@ function draw(t) {
     }
     const h = project([fr[39], fr[40], fr[41]]);
     if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], cv.height * 0.11 / h[2], 0, 7); ctx.fill(); }
-    hud.textContent = `速度 ${H.speed.toFixed(2)} 米/秒（指令 ${H.sp.toFixed(2)}）\n步态 ${H.gait ? '跑' : '走'} · 方向 ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n每步计算 ${stepMs.toFixed(1)} 毫秒${cruise ? '\n巡航中' : ''}${strafe ? '\n朝向已锁定' : ''}\n模型 ${MODELS[MK][0]}${strafe && !H.m.cad_curve_dir ? '（没学过后退和侧移）' : ''}`;
+    hud.textContent = `速度 ${H.speed.toFixed(2)} 米/秒（指令 ${H.sp.toFixed(2)}）\n步态 ${H.gait ? '跑' : '走'} · 方向 ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n每步计算 ${stepMs.toFixed(1)} 毫秒${cruise ? '\n巡航中' : ''}${strafe ? '\n朝向已锁定' : ''}\n模型 ${MODELS[MK][0]} · 路线规则 ${PLAN ? '新' : '旧'}${strafe && !H.m.cad_curve_dir ? '（没学过后退和侧移）' : ''}`;
   }
   requestAnimationFrame(draw);
 }
 
 // 可选的模型：?m=s0 / s1 / s2 是实验 002 实验组的三个种子，?m=old 是 viewer/ 下之前导出的模型
+const PLAN = new URLSearchParams(location.search).get('plan') === '1';
 const MODELS = { s1: ['实验 002 种子 1', 'e002/s1/'], s2: ['实验 002 种子 2', 'e002/s2/'], s0: ['实验 002 种子 0', 'e002/s0/'], old: ['之前导出的模型', ''] };
 const MK = MODELS[new URLSearchParams(location.search).get('m')] ? new URLSearchParams(location.search).get('m') : 's1', BASE = MODELS[MK][1];
 for (const k in MODELS) { const a = document.createElement('a'); a.href = '?m=' + k; a.textContent = MODELS[k][0]; if (k === MK) a.style.color = '#f4f4f4'; $('models').append(a); }
 Promise.all([fetch(BASE + 'model.json').then(r => r.json()), fetch(BASE + 'model.bin').then(r => r.arrayBuffer())]).then(([meta, buf]) => {
-  H = new MotionRT.Model(meta, buf); start(); window.__H = H; cv.focus();
+  H = new MotionRT.Model(meta, buf); if (PLAN) H.plan = MotionRT.PLAN_NEW; start(); window.__H = H; cv.focus();      // ?plan=1 打开新的路线规则（实验 013）
 }).catch(e => { hud.textContent = '模型加载失败：' + e.message + '\n先运行 python model/export_web.py'; });
 requestAnimationFrame(draw);
 </script>
