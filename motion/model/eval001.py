@@ -15,6 +15,7 @@ import features as F
 from train import Net
 import footlock
 from generate import NF, TAU, W_POS, W_DIR
+from plan import Planner
 
 TAU_PUSH = 0.25
 # 局部坐标：+x 是角色的左手边，+z 是前
@@ -43,14 +44,10 @@ def load(run, dataset="dataset/locomotion2.npz"):
     return dict(net=net, xm=xm, xs=xs, ym=ym, ys=ys, parents=parents, canon=canon, x0=x0, r0=r0, y0=y0, z=z, cad_of=cad_of)
 
 
-PLAN_SIGMA, PLAN_R = 15.0, 45                      # 与训练时未来路线的平滑相同（features.CTRL_SIGMA）
-_PK = np.exp(-0.5 * (np.arange(-PLAN_R, PLAN_R + 1) / PLAN_SIGMA) ** 2); _PK /= _PK.sum()
-
-
-def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=None, t_off=None, plan=None):
+def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=None, t_off=None, plan=None, sched=None):
     """先站 t_on 秒，再按 (速度, 相对身体的移动方向) 走；给了 t_off 就在那一刻把指令速度设回 0。push = (时刻秒, 局部方向, Δv)。返回 帧、着地概率、(根x, 根z, 朝向)。
-    plan = None：原来的规则（加速 1.5、减速 4 米/秒²，未来路线按当前速度匀速外推）。
-    plan = dict(up_T 加速最短用时秒 或 None, up_rate 加速度上限（默认 1.5）, dn_rate 减速度, dn_T 减速最长用时秒 或 None, look 是否按计划推算未来并做与训练相同的平滑)。"""
+    plan = None：原来的规则；plan = plan.NEW 这样的字典：新规则（见 plan.py）。
+    sched = [(时刻秒, 速度, 移动方向, 步态, 方向类), ...]：中途换移动方向；身体朝向的指令始终是起始朝向。"""
     net, parents, canon = S["net"], S["parents"], S["canon"]
     PS = slice(F.D_TRAJ, F.D_TRAJ + F.D_POSE); t0 = 20
     root = S["r0"][t0].copy(); yaw = yaw0 = float(S["y0"][t0])
@@ -58,35 +55,22 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
     pose = S["x0"][t0, PS].copy(); h = None; fut_pred = None
     phase = math.atan2(float(S["x0"][t0, -2]), float(S["x0"][t0, -1]))
     sp = 0.0; vp = np.zeros(2); frames, cons, roots = [], [], []
-    dvec = F.to_world(np.array(move, float)[None], yaw0)[0]      # 移动方向（世界），朝向指令始终是 yaw0
+    dvec = F.to_world(np.array(move, float)[None], yaw0)[0]; dvec_t = dvec      # 移动方向（世界），朝向指令始终是 yaw0
     ip = int(push[0] * F.FPS) if push else -1
-    seg = (0, 0.0, 0.0, 1); want_prev = 0.0; rpast = [root.copy()] * (PLAN_R + 1)      # 速度计划：(起始帧, 起始速度, 目标速度, 用时帧)
-
-    def v_plan(u):
-        t0, v0, v1, n = seg
-        return v0 + (v1 - v0) * min(max((u - t0) / n, 0.0), 1.0)
+    pl = Planner(plan, F.FUTURE) if plan is not None else None
     for i in range(int(seconds * F.FPS)):
         want = speed if i / F.FPS >= t_on and (t_off is None or i / F.FPS < t_off) else 0.0
-        if plan is None: sp = sp + float(np.clip(want - sp, -4.0 / F.FPS, 1.5 / F.FPS))
+        if sched is not None:
+            for ts_, v_, mv_, g_, dc_ in sched:
+                if i / F.FPS >= ts_: want, gait, dc = v_, g_, dc_; dvec_t = F.to_world(np.array(mv_, float)[None], yaw0)[0]
+        if pl is None and sched is None: sp = sp + float(np.clip(want - sp, -4.0 / F.FPS, 1.5 / F.FPS))
         else:
-            if want != want_prev:
-                dv_ = want - sp
-                if dv_ > 0: T_ = max(plan.get("up_T") or 0.0, dv_ / plan.get("up_rate", 1.5))
-                else:
-                    T_ = -dv_ / plan["dn_rate"]
-                    if plan.get("dn_T"): T_ = min(T_, plan["dn_T"])
-                seg = (i, sp, want, max(1, int(round(T_ * F.FPS)))); want_prev = want
-            sp = v_plan(i + 1)
+            if pl is None: pl = Planner(None, F.FUTURE)
+            vv, fut_w = pl.step(dvec_t * want); sp = float(np.linalg.norm(vv))
         if i == ip: vp = F.to_world(np.array(push[1], float)[None] * push[2], yaw)[0]
         past_p = np.stack([F.to_local(hist[o - 1][0] - root, yaw) for o in F.PAST])
         past_d = np.stack([[math.sin(hist[o - 1][1] - yaw), math.cos(hist[o - 1][1] - yaw)] for o in F.PAST])
-        if plan is not None and plan.get("look"):
-            # 路线 = 实际走过的 + 按计划将要走的；做和训练时一样的平滑，再取"从现在起的位移"
-            fut_v = np.array([v_plan(i + 1 + k) for k in range(F.FUTURE[-1] + PLAN_R)]) / F.FPS
-            path = np.concatenate([np.array(rpast[-(PLAN_R + 1):]), root[None] + dvec[None] * np.cumsum(fut_v)[:, None]])      # 下标 PLAN_R 是现在
-            sm = lambda j: (_PK[:, None] * path[j - PLAN_R:j + PLAN_R + 1]).sum(0)
-            c0 = sm(PLAN_R); fp = F.to_local(np.stack([sm(PLAN_R + k) - c0 for k in F.FUTURE]), yaw)
-        else: fp = F.to_local(dvec[None] * sp * TAU[:, None], yaw)
+        fp = F.to_local(dvec[None] * sp * TAU[:, None], yaw) if pl is None else F.to_local(fut_w, yaw)
         fd = np.tile([math.sin(yaw0 - yaw), math.cos(yaw0 - yaw)], (NF, 1))
         if fut_pred is not None:
             pp, pd = fut_pred[:, :2], fut_pred[:, 2:]
@@ -104,7 +88,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
         phase += float(np.clip(y[-1], 0.0, 0.6))
         root = root + F.to_world(dr[:2], yaw) + vp / F.FPS; yaw = yaw + float(dr[2])
         vp = vp * math.exp(-1 / F.FPS / TAU_PUSH)
-        hist.append((root.copy(), yaw)); hist = hist[-16:]; rpast.append(root.copy()); rpast = rpast[-(PLAN_R + 1):]
+        hist.append((root.copy(), yaw)); hist = hist[-16:]
         lp = F.project(pose[:F.N_J * 3].reshape(F.N_J, 3), parents, canon)
         pose = np.concatenate([lp.reshape(-1), pose[F.N_J * 3:]])
         wxz = F.to_world(lp[:, [0, 2]], yaw)

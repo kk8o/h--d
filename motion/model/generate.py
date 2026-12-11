@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import features as F
 from train import Net
 import footlock
+from plan import Planner, NEW
 
 NF = len(F.FUTURE)
 TAU = np.array(F.FUTURE) / F.FPS
@@ -51,6 +52,7 @@ def main():
     ap.add_argument("--cadence", type=float, default=0.0, help="步频（步/秒）；0 表示按当前速度取真实数据里匀速直行的典型值")
     ap.add_argument("--run_cad_scale", type=float, default=0.9, help="跑步默认步频相对数据中位数的比例；步频标注在跑步上偏高，照中位数给会掉进小碎步")
     ap.add_argument("--footlock", type=int, default=1, help="生成后把着地的脚钉住并重新摆腿（只改显示，不回喂模型）")
+    ap.add_argument("--plan", type=int, default=0, help="1 = 用新的路线规则（plan.py）；0 = 原来的规则")
     ap.add_argument("--standlock", type=int, default=1, help="指令速度为零且双脚着地时锁住根位移；评测模型本身的站立漂移时关掉")
     a = ap.parse_args()
     ck = torch.load(os.path.join(a.run, "model.pt"), weights_only=False)
@@ -84,17 +86,19 @@ def main():
         phase = math.atan2(float(x0[t0, -2]), float(x0[t0, -1]))
         frames, path, skate, contact_n, speeds, want, cons = [], [], 0.0, 0, [], [], []
         ghost = root.copy(); sp = cmd(0.0)[0]
+        pl = Planner(NEW, F.FUTURE, v0=np.array([math.sin(yaw0), math.cos(yaw0)]) * sp) if a.plan else None
         for i in range(n):
             t = i / F.FPS
             sp_want, ang = cmd(t); th = yaw0 + math.radians(ang)
-            sp = sp + float(np.clip(sp_want - sp, -a.decel / F.FPS, a.accel / F.FPS))      # 速度不能瞬间跳变
             dvec = np.array([math.sin(th), math.cos(th)])
-            ghost = ghost + dvec * sp / F.FPS; path.append([round(float(ghost[0]), 3), round(float(ghost[1]), 3)])
+            if pl is None: sp = sp + float(np.clip(sp_want - sp, -a.decel / F.FPS, a.accel / F.FPS)); vv = dvec * sp      # 速度不能瞬间跳变
+            else: vv, fut_w = pl.step(dvec * sp_want, turn=True); sp = float(np.linalg.norm(vv))
+            ghost = ghost + vv / F.FPS; path.append([round(float(ghost[0]), 3), round(float(ghost[1]), 3)])
             # 过去的轨迹来自实际走过的历史
             past_p = np.stack([F.to_local(hist[o - 1][0] - root, yaw) for o in F.PAST])
             past_d = np.stack([[math.sin(hist[o - 1][1] - yaw), math.cos(hist[o - 1][1] - yaw)] for o in F.PAST])
             # 未来的轨迹：指令外推，与模型上一步的预测混合
-            fp = F.to_local(dvec[None] * sp * TAU[:, None], yaw)
+            fp = F.to_local(dvec[None] * sp * TAU[:, None], yaw) if pl is None else F.to_local(fut_w, yaw)
             fd = np.tile([math.sin(th - yaw), math.cos(th - yaw)], (NF, 1))
             if fut_pred is not None:
                 pp, pd = fut_pred[:, :2], fut_pred[:, 2:]

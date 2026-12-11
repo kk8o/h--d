@@ -1,6 +1,8 @@
 """实验 012 的评测：运行时"未来路线"的生成规则，新旧对比（方法见 experiments/012-path-rule.md）。
 
 规则只改指令怎么变成给模型的未来路线，模型不变。量法沿用实验 010（停步）和 011（起步），另加匀速走、跑的速度跟随和脚滑。
+注意：实验 012 的结果是在提交 29fd235 的 eval001.py 上跑的。之后规则移到了 plan.py（过去的路线改用计划而不是实际走过的路，
+并且总是带预见），这里的"只改快慢""只加预见"两种规则不再能重现。后续的对比见 eval013.py。
 用法（在 motion/ 下）: python model/eval012.py runs/a runs/b ...      # 每个写 runs/<x>/eval012.json
 """
 from __future__ import annotations
