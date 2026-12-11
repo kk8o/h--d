@@ -124,6 +124,44 @@
     }
   }
 
+  // 路线规则（与 model/plan.py 的 Planner 一一对应）：目标一变就定一段计划，速度从当前值线性变到目标值；
+  // 未来路线 = 已下达过的计划（过去）和计划里将要有的速度（未来）接成的路，做和训练时相同的平滑，再取从现在起的位移。
+  const PLAN_NEW = { up_T: 1.1, up_rate: 1.5, dn_rate: 0.85, dn_T: 1.5 }, PLAN_R = 45, PLAN_EPS = 0.05;
+  const PLAN_K = (() => { const k = []; let s = 0; for (let i = -PLAN_R; i <= PLAN_R; i++) { const v = Math.exp(-0.5 * (i / 15) * (i / 15)); k.push(v); s += v; } return k.map(v => v / s); })();
+  class Planner {
+    constructor(rule, future, fps, v0 = [0, 0]) {
+      this.rule = rule; this.future = future; this.fps = fps; this.v = v0.slice(); this.i = 0; this.mode = 'v';
+      this.seg = { t0: 0, a: v0.slice(), b: v0.slice(), n: 1 };
+      this.past = []; for (let k = 0; k < PLAN_R; k++) this.past.push([v0[0] / fps, v0[1] / fps]);
+      const n0 = Math.hypot(v0[0], v0[1]); this.dir = n0 > 1e-9 ? [v0[0] / n0, v0[1] / n0] : [0, 1];
+      this.N = future[future.length - 1] + PLAN_R; this.pos = new Float64Array((PLAN_R + this.N + 1) * 2);
+    }
+    at(u) { const g = this.seg, f = clamp((u - g.t0) / g.n, 0, 1); return g.a.map((a, k) => a + (g.b[k] - a) * f); }
+    dur(d, faster) { const r = this.rule; return Math.max(1, Math.round((faster ? Math.max(r.up_T, d / r.up_rate) : Math.min(d / r.dn_rate, r.dn_T)) * this.fps)); }
+    // target: 想要的速度向量（世界）；turn = 朝着面向的方向走（只给速度大小定计划，方向立刻跟目标）。返回未来各点相对现在的位移（世界）
+    step(target, turn) {
+      const i = ++this.i, fps = this.fps, nt = Math.hypot(target[0], target[1]), g = this.seg, sp = Math.hypot(this.v[0], this.v[1]);
+      let vel;
+      if (turn) {
+        if (nt > 1e-9) this.dir = [target[0] / nt, target[1] / nt];
+        if (this.mode !== 's' || Math.abs(nt - g.b[0]) > PLAN_EPS || (nt < 1e-9 && g.b[0] > 1e-9)) { this.seg = { t0: i - 1, a: [sp], b: [nt], n: this.dur(Math.abs(nt - sp), nt > sp) }; this.mode = 's'; }
+        const d = this.dir; vel = u => { const s = this.at(u)[0]; return [d[0] * s, d[1] * s]; };
+      } else {
+        const gb = this.mode === 'v' ? Math.hypot(g.b[0], g.b[1]) : 0;
+        if (this.mode !== 'v' || Math.hypot(target[0] - g.b[0], target[1] - g.b[1]) > PLAN_EPS || (nt < 1e-9 && gb > 1e-9)) { this.seg = { t0: i - 1, a: this.v.slice(), b: target.slice(), n: this.dur(Math.hypot(target[0] - this.v[0], target[1] - this.v[1]), nt > sp) }; this.mode = 'v'; }
+        vel = u => this.at(u);
+      }
+      this.v = vel(i);
+      const R = PLAN_R, P = this.pos; let x = 0, z = 0; P[0] = 0; P[1] = 0;
+      for (let k = 0; k < R; k++) { x += this.past[k][0]; z += this.past[k][1]; P[(k + 1) * 2] = x; P[(k + 1) * 2 + 1] = z; }
+      for (let k = 1; k <= this.N; k++) { const v = vel(i + k); x += v[0] / fps; z += v[1] / fps; P[(R + k) * 2] = x; P[(R + k) * 2 + 1] = z; }
+      const sm = j => { let a = 0, b = 0; for (let k = -R; k <= R; k++) { a += PLAN_K[k + R] * P[(j + k) * 2]; b += PLAN_K[k + R] * P[(j + k) * 2 + 1]; } return [a, b]; };
+      const c0 = sm(R), out = this.future.map(k => { const c = sm(R + k); return [c[0] - c0[0], c[1] - c0[1]]; });
+      this.past.push([this.v[0] / fps, this.v[1] / fps]); this.past.shift();
+      return out;
+    }
+  }
+
   class Motion {
     constructor(meta, buf) {
       this.m = meta; this.net = new Net(meta, buf); this.lock = new FootLock();
@@ -139,7 +177,7 @@
       this.hist = I.hist.map(h => h.slice());
       const last = this.hist[this.hist.length - 1];
       this.root = [last[0], last[1]]; this.yaw = last[2]; this.yaw0 = this.yaw;
-      this.sp = speed; this.fut = null; this.gait = 0; this.cad = 0; this.speed = 0; this.vel = [0, 0]; this.dc = 0;
+      this.sp = speed; this.planner = null; this.fut = null; this.gait = 0; this.cad = 0; this.speed = 0; this.vel = [0, 0]; this.dc = 0;
     }
     // dc 方向类：0 向前、1 后退、2 侧向。没有这个方向的曲线（旧模型，或数据太少）就退回向前的曲线
     cadOf(v, g, dc = 0) {
@@ -152,7 +190,18 @@
       const m = this.m, fps = m.fps, DP = m.d_pose, DT = m.d_traj, NJ = m.n_j, NF = this.NF;
       const th = cmd.heading, yaw = this.yaw, x = this.x;
       let dv, dc = 0;
-      if (cmd.move == null) {
+      let fw = null;                                                              // 新路线规则给出的未来位移（世界）；没有就按当前速度匀速外推
+      if (this.plan) {                                                            // this.plan = MotionRT.PLAN_NEW 打开新路线规则；默认是原来的规则
+        if (!this.planner) this.planner = new Planner(this.plan, m.future, fps, this.vel);
+        const P = this.planner, md = cmd.move == null ? th : cmd.move;
+        fw = P.step([Math.sin(md) * cmd.speed, Math.cos(md) * cmd.speed], cmd.move == null);
+        this.vel = P.v.slice(); this.sp = Math.hypot(P.v[0], P.v[1]);
+        if (cmd.move == null) dv = [Math.sin(th), Math.cos(th)];
+        else {
+          dv = this.sp > 1e-6 ? [P.v[0] / this.sp, P.v[1] / this.sp] : [Math.sin(cmd.move), Math.cos(cmd.move)];
+          const fwd = dv[0] * Math.sin(th) + dv[1] * Math.cos(th); dc = fwd > 0.7071 ? 0 : (fwd < -0.7071 ? 1 : 2);
+        }
+      } else if (cmd.move == null) {
         this.sp += clamp(cmd.speed - this.sp, -4.0 / fps, 1.5 / fps);             // 速度不能瞬间跳变
         dv = [Math.sin(th), Math.cos(th)]; this.vel = [dv[0] * this.sp, dv[1] * this.sp];
       } else {                                                                    // 移动方向与朝向分开：速度按向量渐变，换方向时先减速再加速
@@ -166,7 +215,7 @@
       const sp = this.sp;
       const past = m.past.map(o => { const h = this.hist[this.hist.length + o - 1]; const p = toLocal(h[0] - this.root[0], h[1] - this.root[1], yaw); return [p[0], p[1], Math.sin(h[2] - yaw), Math.cos(h[2] - yaw)]; });
       const fut = this.tau.map((tau, i) => {
-        let p = toLocal(dv[0] * sp * tau, dv[1] * sp * tau, yaw), d = [Math.sin(th - yaw), Math.cos(th - yaw)];
+        let p = fw ? toLocal(fw[i][0], fw[i][1], yaw) : toLocal(dv[0] * sp * tau, dv[1] * sp * tau, yaw), d = [Math.sin(th - yaw), Math.cos(th - yaw)];
         if (this.fut) {                                                           // 与模型上一步的预测混合：越远的点越听指令
           const f = this.fut[i];
           p = [f[0] + (p[0] - f[0]) * this.wPos[i], f[1] + (p[1] - f[1]) * this.wPos[i]];
@@ -214,6 +263,6 @@
     }
   }
 
-  const api = { Model: Motion, Net, FootLock };
+  const api = { Model: Motion, Net, FootLock, Planner, PLAN_NEW };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MotionRT = api;
 })(typeof self !== 'undefined' ? self : this);

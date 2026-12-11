@@ -126,8 +126,8 @@ Continue training the model above for 2500 steps: p = 1 throughout, learning rat
 
 ## 6. Generation (each frame at runtime)
 
-1. Command: target speed and target facing. The current commanded speed can increase by at most 1.5/30 and decrease by at most 4.0/30 m/s per frame (acceleration limit).
-2. Trajectory input: the 3 past points come from the history actually travelled; the 6 future points = extrapolation along the target facing at the current commanded speed, then blended with the future trajectory the model output on the previous step. The blend weight varies with distance: position `((k+1)/6)^0.8`, facing `((k+1)/6)^0.5`, k = 0…5; the further away, the more it follows the command.
+1. Command: target speed and target facing. Whenever the target changes, a plan is made: the speed goes linearly from its current value to the target. Speeding up takes max(1.1 s, change ÷ 1.5 m/s²); slowing down takes min(change ÷ 0.85 m/s², 1.5 s). A target change under 0.05 m/s does not make a new plan. (The rule before 2026-12-11: the commanded speed could increase by at most 1.5/30 and decrease by at most 4.0/30 m/s per frame; add `?plan=0` to the playground address to switch back.)
+2. Trajectory input: the 3 past points come from the history actually travelled; the 6 future points come from the plan: join the planned velocities already issued over the past 45 frames with those the plan holds for the next 75 frames into one path, apply the same Gaussian smoothing as in training (σ = 15 frames, radius 45 frames), and take the displacement from now to frames 5…30; at constant speed this equals speed × time. (The earlier rule extrapolated along the target facing at the current commanded speed.) They are then blended with the future trajectory the model output on the previous step. The blend weight varies with distance: position `((k+1)/6)^0.8`, facing `((k+1)/6)^0.5`, k = 0…5; the further away, the more it follows the command.
 3. Walk/run: a commanded speed above 2.2 m/s is running.
 4. Cadence: if not specified, look it up on the default cadence curve; when running, multiply by 0.9 as well.
 5. One forward step. The pose output goes through bone-length projection first, then becomes the pose input for the next step.
@@ -240,7 +240,7 @@ Exactly as in section 5 (12000 steps, then the standing fine-tune). The network 
 ### Runtime
 
 - Separate "movement direction" from "body facing" in the command: draw the future position points along the movement direction, and keep the facing points on the body facing.
-- Ramp the velocity as a vector (acceleration limit 1.5, deceleration limit 4.0 m/s²), so a change of direction slows down first and then speeds up.
+- Plan the velocity as a vector (same rule as section 6 item 1, with the change measured as the length of the vector difference), so a change of direction slows down first and then speeds up. When moving along the facing direction, only the speed is planned and the direction follows the command at once.
 - Walk/run is stated in the command rather than guessed from a speed threshold: a backward run is only about 0.9 m/s.
 - Pick the cadence curve from the angle between movement direction and facing: within 45 degrees is forward, beyond 135 degrees is backward, the rest is sideways. The "running cadence reduced by 10%" rule applies to forward running only.
 - One direction at a time. There is no data for diagonal movement.
