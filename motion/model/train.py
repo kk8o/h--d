@@ -121,6 +121,7 @@ def main():
     ap.add_argument("--distill", type=float, default=1.0, help="向老师学的损失权重（给了 --teacher 才生效）")
     ap.add_argument("--rootrel_data", type=int, default=0, help="蒸馏时相对根位移损失以真实数据为准（默认以老师为准）")
     ap.add_argument("--ctrl_sigma", type=float, default=0.0, help="未来路线改用更强的平滑（帧）；0 表示不改")
+    ap.add_argument("--self_past", type=int, default=0, help="自己接自己的时候，输入里“过去走过的路”也用模型自己走出来的（与生成时一致）；默认仍用真实数据的")
     ap.add_argument("--data_w", type=float, default=1.0, help="向真实数据学的损失权重；蒸馏时可调低")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -214,9 +215,25 @@ def main():
         B = X.shape[0]; h = None; ht = None; pose = X[:, 0, PS]; loss_m = loss_c = 0.0; dw = a.data_w if distill else 1.0
         true_phi = lambda t: torch.atan2(X[:, t, -2] * xs[-2] + xm[-2], X[:, t, -1] * xs[-1] + xm[-1])
         phi = true_phi(0)
+        # 自己走出来的根轨迹和真实的根轨迹，都放在窗口第一帧的局部系里
+        NP = len(F.PAST) * 4; R = torch.zeros(B, 2, device=X.device); Yw = torch.zeros(B, device=X.device); Rt, Yt = R, Yw; hist = []
+        rot = lambda v, c, s_: torch.stack([v[:, 0] * c - v[:, 1] * s_, v[:, 0] * s_ + v[:, 1] * c], 1)      # 世界→局部用 (cos, sin)；局部→世界用 (cos, -sin)
         for t in range(X.shape[1]):
             ph = (torch.stack([torch.sin(phi), torch.cos(phi)], 1) - xm[PH]) / xs[PH]
-            inp = torch.cat([X[:, t, :F.D_TRAJ], pose, X[:, t, GT], ph], 1)
+            traj_in = X[:, t, :F.D_TRAJ]
+            if a.self_past:
+                hist.append((R, Yw))
+                if t > 0:
+                    tr = (X[:, t, :NP] * xs[:NP] + xm[:NP]).reshape(B, len(F.PAST), 4); pts = []
+                    for k_, o_ in enumerate(F.PAST):
+                        if t + o_ >= 0: Pw, Ys = hist[t + o_]
+                        else:       # 窗口开始之前的点：取真实的，按真实轨迹放回世界
+                            Pw = Rt + rot(tr[:, k_, :2], torch.cos(Yt), -torch.sin(Yt)); Ys = Yt + torch.atan2(tr[:, k_, 2], tr[:, k_, 3])
+                        pts += [rot(Pw - R, torch.cos(Yw), torch.sin(Yw)), torch.sin(Ys - Yw)[:, None], torch.cos(Ys - Yw)[:, None]]
+                    own_past = ((torch.cat(pts, 1) - xm[:NP]) / xs[:NP]).detach()
+                    if p_self == 0 and not noise: rollout.chk = max(getattr(rollout, "chk", 0.0), float(((own_past - X[:, t, :NP]) * xs[:NP]).abs().max()))
+                    traj_in = torch.cat([own_past, X[:, t, NP:F.D_TRAJ]], 1)
+            inp = torch.cat([traj_in, pose, X[:, t, GT], ph], 1)
             if noise: inp = inp + noise * torch.randn_like(inp)
             out, h = net.step(inp, h)
             tgt = Y[:, t]
@@ -253,6 +270,12 @@ def main():
                     own = out[:, :F.D_POSE] * pose_in_scale[0] + pose_in_scale[1]
                 use = (torch.rand(B, 1, device=X.device) < p_self).float()
                 pose = use * own + (1 - use) * X[:, t + 1, PS]
+                if a.self_past:
+                    RS = slice(F.D_POSE, F.D_POSE + 3); dt = Y[:, t, RS] * ys[RS] + ym[RS]
+                    dm = (use * (out[:, RS] * ys[RS] + ym[RS]) + (1 - use) * dt).detach()
+                    R = R + rot(dm[:, :2], torch.cos(Yw), -torch.sin(Yw)); Yw = Yw + dm[:, 2]
+                    Rt = Rt + rot(dt[:, :2], torch.cos(Yt), -torch.sin(Yt)); Yt = Yt + dt[:, 2]
+
                 # 步伐周期也由模型自己累加（与生成时一致），这样它推进得不准会在后续姿态上受罚
                 own_phi = phi + torch.clamp(out[:, -1] * ys[-1] + ym[-1], 0.0, 0.6)
                 phi = torch.where(use[:, 0] > 0, own_phi, true_phi(t + 1)) if a.self_phase else true_phi(t + 1)
@@ -284,13 +307,14 @@ def main():
         nn.utils.clip_grad_norm_(net.parameters(), 1.0); opt.step(); sched.step()
         if step % 1000 == 0 or step == 1:
             ev = evaluate()
+            if a.self_past and step == 1: print(f"核对：全用真实数据时，按轨迹重算的过去点与数据里的最大相差 {getattr(rollout, 'chk', float('nan')) * 100:.3f} 厘米（朝向按 sin/cos 同量级）", flush=True)
             rec = dict(step=step, p_self=round(p_self, 2), train=round(m.item(), 4),
                        val_tf=round(ev["给标准答案"][0], 4), val_ar=round(ev["自己接自己"][0], 4), secs=round(time.time() - t0))
             log.append(rec)
             print(f"步 {step:6d} 自接概率 {p_self:.2f} 训练 {m.item():.4f} | 验证(给标准答案) {ev['给标准答案'][0]:.4f} "
                   f"验证(自己接自己) {ev['自己接自己'][0]:.4f} | {time.time()-t0:.0f} 秒", flush=True)
     torch.save({"state": net.state_dict(), "hidden": a.hidden, "x_mean": x_mean, "x_std": x_std,
-                "y_mean": y_mean, "y_std": y_std, "params": n_par, "d_in": F.D_IN, "style_stats": data["style_stats"], "bone_len": data["bone_len"], "cad_curve": data["cad_curve"], "cad_curve_dir": data["cad_curve_dir"], "ctrl_sigma": a.ctrl_sigma}, os.path.join(a.out, "model.pt"))
+                "y_mean": y_mean, "y_std": y_std, "params": n_par, "d_in": F.D_IN, "style_stats": data["style_stats"], "bone_len": data["bone_len"], "cad_curve": data["cad_curve"], "cad_curve_dir": data["cad_curve_dir"], "ctrl_sigma": a.ctrl_sigma, "self_past": a.self_past}, os.path.join(a.out, "model.pt"))
     json.dump(log, open(os.path.join(a.out, "log.json"), "w"), indent=1)
     print("已保存", os.path.join(a.out, "model.pt"), flush=True)
 
