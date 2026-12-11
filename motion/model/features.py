@@ -20,7 +20,14 @@ D_PHASE = 2                            # 输入：步伐周期的 (sin, cos)；�
 D_GAIT = 1          # 步态开关：0 走，1 跑
 D_STYLE = 2         # 体态旋钮：躯干前倾角、摆臂幅度（按同步态人群标准化后的值）
 D_CAD = 1                             # 步频（步/秒）：同一速度下步子可大可小，必须明说
+D_LEAD = 0                             # 实验 015：多一个输入"起步先迈哪只脚"（+1 左，−1 右，0 不在起步）；默认没有这一列
 D_IN, D_OUT = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_PHASE, D_POSE + D_ROOT + D_CONTACT + D_FUT + 1
+
+
+def set_lead(n):
+    """打开/关闭"先迈哪只脚"这一列（放在步频之后、周期之前，其余各列的位置不变）。"""
+    global D_LEAD, D_IN
+    D_LEAD = int(n); D_IN = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_LEAD + D_PHASE
 L_ANK, R_ANK = 3, 7
 ROOT_SIGMA = 6.0                       # 根轨迹平滑（帧）：去掉每一步的晃动，轨迹里不再带步伐节奏
 
@@ -120,8 +127,9 @@ def style_raw(P):
     return np.array([lean, (p2p(z[:, 16] - z[:, 14]) + p2p(z[:, 20] - z[:, 18])) / 2 * 100], np.float32)
 
 
-def extract(P, gait=0, style=(0.0, 0.0), side=False):
-    """P: (T,22,3) -> (x, y)，长度 T-1；片段里迈步事件不足两次时返回 None。"""
+def extract(P, gait=0, style=(0.0, 0.0), side=False, lead=None):
+    """P: (T,22,3) -> (x, y)，长度 T-1；片段里迈步事件不足两次时返回 None。
+    lead = (先迈脚 (T,), 权重 (T,), 前进方向 (T,2))，见 lead.py：权重大于 0 的帧，未来路线只保留沿前进方向的位移。"""
     T = len(P)
     root, yaw = root_traj(P)
     phase, n_ev = gait_phase(P, yaw, side=side)
@@ -152,7 +160,11 @@ def extract(P, gait=0, style=(0.0, 0.0), side=False):
         ctrl = root_traj(P, CTRL_SIGMA)[0]; nf_ = len(FUTURE)
         c0, c1 = (ctrl[min(5, T - 1)] - ctrl[0]) / max(1, min(5, T - 1)), (ctrl[-1] - ctrl[-min(6, T)]) / max(1, min(5, T - 1))
         ctrl_e = np.concatenate([ctrl[0] - c0 * k[::-1], ctrl, ctrl[-1] + c1 * k])
-        tp[:, -nf_:] = to_local(ctrl_e[idx[:, -nf_:]] - ctrl[:, None], yaw[:, None])
+        disp = ctrl_e[idx[:, -nf_:]] - ctrl[:, None]
+        if lead is not None:      # 起步段：未来路线里去掉左右（重心移向支撑脚的那一下不该由路线告诉模型）
+            w_, fw_ = lead[1][:, None, None], lead[2][:, None, :]
+            disp = disp + w_ * ((disp * fw_).sum(-1, keepdims=True) * fw_ - disp)
+        tp[:, -nf_:] = to_local(disp, yaw[:, None])
     dy = yaw_e[idx] - yaw[:, None]
     td = np.stack([np.sin(dy), np.cos(dy)], -1)                              # 朝向
     traj = np.concatenate([tp, td], -1).reshape(T, -1)                       # (T,36)
@@ -170,7 +182,8 @@ def extract(P, gait=0, style=(0.0, 0.0), side=False):
     ph_in = np.stack([np.sin(phase), np.cos(phase)], 1)
     dphase = np.diff(phase)[:, None]
     cad = cadence(phase)[:, None]
-    x = np.concatenate([traj, pose, np.full((T, D_GAIT), float(gait)), np.tile(np.asarray(style, np.float32), (T, 1)), cad, ph_in], 1)[:-1]
+    ld = [(lead[0][:, None] if lead is not None else np.zeros((T, 1)))] if D_LEAD else []
+    x = np.concatenate([traj, pose, np.full((T, D_GAIT), float(gait)), np.tile(np.asarray(style, np.float32), (T, 1)), cad, *ld, ph_in], 1)[:-1]
     y = np.concatenate([pose[1:], droot[:-1], contact[1:], fut[1:], dphase], 1)
     return x.astype(np.float32), y.astype(np.float32)
 

@@ -26,7 +26,7 @@ def evaluate(run):
         M = V.model(run)
         for sc, v, _ in V.SCEN:
             R = [r for r in M if r["scen"] == sc]; ok = [r for r in R if r["started"]]
-            res["起步"][sc] = dict(n=len(R), ok=len(ok), end_dev=float(max(abs(r["end_speed"] / v - 1) for r in R)), **{k: med(ok, k) for k in START})
+            res["起步"][sc] = dict(n=len(R), ok=len(ok), end_dev=float(max(abs(r["end_speed"] / v - 1) for r in R)), obey=(float(np.mean([r["obey"] for r in ok])) if ok and ok[0].get("obey") is not None else None), **{k: med(ok, k) for k in START})
         M = S10.model(run)
         for sc, v, _ in S10.SCEN:
             R = [r for r in M if r["scen"] == sc]; ok = [r for r in R if r["stopped"]]

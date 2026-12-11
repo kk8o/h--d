@@ -52,7 +52,7 @@ def start_at(A, pv, fv, e):
     return dict(cruise=cruise, lat=float(100 * lat[tf]), lat_peak=float(100 * lat[r0:t70 + 1].max()), back=float(-100 * along[r0:tf + 1].min()),
                 v_f=float(pv[tf]), dip=float(100 * (ref[0, 1] - A[r0:t70 + 1, 0, 1].min())), dip_f=float(100 * (ref[0, 1] - A[tf, 0, 1])),
                 lean_f=float(lean_all[tf] - lean0), lean_peak=float(lean_all[tf:c0 + 1].max() - np.median(lean_all[c0:c1])), lean_cruise=float(np.median(lean_all[c0:c1]) - lean0),
-                t_acc=t_acc, steps=n, dist=float(pv[tf:t70].sum() / FPS), apk=float(acc[tf:t70 + 1].max() / (FRAC * cruise / t_acc)), pre=(tf - e) / FPS, over=over, e=e, tf=tf, t70=t70)
+                t_acc=t_acc, steps=n, swing=swing, dist=float(pv[tf:t70].sum() / FPS), apk=float(acc[tf:t70 + 1].max() / (FRAC * cruise / t_acc)), pre=(tf - e) / FPS, over=over, e=e, tf=tf, t70=t70)
 
 
 def onsets(pv):
@@ -80,11 +80,12 @@ def model(run):
     import eval001 as E
     S = E.load(run); out = []
     for name, v, g in SCEN:
-        for ton in T_ON:
-            A, cons, roots, dvec = E.rollout(S, float(ton) + AFTER, v, (0, 1), g, 0, t_on=float(ton)); pv, fv = speeds(A); i0 = int(ton * FPS)
+        for k_, ton in enumerate(T_ON):
+            foot = 1.0 if k_ % 2 == 0 else -1.0      # 有“先迈哪只脚”输入的模型：轮流指定左、右；没有这个输入的模型不受影响
+            A, cons, roots, dvec = E.rollout(S, float(ton) + AFTER, v, (0, 1), g, 0, t_on=float(ton), lead=foot); pv, fv = speeds(A); i0 = int(ton * FPS)
             es = [e for e in onsets(pv) if e >= i0 - 5]; r = start_at(A, pv, fv, es[0]) if es else None
             row = dict(scen=name, cmd=v, started=bool(r), before=float(pv[i0 - 30:i0].mean()), end_speed=float(np.median(pv[-30:])))
-            if r: row.update(r, lag=(r["tf"] - i0) / FPS, t_cmd=(r["t70"] - i0) / FPS)
+            if r: row.update(r, lag=(r["tf"] - i0) / FPS, t_cmd=(r["t70"] - i0) / FPS, obey=(bool((r["swing"] == 0) == (foot > 0)) if S.get("lead") else None))
             out.append(row)
     return out
 

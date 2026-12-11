@@ -16,6 +16,7 @@ from train import Net
 import footlock
 from generate import NF, TAU, W_POS, W_DIR
 from plan import Planner
+from lead import Lead
 
 TAU_PUSH = 0.25
 # 局部坐标：+x 是角色的左手边，+z 是前
@@ -34,6 +35,7 @@ def load(run, dataset="dataset/locomotion2.npz"):
         c = c[~np.isnan(c[:, 0])]
         if len(c) < 2: c = ck["cad_curve"][g]; c = c[~np.isnan(c[:, 0])]      # 没学过这个方向：退回向前的曲线
         return float(np.interp(v, c[:, 0], c[:, 1])) * (0.9 if (g and dc == 0) else 1.0)
+    F.set_lead(int(ck.get("lead", 0)))      # 实验 015 的模型多一个输入
     net = Net(ck["hidden"]); net.load_state_dict(ck["state"]); net.eval()
     xm, xs, ym, ys = (ck[k].astype(np.float32) for k in ("x_mean", "x_std", "y_mean", "y_std"))
     d = np.load(dataset); P, st, names, parents = d["pos"], d["starts"], list(d["names"]), d["parents"]
@@ -41,10 +43,10 @@ def load(run, dataset="dataset/locomotion2.npz"):
     c = F.project(c, parents, canon); c[:, :, 1] -= np.percentile(c[:, [4, 8], 1], 2)
     x0, _ = F.extract(c); r0, y0 = F.root_traj(c)
     z = (np.array([2.0, 25.0]) - ss[0, 0]) / ss[0, 1]
-    return dict(net=net, xm=xm, xs=xs, ym=ym, ys=ys, parents=parents, canon=canon, x0=x0, r0=r0, y0=y0, z=z, cad_of=cad_of)
+    return dict(net=net, xm=xm, xs=xs, ym=ym, ys=ys, parents=parents, canon=canon, x0=x0, r0=r0, y0=y0, z=z, cad_of=cad_of, lead=bool(F.D_LEAD))
 
 
-def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=None, t_off=None, plan=None, sched=None):
+def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=None, t_off=None, plan=None, sched=None, lead=1.0):
     """先站 t_on 秒，再按 (速度, 相对身体的移动方向) 走；给了 t_off 就在那一刻把指令速度设回 0。push = (时刻秒, 局部方向, Δv)。返回 帧、着地概率、(根x, 根z, 朝向)。
     plan = None：原来的规则；plan = plan.NEW 这样的字典：新规则（见 plan.py）。
     sched = [(时刻秒, 速度, 移动方向, 步态, 方向类), ...]：中途换移动方向；身体朝向的指令始终是起始朝向。"""
@@ -58,6 +60,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
     dvec = F.to_world(np.array(move, float)[None], yaw0)[0]; dvec_t = dvec      # 移动方向（世界），朝向指令始终是 yaw0
     ip = int(push[0] * F.FPS) if push else -1
     pl = Planner(plan, F.FUTURE) if plan is not None else None
+    ld = Lead(lead) if S.get("lead") else None      # 先迈哪只脚（只有带这个输入的模型用）
     for i in range(int(seconds * F.FPS)):
         want = speed if i / F.FPS >= t_on and (t_off is None or i / F.FPS < t_off) else 0.0
         if sched is not None:
@@ -78,7 +81,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
             fd /= np.linalg.norm(fd, axis=1, keepdims=True) + 1e-8
         traj = np.concatenate([np.concatenate([past_p, fp]), np.concatenate([past_d, fd])], 1).reshape(-1)
         g = gait if sp > 1e-6 else 0
-        x = (np.concatenate([traj, pose, [float(g)], S["z"], [S["cad_of"](sp, g, dc)], [math.sin(phase), math.cos(phase)]]).astype(np.float32) - S["xm"]) / S["xs"]
+        x = (np.concatenate([traj, pose, [float(g)], S["z"], [S["cad_of"](sp, g, dc)], ([ld.step(want, sp)] if ld else []), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - S["xm"]) / S["xs"]
         with torch.no_grad():
             o, h = net.step(torch.from_numpy(x)[None], h)
         y = o[0].numpy() * S["ys"] + S["ym"]

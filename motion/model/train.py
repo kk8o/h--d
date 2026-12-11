@@ -9,6 +9,7 @@ import torch, torch.nn as nn, torch.nn.functional as Fn
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import features as F
+import lead as LD
 
 
 class Net(nn.Module):
@@ -46,8 +47,9 @@ def build(dataset, val_frac=0.06, seed=0):
     parts = {"train": ([], [], [], [], []), "val": ([], [], [], [], [])}
     for i in range(len(gaits)):
         c = clips[i]; g_ = int(gaits[i]); z_ = (sty[i] - sstat[g_][0]) / sstat[g_][1]
-        for clip in (c, F.mirror(c, mir)):
-            r = F.extract(clip, g_, z_, side=(kind[i] == 2))
+        lab = LD.labels(c) if F.D_LEAD else None; n_lead = (n_lead if i else 0) + (lab[3] if lab else 0)
+        for clip, lb in ((c, lab), (F.mirror(c, mir), LD.mirrored(lab) if lab else None)):
+            r = F.extract(clip, g_, z_, side=(kind[i] == 2), lead=lb[:3] if lb else None)
             if r is None: continue
             x, y = r
             xs, ys, lens, gs, vs = parts["val" if i in val else "train"]
@@ -84,6 +86,7 @@ def build(dataset, val_frac=0.06, seed=0):
             if len(pts) > 1:
                 pts = np.array(pts); pts[:, 1] = np.maximum.accumulate(pts[:, 1]); cdir[g_, dc, :len(pts)] = pts[:12]
     out["cad_curve_dir"] = cdir
+    if F.D_LEAD: print(f"起步标注：{n_lead} 次（加镜像后左右各 {n_lead} 次）；先迈脚这一列非零的帧占训练帧的 {100 * float((out['train'][0][:, -F.D_PHASE - 1] != 0).mean()):.2f}%", flush=True)
     out["bone_len"] = canon; out["style_stats"] = np.stack([np.stack(sstat[0]), np.stack(sstat[1])])   # (步态, 均值/标准差, 2)
     return out
 
@@ -123,12 +126,13 @@ def main():
     ap.add_argument("--ctrl_sigma", type=float, default=0.0, help="未来路线改用更强的平滑（帧）；0 表示不改")
     ap.add_argument("--self_past", type=int, default=0, help="自己接自己的时候，输入里“过去走过的路”也用模型自己走出来的（与生成时一致）；默认仍用真实数据的")
     ap.add_argument("--data_w", type=float, default=1.0, help="向真实数据学的损失权重；蒸馏时可调低")
+    ap.add_argument("--lead", type=int, default=0, help="实验 015：多一个输入“起步先迈哪只脚”，同时起步段的未来路线只保留沿前进方向的位移（见 lead.py）")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     torch.manual_seed(a.seed)        # 只影响网络初始值和抽样顺序；验证集划分固定不变
 
-    F.CTRL_SIGMA = a.ctrl_sigma or None
+    F.CTRL_SIGMA = a.ctrl_sigma or None; F.set_lead(a.lead)
     data = build(a.dataset)
     Xtr, Ytr, ltr, gtr, vtr = data["train"]; Xva, Yva, lva, gva, vva = data["val"]
     C0, C1 = F.D_POSE + F.D_ROOT, F.D_POSE + F.D_ROOT + F.D_CONTACT      # 着地标签所在的列
@@ -314,7 +318,7 @@ def main():
             print(f"步 {step:6d} 自接概率 {p_self:.2f} 训练 {m.item():.4f} | 验证(给标准答案) {ev['给标准答案'][0]:.4f} "
                   f"验证(自己接自己) {ev['自己接自己'][0]:.4f} | {time.time()-t0:.0f} 秒", flush=True)
     torch.save({"state": net.state_dict(), "hidden": a.hidden, "x_mean": x_mean, "x_std": x_std,
-                "y_mean": y_mean, "y_std": y_std, "params": n_par, "d_in": F.D_IN, "style_stats": data["style_stats"], "bone_len": data["bone_len"], "cad_curve": data["cad_curve"], "cad_curve_dir": data["cad_curve_dir"], "ctrl_sigma": a.ctrl_sigma, "self_past": a.self_past}, os.path.join(a.out, "model.pt"))
+                "y_mean": y_mean, "y_std": y_std, "params": n_par, "d_in": F.D_IN, "style_stats": data["style_stats"], "bone_len": data["bone_len"], "cad_curve": data["cad_curve"], "cad_curve_dir": data["cad_curve_dir"], "ctrl_sigma": a.ctrl_sigma, "self_past": a.self_past, "lead": a.lead}, os.path.join(a.out, "model.pt"))
     json.dump(log, open(os.path.join(a.out, "log.json"), "w"), indent=1)
     print("已保存", os.path.join(a.out, "model.pt"), flush=True)
 

@@ -10,6 +10,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import features as F
 from train import Net
 import footlock
+from lead import Lead
 from plan import Planner, NEW
 
 NF = len(F.FUTURE)
@@ -56,6 +57,7 @@ def main():
     ap.add_argument("--standlock", type=int, default=1, help="指令速度为零且双脚着地时锁住根位移；评测模型本身的站立漂移时关掉")
     a = ap.parse_args()
     ck = torch.load(os.path.join(a.run, "model.pt"), weights_only=False)
+    F.set_lead(int(ck.get("lead", 0)))
     assert ck.get("d_in") == F.D_IN, "这个模型是旧输入格式，当前代码无法加载"
     ss = ck["style_stats"]
     cc = [c[~np.isnan(c[:, 0])] for c in ck["cad_curve"]]
@@ -87,6 +89,7 @@ def main():
         frames, path, skate, contact_n, speeds, want, cons = [], [], 0.0, 0, [], [], []
         ghost = root.copy(); sp = cmd(0.0)[0]
         pl = Planner(NEW, F.FUTURE, v0=np.array([math.sin(yaw0), math.cos(yaw0)]) * sp) if a.plan else None
+        ld = Lead(1.0, standing=sp <= 1e-6) if F.D_LEAD else None
         for i in range(n):
             t = i / F.FPS
             sp_want, ang = cmd(t); th = yaw0 + math.radians(ang)
@@ -108,7 +111,7 @@ def main():
             traj = np.concatenate([np.concatenate([past_p, fp]), np.concatenate([past_d, fd])], 1).reshape(-1)
             gait = 1 if sp > a.run_above else 0
             cad = cad_cmd if cad_cmd is not None else cad_of(sp, gait)
-            x = (np.concatenate([traj, pose, [float(gait)], z_walk, [cad], [math.sin(phase), math.cos(phase)]]).astype(np.float32) - xm) / xs
+            x = (np.concatenate([traj, pose, [float(gait)], z_walk, [cad], ([ld.step(sp_want, sp)] if ld else []), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - xm) / xs
             with torch.no_grad():
                 o, h = net.step(torch.from_numpy(x)[None], h)
             y = o[0].numpy() * ys + ym
