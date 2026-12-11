@@ -236,7 +236,8 @@ async function loadBin(url, total, onProgress) {
 fetch('model.json', { cache: 'no-cache' }).then(r => r.json()).then(async meta => {
   const mb = meta.bin_bytes / 1e6;
   const buf = await loadBin(meta.bin, meta.bin_bytes, p => { $('bar').firstElementChild.style.width = (p * 100).toFixed(0) + '%'; $('loadtxt').textContent = L('正在下载模型 ', 'Downloading the model ') + (p * mb).toFixed(1) + ' / ' + mb.toFixed(1) + ' MB'; });
-  H = new MotionRT.Model(meta, buf); if (new URLSearchParams(location.search).get('plan') !== '0') H.plan = MotionRT.PLAN_NEW; start();      // 路线规则：默认用新的，?plan=0 换回原来的 $('load').remove(); cv.focus();
+  H = new MotionRT.Model(meta, buf); if (new URLSearchParams(location.search).get('plan') !== '0') H.plan = MotionRT.PLAN_NEW;      // 路线规则：默认用新的，?plan=0 换回原来的
+  start(); $('load').remove(); cv.focus();
 }).catch(e => { $('loadtxt').textContent = L('模型加载失败（' + e.message + '），请刷新重试', 'Could not load the model (' + e.message + '). Please reload.'); });
 requestAnimationFrame(draw);
 </script>
