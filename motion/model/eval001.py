@@ -17,6 +17,7 @@ import footlock
 from generate import NF, TAU, W_POS, W_DIR
 from plan import Planner
 from lead import Lead
+import lead as LDM
 
 TAU_PUSH = 0.25
 # 局部坐标：+x 是角色的左手边，+z 是前
@@ -52,6 +53,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
     plan = None：原来的规则；plan = plan.NEW 这样的字典：新规则（见 plan.py）。
     sched = [(时刻秒, 速度, 移动方向, 步态, 方向类), ...]：中途换移动方向；身体朝向的指令始终是起始朝向。"""
     net, parents, canon = S["net"], S["parents"], S["canon"]
+    if LDM.RULES: lead, start, walk_first = LDM.AutoLead(), None, LDM.WALK_FIRST      # 实验 019：两条运行时规则
     if start == "mirror": S = {**S, **S["mir"]}      # 从左右镜像的站姿和周期开始（实验 016）
     PS = slice(F.D_TRAJ, F.D_TRAJ + F.D_POSE); t0 = 20
     root = S["r0"][t0].copy(); yaw = yaw0 = float(S["y0"][t0])

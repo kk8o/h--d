@@ -18,7 +18,7 @@ SWITCH = {"前走→左侧走": [(1, 1.3, (0, 1), 0, 0), (7, 0.4, (1, 0), 0, 2)]
 _orig = E.rollout
 
 
-def evaluate(run):
+def evaluate(run, fname="eval013.json"):
     S = E.load(run); out = {}
     med = lambda R, k: (float(np.median([r[k] for r in R if r.get(k) is not None])) if any(r.get(k) is not None for r in R) else None)
     for name, rule in (("旧规则", None), ("新规则", PL.NEW)):
@@ -46,7 +46,7 @@ def evaluate(run):
             res["转弯"][label] = dict(dev=r["偏离指令路径_米"], skate=r["钉脚前脚滑"], v=r["实际速度"], want=r["期望速度"], pelvis=r["骨盆高度"], min_pelvis=float(a[:, 0, 1].min()))
         out[name] = res; print(run, name, json.dumps({k: {s: {kk: (round(vv, 2) if isinstance(vv, float) else vv) for kk, vv in d.items()} for s, d in r.items()} for k, r in res.items()}, ensure_ascii=False), flush=True)
     E.rollout = _orig
-    json.dump(out, open(os.path.join(run, "eval013.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    json.dump(out, open(os.path.join(run, fname), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 
 if __name__ == "__main__":

@@ -12,6 +12,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from eval010 import speeds, V_STOP
 from eval011 import start_at, onsets
 FADE = 15
+RULES = False      # 实验 019：打开后，评测里统一用两条运行时规则（AutoLead 按周期给脚；从站定起跑先走再跑），忽略评测自己指定的脚
+WALK_FIRST = 1.3
 
 
 def labels(P):

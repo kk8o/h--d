@@ -11,6 +11,7 @@ import features as F
 from train import Net
 import footlock
 from lead import Lead
+import lead as LDM
 from plan import Planner, NEW
 
 NF = len(F.FUTURE)
@@ -90,6 +91,7 @@ def main():
         ghost = root.copy(); sp = cmd(0.0)[0]
         pl = Planner(NEW, F.FUTURE, v0=np.array([math.sin(yaw0), math.cos(yaw0)]) * sp) if a.plan else None
         ld = Lead(1.0, standing=sp <= 1e-6) if F.D_LEAD else None
+        if ld and LDM.RULES: ld = LDM.AutoLead(); ld.on = sp <= 1e-6      # 实验 019：按周期给脚（这里步态本来就按速度定，起跑自然先走）
         for i in range(n):
             t = i / F.FPS
             sp_want, ang = cmd(t); th = yaw0 + math.radians(ang)
@@ -111,7 +113,7 @@ def main():
             traj = np.concatenate([np.concatenate([past_p, fp]), np.concatenate([past_d, fd])], 1).reshape(-1)
             gait = 1 if sp > a.run_above else 0
             cad = cad_cmd if cad_cmd is not None else cad_of(sp, gait)
-            x = (np.concatenate([traj, pose, [float(gait)], z_walk, [cad], ([ld.step(sp_want, sp)] if ld else []), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - xm) / xs
+            x = (np.concatenate([traj, pose, [float(gait)], z_walk, [cad], ([ld.step(sp_want, sp, phase)] if ld else []), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - xm) / xs
             with torch.no_grad():
                 o, h = net.step(torch.from_numpy(x)[None], h)
             y = o[0].numpy() * ys + ym
