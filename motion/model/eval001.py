@@ -47,7 +47,7 @@ def load(run, dataset="dataset/locomotion2.npz"):
     return dict(net=net, xm=xm, xs=xs, ym=ym, ys=ys, parents=parents, canon=canon, x0=x0, r0=r0, y0=y0, z=z, cad_of=cad_of, lead=bool(F.D_LEAD), mir=dict(x0=xm0, r0=rm0, y0=ym0))
 
 
-def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=None, t_off=None, plan=None, sched=None, lead=1.0, start=None):
+def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=None, t_off=None, plan=None, sched=None, lead=1.0, start=None, walk_first=None):
     """先站 t_on 秒，再按 (速度, 相对身体的移动方向) 走；给了 t_off 就在那一刻把指令速度设回 0。push = (时刻秒, 局部方向, Δv)。返回 帧、着地概率、(根x, 根z, 朝向)。
     plan = None：原来的规则；plan = plan.NEW 这样的字典：新规则（见 plan.py）。
     sched = [(时刻秒, 速度, 移动方向, 步态, 方向类), ...]：中途换移动方向；身体朝向的指令始终是起始朝向。"""
@@ -60,7 +60,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
     phase = math.atan2(float(S["x0"][t0, -2]), float(S["x0"][t0, -1]))
     sp = 0.0; vp = np.zeros(2); frames, cons, roots = [], [], []
     dvec = F.to_world(np.array(move, float)[None], yaw0)[0]; dvec_t = dvec      # 移动方向（世界），朝向指令始终是 yaw0
-    ip = int(push[0] * F.FPS) if push else -1
+    ip = int(push[0] * F.FPS) if push else -1; wf = True
     pl = Planner(plan, F.FUTURE) if plan is not None else None
     ld = (lead if isinstance(lead, Lead) else Lead(lead)) if S.get("lead") else None      # 先迈哪只脚（只有带这个输入的模型用）；也可以直接给一个 Lead 对象
     for i in range(int(seconds * F.FPS)):
@@ -68,6 +68,12 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
         if sched is not None:
             for ts_, v_, mv_, g_, dc_ in sched:
                 if i / F.FPS >= ts_: want, gait, dc = v_, g_, dc_; dvec_t = F.to_world(np.array(mv_, float)[None], yaw0)[0]
+        wfa = False      # 实验 018：从站定起跑，先按走起步（速度 walk_first、步态走），规划速度到它的 70% 再改成跑
+        if walk_first is not None:
+            if want <= 1e-6 and sp < 0.15: wf = True
+            if wf and gait == 1 and want > walk_first:
+                if sp >= 0.7 * walk_first: wf = False
+                else: want = walk_first; wfa = True
         if pl is None and sched is None: sp = sp + float(np.clip(want - sp, -4.0 / F.FPS, 1.5 / F.FPS))
         else:
             if pl is None: pl = Planner(None, F.FUTURE)
@@ -82,7 +88,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
             fp = pp + (fp - pp) * W_POS[:, None]; fd = pd + (fd - pd) * W_DIR[:, None]
             fd /= np.linalg.norm(fd, axis=1, keepdims=True) + 1e-8
         traj = np.concatenate([np.concatenate([past_p, fp]), np.concatenate([past_d, fd])], 1).reshape(-1)
-        g = gait if sp > 1e-6 else 0
+        g = (0 if wfa else gait) if sp > 1e-6 else 0
         x = (np.concatenate([traj, pose, [float(g)], S["z"], [S["cad_of"](sp, g, dc)], ([ld.step(want, sp, phase)] if ld else []), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - S["xm"]) / S["xs"]
         with torch.no_grad():
             o, h = net.step(torch.from_numpy(x)[None], h)
