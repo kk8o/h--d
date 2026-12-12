@@ -62,7 +62,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
     dvec = F.to_world(np.array(move, float)[None], yaw0)[0]; dvec_t = dvec      # 移动方向（世界），朝向指令始终是 yaw0
     ip = int(push[0] * F.FPS) if push else -1
     pl = Planner(plan, F.FUTURE) if plan is not None else None
-    ld = Lead(lead) if S.get("lead") else None      # 先迈哪只脚（只有带这个输入的模型用）
+    ld = (lead if isinstance(lead, Lead) else Lead(lead)) if S.get("lead") else None      # 先迈哪只脚（只有带这个输入的模型用）；也可以直接给一个 Lead 对象
     for i in range(int(seconds * F.FPS)):
         want = speed if i / F.FPS >= t_on and (t_off is None or i / F.FPS < t_off) else 0.0
         if sched is not None:
@@ -83,7 +83,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
             fd /= np.linalg.norm(fd, axis=1, keepdims=True) + 1e-8
         traj = np.concatenate([np.concatenate([past_p, fp]), np.concatenate([past_d, fd])], 1).reshape(-1)
         g = gait if sp > 1e-6 else 0
-        x = (np.concatenate([traj, pose, [float(g)], S["z"], [S["cad_of"](sp, g, dc)], ([ld.step(want, sp)] if ld else []), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - S["xm"]) / S["xs"]
+        x = (np.concatenate([traj, pose, [float(g)], S["z"], [S["cad_of"](sp, g, dc)], ([ld.step(want, sp, phase)] if ld else []), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - S["xm"]) / S["xs"]
         with torch.no_grad():
             o, h = net.step(torch.from_numpy(x)[None], h)
         y = o[0].numpy() * S["ys"] + S["ym"]

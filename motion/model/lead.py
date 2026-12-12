@@ -5,7 +5,7 @@
   同一段里，未来路线只保留沿前进方向的位移（features.extract）；过了这一段，用 15 帧线性恢复。
 """
 from __future__ import annotations
-import os, sys
+import os, sys, math
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -41,7 +41,21 @@ class Lead:
     def __init__(self, foot=1.0, standing=True):
         self.foot = float(foot); self.on = bool(standing)
 
-    def step(self, want, sp):
+    def step(self, want, sp, phase=None):
         if self.on and want > 1e-6 and sp >= 0.7 * want: self.on = False
         elif not self.on and want <= 1e-6 and sp < V_STOP: self.on = True
         return self.foot if self.on else 0.0
+
+
+class AutoLead(Lead):
+    """实验 017 的运行时规则：站着等指令的时候，按当前的步伐周期决定给哪只脚（周期在 130 到 280 度之间给右脚，其余给左脚）；
+    收到要走的指令后不再改，速度到目标的 70% 归零。log 记下每一帧给出的值。"""
+    LO, HI = 130.0, 280.0
+
+    def __init__(self):
+        super().__init__(1.0, True); self.log = []
+
+    def step(self, want, sp, phase=None):
+        if self.on and want <= 1e-6 and phase is not None:
+            self.foot = -1.0 if self.LO <= math.degrees(phase) % 360.0 < self.HI else 1.0
+        v = super().step(want, sp); self.log.append(v); return v
