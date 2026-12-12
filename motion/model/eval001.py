@@ -42,15 +42,17 @@ def load(run, dataset="dataset/locomotion2.npz"):
     c = P[st[names.index("5_01")]:st[names.index("5_01") + 1]]; canon = ck["bone_len"]
     c = F.project(c, parents, canon); c[:, :, 1] -= np.percentile(c[:, [4, 8], 1], 2)
     x0, _ = F.extract(c); r0, y0 = F.root_traj(c)
+    cm = F.mirror(c, d["mirror"]); xm0, _ = F.extract(cm); rm0, ym0 = F.root_traj(cm)      # 左右镜像的起始状态（实验 016）
     z = (np.array([2.0, 25.0]) - ss[0, 0]) / ss[0, 1]
-    return dict(net=net, xm=xm, xs=xs, ym=ym, ys=ys, parents=parents, canon=canon, x0=x0, r0=r0, y0=y0, z=z, cad_of=cad_of, lead=bool(F.D_LEAD))
+    return dict(net=net, xm=xm, xs=xs, ym=ym, ys=ys, parents=parents, canon=canon, x0=x0, r0=r0, y0=y0, z=z, cad_of=cad_of, lead=bool(F.D_LEAD), mir=dict(x0=xm0, r0=rm0, y0=ym0))
 
 
-def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=None, t_off=None, plan=None, sched=None, lead=1.0):
+def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=None, t_off=None, plan=None, sched=None, lead=1.0, start=None):
     """先站 t_on 秒，再按 (速度, 相对身体的移动方向) 走；给了 t_off 就在那一刻把指令速度设回 0。push = (时刻秒, 局部方向, Δv)。返回 帧、着地概率、(根x, 根z, 朝向)。
     plan = None：原来的规则；plan = plan.NEW 这样的字典：新规则（见 plan.py）。
     sched = [(时刻秒, 速度, 移动方向, 步态, 方向类), ...]：中途换移动方向；身体朝向的指令始终是起始朝向。"""
     net, parents, canon = S["net"], S["parents"], S["canon"]
+    if start == "mirror": S = {**S, **S["mir"]}      # 从左右镜像的站姿和周期开始（实验 016）
     PS = slice(F.D_TRAJ, F.D_TRAJ + F.D_POSE); t0 = 20
     root = S["r0"][t0].copy(); yaw = yaw0 = float(S["y0"][t0])
     hist = [(S["r0"][k].copy(), float(S["y0"][k])) for k in range(t0 - 15, t0 + 1)]

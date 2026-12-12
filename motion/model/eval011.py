@@ -76,13 +76,16 @@ def real(half):
     return out
 
 
+MATCH = False      # 实验 016：指定右脚时从左右镜像的站姿和周期开始（只对有“先迈哪只脚”输入的模型起作用）
+
+
 def model(run):
     import eval001 as E
     S = E.load(run); out = []
     for name, v, g in SCEN:
         for k_, ton in enumerate(T_ON):
             foot = 1.0 if k_ % 2 == 0 else -1.0      # 有“先迈哪只脚”输入的模型：轮流指定左、右；没有这个输入的模型不受影响
-            A, cons, roots, dvec = E.rollout(S, float(ton) + AFTER, v, (0, 1), g, 0, t_on=float(ton), lead=foot); pv, fv = speeds(A); i0 = int(ton * FPS)
+            A, cons, roots, dvec = E.rollout(S, float(ton) + AFTER, v, (0, 1), g, 0, t_on=float(ton), lead=foot, start=("mirror" if MATCH and S.get("lead") and foot < 0 else None)); pv, fv = speeds(A); i0 = int(ton * FPS)
             es = [e for e in onsets(pv) if e >= i0 - 5]; r = start_at(A, pv, fv, es[0]) if es else None
             row = dict(scen=name, cmd=v, started=bool(r), before=float(pv[i0 - 30:i0].mean()), end_speed=float(np.median(pv[-30:])))
             if r: row.update(r, lag=(r["tf"] - i0) / FPS, t_cmd=(r["t70"] - i0) / FPS, obey=(bool((r["swing"] == 0) == (foot > 0)) if S.get("lead") else None))
