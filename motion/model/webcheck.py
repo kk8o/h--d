@@ -1,0 +1,35 @@
+"""核对浏览器运行脚本（viewer/runtime.js）与 Python（eval001.rollout）逐帧一致：这里把 Python 的结果写成 json，model/webcheck.js 用同样的指令重跑并比较。
+
+用法: python model/webcheck.py runs/e015_s2 out.json   然后   node model/webcheck.js <导出目录> out.json
+"""
+from __future__ import annotations
+import sys, os, json
+import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import eval001 as E, lead as LDM
+from plan import NEW
+
+# (名字, 秒, sched [(时刻, 速度, 步态)], 路线规则 新/旧, 两条规则开关)
+CASES = [
+    ("站 1 秒后走 1.3", 6, [(1, 1.3, 0)], 1, 1),
+    ("站 1 秒后慢走 0.6", 6, [(1, 0.6, 0)], 1, 1),
+    ("站 1 秒后跑 3.5", 7, [(1, 3.5, 1)], 1, 1),
+    ("走、停、站 4 秒、再走", 14, [(1, 1.3, 0), (5, 0.0, 0), (10.3, 1.3, 0)], 1, 1),
+    ("跑、停、再跑", 16, [(1, 3.5, 1), (6, 0.0, 1), (10.7, 3.5, 1)], 1, 1),
+    ("站 1 秒后走 1.3（旧路线规则）", 6, [(1, 1.3, 0)], 0, 1),
+    ("站 1 秒后跑 3.5（规则关）", 7, [(1, 3.5, 1)], 1, 0),
+]
+
+
+def main():
+    S = E.load(sys.argv[1]); out = []
+    for name, sec, sched, plan, rules in CASES:
+        LDM.RULES = bool(rules) and S["lead"]
+        A, cons, roots, _ = E.rollout(S, sec, sched=[(t, v, (0, 1), g, 0) for t, v, g in sched], plan=NEW if plan else None)
+        out.append(dict(name=name, sec=sec, sched=sched, plan=plan, rules=rules, frames=np.round(A, 6).reshape(len(A), -1).tolist(), yaw=roots[:, 2].tolist()))
+    json.dump(out, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)
+    print("已写入", sys.argv[2])
+
+
+if __name__ == "__main__":
+    main()

@@ -18,6 +18,7 @@ def main():
     ap.add_argument("--bits", type=int, default=8, help="8 = 量化（体积约四分之一，评测无差别）；32 = 原始 float32")
     a = ap.parse_args()
     ck = torch.load(os.path.join(a.run, "model.pt"), weights_only=False)
+    F.set_lead(int(ck.get("lead", 0)))      # 实验 015 的模型多一个输入
     assert ck["d_in"] == F.D_IN
     order = ["enc.0.weight", "enc.0.bias"]
     for l in (0, 1): order += [f"gru.weight_ih_l{l}", f"gru.weight_hh_l{l}", f"gru.bias_ih_l{l}", f"gru.bias_hh_l{l}"]
@@ -64,7 +65,7 @@ def main():
         bone_len=fl(canon), parents=[int(v) for v in d["parents"]], joints=[str(n) for n in d["joints"]] if "joints" in d else None,
         init=dict(pose=fl(x0[t0, PS]), phase=math.atan2(float(x0[t0, -2]), float(x0[t0, -1])),
                   hist=[[float(r0[k, 0]), float(r0[k, 1]), float(y0[k])] for k in range(t0 - 15, t0 + 1)]),
-        **extra,
+        **({"lead": 1} if F.D_LEAD else {}), **extra,
     )
     json.dump(meta, open(os.path.join(a.out, "model.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print("已导出", round(nbytes / 1e6, 2), "MB，", a.bits, "位；来源", a.run)

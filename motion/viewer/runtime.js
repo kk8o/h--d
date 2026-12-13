@@ -162,6 +162,11 @@
     }
   }
 
+  // 实验 015 的模型多一个输入"起步先迈哪只脚"，配两条运行时规则（与 model/lead.py、model/eval001.py 的 rollout 一一对应）：
+  //   1. 站着等指令时按步伐周期给脚（周期在 130 到 280 度之间给右脚 −1，其余给左脚 +1）；收到指令后不改，规划速度到目标的 70% 归零
+  //   2. 从站定收到跑的指令：先当成走 1.3 米/秒起步，规划速度到 0.91 米/秒再改回跑
+  const LEAD_LO = 130, LEAD_HI = 280, WALK_FIRST = 1.3, V_STOP = 0.15;
+
   class Motion {
     constructor(meta, buf) {
       this.m = meta; this.net = new Net(meta, buf); this.lock = new FootLock();
@@ -178,6 +183,7 @@
       const last = this.hist[this.hist.length - 1];
       this.root = [last[0], last[1]]; this.yaw = last[2]; this.yaw0 = this.yaw;
       this.sp = speed; this.planner = null; this.fut = null; this.gait = 0; this.cad = 0; this.speed = 0; this.vel = [0, 0]; this.dc = 0;
+      this.lead = { foot: 1, on: speed <= 1e-6, val: 0 }; this.wf = true;        // 只有带"先迈脚"输入的模型（meta.lead）用；this.rules = false 关掉两条规则（固定给左脚、不先走）
     }
     // dc 方向类：0 向前、1 后退、2 侧向。没有这个方向的曲线（旧模型，或数据太少）就退回向前的曲线
     cadOf(v, g, dc = 0) {
@@ -190,11 +196,18 @@
       const m = this.m, fps = m.fps, DP = m.d_pose, DT = m.d_traj, NJ = m.n_j, NF = this.NF;
       const th = cmd.heading, yaw = this.yaw, x = this.x;
       let dv, dc = 0;
+      let want = cmd.speed, wfa = false;                                          // want：这一帧实际下达的速度（规则 2 会把"跑"暂时换成走）
+      if (m.lead && this.rules !== false) {
+        if (want <= 1e-6 && this.sp < V_STOP) this.wf = true;
+        if (this.wf && (cmd.gait != null ? cmd.gait === 1 : want > 2.2) && want > WALK_FIRST) {
+          if (this.sp >= 0.7 * WALK_FIRST) this.wf = false; else { want = WALK_FIRST; wfa = true; }
+        }
+      }
       let fw = null;                                                              // 新路线规则给出的未来位移（世界）；没有就按当前速度匀速外推
       if (this.plan) {                                                            // this.plan = MotionRT.PLAN_NEW 打开新路线规则；默认是原来的规则
         if (!this.planner) this.planner = new Planner(this.plan, m.future, fps, this.vel);
         const P = this.planner, md = cmd.move == null ? th : cmd.move;
-        fw = P.step([Math.sin(md) * cmd.speed, Math.cos(md) * cmd.speed], cmd.move == null);
+        fw = P.step([Math.sin(md) * want, Math.cos(md) * want], cmd.move == null);
         this.vel = P.v.slice(); this.sp = Math.hypot(P.v[0], P.v[1]);
         if (cmd.move == null) dv = [Math.sin(th), Math.cos(th)];
         else {
@@ -202,11 +215,11 @@
           const fwd = dv[0] * Math.sin(th) + dv[1] * Math.cos(th); dc = fwd > 0.7071 ? 0 : (fwd < -0.7071 ? 1 : 2);
         }
       } else if (cmd.move == null) {
-        this.sp += clamp(cmd.speed - this.sp, -4.0 / fps, 1.5 / fps);             // 速度不能瞬间跳变
+        this.sp += clamp(want - this.sp, -4.0 / fps, 1.5 / fps);             // 速度不能瞬间跳变
         dv = [Math.sin(th), Math.cos(th)]; this.vel = [dv[0] * this.sp, dv[1] * this.sp];
       } else {                                                                    // 移动方向与朝向分开：速度按向量渐变，换方向时先减速再加速
-        const tx = Math.sin(cmd.move) * cmd.speed, tz = Math.cos(cmd.move) * cmd.speed, v = this.vel;
-        const ex = tx - v[0], ez = tz - v[1], e = Math.hypot(ex, ez), lim = (cmd.speed < this.sp ? 4.0 : 1.5) / fps, s = e > lim ? lim / e : 1;
+        const tx = Math.sin(cmd.move) * want, tz = Math.cos(cmd.move) * want, v = this.vel;
+        const ex = tx - v[0], ez = tz - v[1], e = Math.hypot(ex, ez), lim = (want < this.sp ? 4.0 : 1.5) / fps, s = e > lim ? lim / e : 1;
         v[0] += ex * s; v[1] += ez * s; this.sp = Math.hypot(v[0], v[1]);
         dv = this.sp > 1e-6 ? [v[0] / this.sp, v[1] / this.sp] : [Math.sin(cmd.move), Math.cos(cmd.move)];
         const fwd = dv[0] * Math.sin(th) + dv[1] * Math.cos(th);                  // 移动方向在"指令朝向"上的分量
@@ -227,12 +240,19 @@
       let k = 0;
       for (const q of past.concat(fut)) for (const v of q) x[k++] = v;
       for (let i = 0; i < DP; i++) x[k++] = this.pose[i];
-      const gait = cmd.gait != null ? (sp > 1e-6 ? cmd.gait : 0) : (sp > 2.2 ? 1 : 0);
+      const gait = cmd.gait != null ? (sp > 1e-6 ? (wfa ? 0 : cmd.gait) : 0) : (sp > 2.2 ? 1 : 0);
       const cad = cmd.cadence != null ? cmd.cadence : this.cadOf(sp, gait, dc) * (cmd.cadScale || 1);
       x[k++] = gait;
       x[k++] = ((cmd.lean != null ? cmd.lean : 2.0) - m.style_mean[0]) / m.style_std[0];
       x[k++] = ((cmd.swing != null ? cmd.swing : 25.0) - m.style_mean[1]) / m.style_std[1];
-      x[k++] = cad; x[k++] = Math.sin(this.phase); x[k++] = Math.cos(this.phase);
+      x[k++] = cad;
+      if (m.lead) {
+        const L = this.lead;
+        if (this.rules !== false && L.on && want <= 1e-6) { const deg = ((this.phase * 180 / Math.PI) % 360 + 360) % 360; L.foot = deg >= LEAD_LO && deg < LEAD_HI ? -1 : 1; }
+        if (L.on && want > 1e-6 && sp >= 0.7 * want) L.on = false; else if (!L.on && want <= 1e-6 && sp < V_STOP) L.on = true;
+        x[k++] = L.val = L.on ? L.foot : 0;
+      }
+      x[k++] = Math.sin(this.phase); x[k++] = Math.cos(this.phase);
       for (let i = 0; i < m.d_in; i++) x[i] = (x[i] - m.x_mean[i]) / m.x_std[i];
       const o = this.net.step(x), y = new Float64Array(m.d_out);
       for (let i = 0; i < m.d_out; i++) y[i] = o[i] * m.y_std[i] + m.y_mean[i];
