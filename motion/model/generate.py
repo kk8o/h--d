@@ -58,7 +58,7 @@ def main():
     ap.add_argument("--standlock", type=int, default=1, help="指令速度为零且双脚着地时锁住根位移；评测模型本身的站立漂移时关掉")
     a = ap.parse_args()
     ck = torch.load(os.path.join(a.run, "model.pt"), weights_only=False)
-    F.set_lead(int(ck.get("lead", 0)))
+    F.set_lead(int(ck.get("lead", 0))); F.set_jump(int(ck.get("jump", 0) or 0))
     assert ck.get("d_in") == F.D_IN, "这个模型是旧输入格式，当前代码无法加载"
     ss = ck["style_stats"]
     cc = [c[~np.isnan(c[:, 0])] for c in ck["cad_curve"]]
@@ -113,7 +113,7 @@ def main():
             traj = np.concatenate([np.concatenate([past_p, fp]), np.concatenate([past_d, fd])], 1).reshape(-1)
             gait = 1 if sp > a.run_above else 0
             cad = cad_cmd if cad_cmd is not None else cad_of(sp, gait)
-            x = (np.concatenate([traj, pose, [float(gait)], z_walk, [cad], ([ld.step(sp_want, sp, phase)] if ld else []), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - xm) / xs
+            x = (np.concatenate([traj, pose, [float(gait)], z_walk, [cad], ([ld.step(sp_want, sp, phase)] if ld else []), [0.0] * F.D_JUMP, [math.sin(phase), math.cos(phase)]]).astype(np.float32) - xm) / xs
             with torch.no_grad():
                 o, h = net.step(torch.from_numpy(x)[None], h)
             y = o[0].numpy() * ys + ym

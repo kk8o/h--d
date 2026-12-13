@@ -31,10 +31,13 @@ def build(dataset, val_frac=0.06, seed=0):
     cw = d["weight"] if "weight" in d else np.where(gaits > 0, 8.0, 1.0)      # 每个片段被抽到的权重
     kind = d["kind"] if "kind" in d else np.zeros(len(gaits), int)             # 0 向前，1 后退，2 侧向，3 原地
     n_base = int(d["n_base"]) if "n_base" in d else len(gaits)
-    canon = F.canon_lengths(P, d["parents"], mir)      # 所有片段统一成同一副骨架
+    n_all = int(d["n3"]) if "n3" in d else len(gaits)      # 实验 020：这之后的片段是"站着起跳"（kind 4）；没开 --jump 时不用它们，结果与 locomotion3 相同
+    jev = d["jump_ev"] if "jump_ev" in d else None; n_use = len(gaits) if F.D_JUMP else n_all
+    gaits, kind, cw = gaits[:n_use], kind[:n_use], cw[:n_use]
+    canon = F.canon_lengths(P[:st[n_all]], d["parents"], mir)      # 所有片段统一成同一副骨架（标准骨长只用走跑片段算，加了跳也不变）
     rng = np.random.default_rng(seed)
     clips = []
-    for i in range(len(gaits)):
+    for i in range(n_use):
         c = F.project(P[st[i]:st[i + 1]], d["parents"], canon)
         c[:, :, 1] -= np.percentile(c[:, [4, 8], 1], 2)   # 骨长变了，重新对齐地面
         clips.append(c)
@@ -43,10 +46,19 @@ def build(dataset, val_frac=0.06, seed=0):
     # 只用向前走/跑的片段算：加入后退、侧走之后，旋钮的含义和以前保持一致
     sstat = {g: (sty[(gaits == g) & (kind == 0)].mean(0), sty[(gaits == g) & (kind == 0)].std(0)) for g in (0, 1)}
     val = set(rng.choice(n_base, int(n_base * val_frac), replace=False).tolist())      # 原有片段的验证集划分不变
-    if n_base < len(gaits): val |= set((n_base + rng.choice(len(gaits) - n_base, max(1, int((len(gaits) - n_base) * val_frac)), replace=False)).tolist())
-    parts = {"train": ([], [], [], [], []), "val": ([], [], [], [], [])}
-    for i in range(len(gaits)):
+    if n_base < n_all: val |= set((n_base + rng.choice(n_all - n_base, max(1, int((n_all - n_base) * val_frac)), replace=False)).tolist())
+    if n_use > n_all: val |= set((n_all + np.random.default_rng(seed + 1).choice(n_use - n_all, max(1, int((n_use - n_all) * val_frac)), replace=False)).tolist())      # 跳的片段单独抽验证集，原来的划分不变
+    parts = {"train": ([], [], [], [], []), "val": ([], [], [], [], [])}; isj = {"train": [], "val": []}; rj = np.random.default_rng(20); jst = []
+    for i in range(n_use):
         c = clips[i]; g_ = int(gaits[i]); z_ = (sty[i] - sstat[g_][0]) / sstat[g_][1]
+        if i >= n_all:      # 一次站着起跳：体态旋钮取平均值；周期在落地前固定，取 3 个随机值各做一份（站着的时候周期可以停在任何值）
+            o_, a_, b_ = (int(v) for v in jev[i]); e_ = min(b_ + F.JUMP_REC, len(c) - 1)
+            if i not in val: jst.append(((a_ - o_) / F.FPS, (b_ - a_) / F.FPS, float(c[b_, 0, 1] - c[a_, 0, 1]), float(np.linalg.norm(c[e_, 0, [0, 2]] - c[o_, 0, [0, 2]]))))
+            for clip in (c, F.mirror(c, mir)):
+                for ph0 in rj.uniform(0, 2 * np.pi, 3):
+                    x, y = F.extract(clip, 0, (0.0, 0.0), jump=(o_, a_, b_), phase0=float(ph0)); k_ = "val" if i in val else "train"
+                    xs, ys, lens, gs, vs = parts[k_]; xs.append(x); ys.append(y); lens.append(len(x)); gs.append(0); vs.append(float(cw[i])); isj[k_].append(np.ones(len(x), bool))
+            continue
         lab = LD.labels(c) if F.D_LEAD else None; n_lead = (n_lead if i else 0) + (lab[3] if lab else 0)
         for clip, lb in ((c, lab), (F.mirror(c, mir), LD.mirrored(lab) if lab else None)):
             r = F.extract(clip, g_, z_, side=(kind[i] == 2), lead=lb[:3] if lb else None)
@@ -54,11 +66,14 @@ def build(dataset, val_frac=0.06, seed=0):
             x, y = r
             xs, ys, lens, gs, vs = parts["val" if i in val else "train"]
             xs.append(x); ys.append(y); lens.append(len(x)); gs.append(int(gaits[i]))
-            vs.append(float(cw[i]))
+            vs.append(float(cw[i])); isj["val" if i in val else "train"].append(np.zeros(len(x), bool))
     out = {k: (np.concatenate(v[0]), np.concatenate(v[1]), np.array(v[2]), np.array(v[3]), np.array(v[4])) for k, v in parts.items()}
     # 各速度下"匀速直行"的典型步频，生成时作为默认值
     CC = F.D_TRAJ + F.D_POSE + F.D_GAIT + F.D_STYLE
-    X, Y = out["train"][0], out["train"][1]; gcol = X[:, F.D_TRAJ + F.D_POSE]
+    nj_ = ~np.concatenate(isj["train"]); X, Y = out["train"][0][nj_], out["train"][1][nj_]; gcol = X[:, F.D_TRAJ + F.D_POSE]      # 默认步频只用走跑的帧算
+    if jst:
+        jst = np.array(jst); out["jump_stats"] = dict(tp=float(np.median(jst[:, 0])), tf=float(np.median(jst[:, 1])), dy=float(np.median(jst[:, 2])), d=float(np.median(jst[:, 3])), n=len(jst))
+        fr = np.concatenate(isj["train"]); print(f"站着起跳：训练 {len(jst)} 次（每次 6 份：左右镜像 × 3 个周期值），占训练帧的 {100 * fr.mean():.1f}%；中位 预备 {out['jump_stats']['tp']:.2f} 秒 腾空 {out['jump_stats']['tf']:.2f} 秒 落地比离地 {out['jump_stats']['dy']:+.3f} 米 总位移 {out['jump_stats']['d']:.2f} 米", flush=True)
     k = np.ones(15) / 15
     spd = np.convolve(np.linalg.norm(Y[:, F.D_POSE:F.D_POSE + 2], axis=1) * F.FPS, k, "same")
     turn = np.abs(np.convolve(Y[:, F.D_POSE + 2] * F.FPS, k, "same"))      # 先平均再取绝对值：跑步时躯干左右扭动不算转弯
@@ -126,13 +141,14 @@ def main():
     ap.add_argument("--ctrl_sigma", type=float, default=0.0, help="未来路线改用更强的平滑（帧）；0 表示不改")
     ap.add_argument("--self_past", type=int, default=0, help="自己接自己的时候，输入里“过去走过的路”也用模型自己走出来的（与生成时一致）；默认仍用真实数据的")
     ap.add_argument("--data_w", type=float, default=1.0, help="向真实数据学的损失权重；蒸馏时可调低")
+    ap.add_argument("--jump", type=int, default=0, help="实验 020：多四个输入“跳”，并用上数据集里站着起跳的片段（见 features.jump_cols）")
     ap.add_argument("--lead", type=int, default=0, help="实验 015：多一个输入“起步先迈哪只脚”，同时起步段的未来路线只保留沿前进方向的位移（见 lead.py）")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     torch.manual_seed(a.seed)        # 只影响网络初始值和抽样顺序；验证集划分固定不变
 
-    F.CTRL_SIGMA = a.ctrl_sigma or None; F.set_lead(a.lead)
+    F.CTRL_SIGMA = a.ctrl_sigma or None; F.set_lead(a.lead); F.set_jump(a.jump)
     data = build(a.dataset)
     Xtr, Ytr, ltr, gtr, vtr = data["train"]; Xva, Yva, lva, gva, vva = data["val"]
     C0, C1 = F.D_POSE + F.D_ROOT, F.D_POSE + F.D_ROOT + F.D_CONTACT      # 着地标签所在的列
@@ -318,7 +334,7 @@ def main():
             print(f"步 {step:6d} 自接概率 {p_self:.2f} 训练 {m.item():.4f} | 验证(给标准答案) {ev['给标准答案'][0]:.4f} "
                   f"验证(自己接自己) {ev['自己接自己'][0]:.4f} | {time.time()-t0:.0f} 秒", flush=True)
     torch.save({"state": net.state_dict(), "hidden": a.hidden, "x_mean": x_mean, "x_std": x_std,
-                "y_mean": y_mean, "y_std": y_std, "params": n_par, "d_in": F.D_IN, "style_stats": data["style_stats"], "bone_len": data["bone_len"], "cad_curve": data["cad_curve"], "cad_curve_dir": data["cad_curve_dir"], "ctrl_sigma": a.ctrl_sigma, "self_past": a.self_past, "lead": a.lead}, os.path.join(a.out, "model.pt"))
+                "y_mean": y_mean, "y_std": y_std, "params": n_par, "d_in": F.D_IN, "style_stats": data["style_stats"], "bone_len": data["bone_len"], "cad_curve": data["cad_curve"], "cad_curve_dir": data["cad_curve_dir"], "ctrl_sigma": a.ctrl_sigma, "self_past": a.self_past, "lead": a.lead, "jump": a.jump, "jump_stats": data.get("jump_stats")}, os.path.join(a.out, "model.pt"))
     json.dump(log, open(os.path.join(a.out, "log.json"), "w"), indent=1)
     print("已保存", os.path.join(a.out, "model.pt"), flush=True)
 

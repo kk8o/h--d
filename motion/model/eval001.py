@@ -19,6 +19,7 @@ from plan import Planner
 from lead import Lead
 import lead as LDM
 
+GRAV = 9.81
 TAU_PUSH = 0.25
 # 局部坐标：+x 是角色的左手边，+z 是前
 SKILLS = [("后退走", 0.6, (0, -1), 0, 1), ("后退跑", 0.9, (0, -1), 1, 1), ("侧走", 0.4, (1, 0), 0, 2), ("侧跑", 1.0, (1, 0), 1, 2)]   # 名字, 速度, 方向, 步态, 方向类
@@ -36,7 +37,7 @@ def load(run, dataset="dataset/locomotion2.npz"):
         c = c[~np.isnan(c[:, 0])]
         if len(c) < 2: c = ck["cad_curve"][g]; c = c[~np.isnan(c[:, 0])]      # 没学过这个方向：退回向前的曲线
         return float(np.interp(v, c[:, 0], c[:, 1])) * (0.9 if (g and dc == 0) else 1.0)
-    F.set_lead(int(ck.get("lead", 0)))      # 实验 015 的模型多一个输入
+    F.set_lead(int(ck.get("lead", 0))); F.set_jump(int(ck.get("jump", 0) or 0))      # 实验 015、020 的模型多几个输入
     net = Net(ck["hidden"]); net.load_state_dict(ck["state"]); net.eval()
     xm, xs, ym, ys = (ck[k].astype(np.float32) for k in ("x_mean", "x_std", "y_mean", "y_std"))
     d = np.load(dataset); P, st, names, parents = d["pos"], d["starts"], list(d["names"]), d["parents"]
@@ -45,13 +46,15 @@ def load(run, dataset="dataset/locomotion2.npz"):
     x0, _ = F.extract(c); r0, y0 = F.root_traj(c)
     cm = F.mirror(c, d["mirror"]); xm0, _ = F.extract(cm); rm0, ym0 = F.root_traj(cm)      # 左右镜像的起始状态（实验 016）
     z = (np.array([2.0, 25.0]) - ss[0, 0]) / ss[0, 1]
-    return dict(net=net, xm=xm, xs=xs, ym=ym, ys=ys, parents=parents, canon=canon, x0=x0, r0=r0, y0=y0, z=z, cad_of=cad_of, lead=bool(F.D_LEAD), mir=dict(x0=xm0, r0=rm0, y0=ym0))
+    return dict(net=net, xm=xm, xs=xs, ym=ym, ys=ys, parents=parents, canon=canon, x0=x0, r0=r0, y0=y0, z=z, cad_of=cad_of, lead=bool(F.D_LEAD), jump=bool(F.D_JUMP), jstats=ck.get("jump_stats"), ctrl_sigma=ck.get("ctrl_sigma") or None, mir=dict(x0=xm0, r0=rm0, y0=ym0))
 
 
-def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=None, t_off=None, plan=None, sched=None, lead=1.0, start=None, walk_first=None):
+def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=None, t_off=None, plan=None, sched=None, lead=1.0, start=None, walk_first=None, jump=None):
     """先站 t_on 秒，再按 (速度, 相对身体的移动方向) 走；给了 t_off 就在那一刻把指令速度设回 0。push = (时刻秒, 局部方向, Δv)。返回 帧、着地概率、(根x, 根z, 朝向)。
     plan = None：原来的规则；plan = plan.NEW 这样的字典：新规则（见 plan.py）。
-    sched = [(时刻秒, 速度, 移动方向, 步态, 方向类), ...]：中途换移动方向；身体朝向的指令始终是起始朝向。"""
+    sched = [(时刻秒, 速度, 移动方向, 步态, 方向类), ...]：中途换移动方向；身体朝向的指令始终是起始朝向。
+    jump = dict(t=按键时刻秒, tf=腾空秒, tp=预备秒, d=水平总位移米, air="model" 或 "engine")：站着起跳（实验 020，只有带这组输入的模型用）。
+      air="engine"：腾空期间骨盆高度按抛物线走（由腾空时长和重力定），模型只管姿态。"""
     net, parents, canon = S["net"], S["parents"], S["canon"]
     if LDM.RULES: lead, start, walk_first = LDM.AutoLead(), None, LDM.WALK_FIRST      # 实验 019：两条运行时规则
     if start == "mirror": S = {**S, **S["mir"]}      # 从左右镜像的站姿和周期开始（实验 016）
@@ -65,6 +68,10 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
     ip = int(push[0] * F.FPS) if push else -1; wf = True
     pl = Planner(plan, F.FUTURE) if plan is not None else None
     ld = (lead if isinstance(lead, Lead) else Lead(lead)) if S.get("lead") else None      # 先迈哪只脚（只有带这个输入的模型用）；也可以直接给一个 Lead 对象
+    JP = None
+    if jump is not None and S.get("jump"):
+        js = S["jstats"]; jo = int(round(jump["t"] * F.FPS)); ja = jo + int(round((jump.get("tp") or js["tp"]) * F.FPS)); jb = ja + int(round((jump.get("tf") or js["tf"]) * F.FPS))
+        JP = F.jump_path(int(seconds * F.FPS), ja, jb, dvec * jump.get("d", 0.0), S["ctrl_sigma"]); ya = None
     for i in range(int(seconds * F.FPS)):
         want = speed if i / F.FPS >= t_on and (t_off is None or i / F.FPS < t_off) else 0.0
         if sched is not None:
@@ -85,13 +92,15 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
         past_d = np.stack([[math.sin(hist[o - 1][1] - yaw), math.cos(hist[o - 1][1] - yaw)] for o in F.PAST])
         fp = F.to_local(dvec[None] * sp * TAU[:, None], yaw) if pl is None else F.to_local(fut_w, yaw)
         fd = np.tile([math.sin(yaw0 - yaw), math.cos(yaw0 - yaw)], (NF, 1))
+        jin = JP is not None and jo <= i <= jb + F.JUMP_REC      # 正在跳（从按键到落地后 0.5 秒）
+        if JP is not None and jo <= i <= jb + F.JUMP_REC + 45: fp = F.to_local(JP[i + 120 + np.array(F.FUTURE)] - JP[i + 120], yaw)      # 跳的路线：与训练时同一个函数
         if fut_pred is not None:
             pp, pd = fut_pred[:, :2], fut_pred[:, 2:]
             fp = pp + (fp - pp) * W_POS[:, None]; fd = pd + (fd - pd) * W_DIR[:, None]
             fd /= np.linalg.norm(fd, axis=1, keepdims=True) + 1e-8
         traj = np.concatenate([np.concatenate([past_p, fp]), np.concatenate([past_d, fd])], 1).reshape(-1)
         g = (0 if wfa else gait) if sp > 1e-6 else 0
-        x = (np.concatenate([traj, pose, [float(g)], S["z"], [S["cad_of"](sp, g, dc)], ([ld.step(want, sp, phase)] if ld else []), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - S["xm"]) / S["xs"]
+        x = (np.concatenate([traj, pose, [float(g)], S["z"], [S["cad_of"](sp, g, dc)], ([(0.0 if jin else 1.0) * ld.step(want, sp, phase)] if ld else []), (list(F.jump_cols(i, jo, ja, jb)) if JP is not None else [0.0] * F.D_JUMP), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - S["xm"]) / S["xs"]
         with torch.no_grad():
             o, h = net.step(torch.from_numpy(x)[None], h)
         y = o[0].numpy() * S["ys"] + S["ym"]
@@ -104,6 +113,12 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
         hist.append((root.copy(), yaw)); hist = hist[-16:]
         lp = F.project(pose[:F.N_J * 3].reshape(F.N_J, 3), parents, canon)
         pose = np.concatenate([lp.reshape(-1), pose[F.N_J * 3:]])
+        if JP is not None and jump.get("air") == "engine":      # 这一步输出的是第 i+1 帧
+            if i + 1 == ja: ya = float(lp[0, 1])
+            elif ja < i + 1 <= jb:
+                tf_ = (jb - ja) / F.FPS; v0 = 0.5 * GRAV * tf_ + js["dy"] / tf_; hgt = lambda u: ya + v0 * u - 0.5 * GRAV * u * u; u1 = (i + 1 - ja) / F.FPS
+                dy_ = hgt(u1) - lp[0, 1]; dvy = (hgt(u1) - hgt(u1 - 1 / F.FPS)) * F.FPS - pose[F.N_J * 3 + 1]
+                lp = lp + np.array([0.0, dy_, 0.0]); pose = pose.copy(); pose[1:F.N_J * 3:3] += dy_; pose[F.N_J * 3 + 1::3] += dvy
         wxz = F.to_world(lp[:, [0, 2]], yaw)
         frames.append(np.stack([wxz[:, 0] + root[0], lp[:, 1], wxz[:, 1] + root[1]], 1)); cons.append(con); roots.append(np.r_[root, yaw])
     return np.array(frames), np.array(cons), np.array(roots), dvec

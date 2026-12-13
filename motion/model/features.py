@@ -21,13 +21,36 @@ D_GAIT = 1          # 步态开关：0 走，1 跑
 D_STYLE = 2         # 体态旋钮：躯干前倾角、摆臂幅度（按同步态人群标准化后的值）
 D_CAD = 1                             # 步频（步/秒）：同一速度下步子可大可小，必须明说
 D_LEAD = 0                             # 实验 015：多一个输入"起步先迈哪只脚"（+1 左，−1 右，0 不在起步）；默认没有这一列
+D_JUMP = 0                             # 实验 020：四个输入"跳"（预备进度、腾空进度、落地恢复进度、腾空时长）；默认没有
 D_IN, D_OUT = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_PHASE, D_POSE + D_ROOT + D_CONTACT + D_FUT + 1
+JUMP_REC = 15                          # 落地后的恢复段固定算 0.5 秒
 
 
 def set_lead(n):
     """打开/关闭"先迈哪只脚"这一列（放在步频之后、周期之前，其余各列的位置不变）。"""
     global D_LEAD, D_IN
-    D_LEAD = int(n); D_IN = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_LEAD + D_PHASE
+    D_LEAD = int(n); D_IN = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_LEAD + D_JUMP + D_PHASE
+
+
+def set_jump(n):
+    """打开/关闭"跳"的四列（放在"先迈脚"之后、周期之前，其余各列的位置不变）。"""
+    global D_JUMP, D_IN
+    D_JUMP = 4 if n else 0; D_IN = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_LEAD + D_JUMP + D_PHASE
+
+
+def jump_cols(t, o, a, b):
+    """第 t 帧的四列。o 预备开始（按键那一帧），a 第一个腾空帧，b 落地帧。事件之外全是 0；事件之内最后一列是腾空时长（秒），所以它也是"正在跳"的标志。"""
+    t = np.asarray(t, float); on = (t >= o) & (t <= b + JUMP_REC)
+    c = np.stack([np.clip((t - o) / max(a - o, 1), 0, 1), np.clip((t - a) / max(b - a, 1), 0, 1), np.clip((t - b) / JUMP_REC, 0, 1), np.full(t.shape, (b - a) / FPS)], -1)
+    return c * on[..., None]
+
+
+def jump_path(n, a, b, D, sigma=None, lead_in=120):
+    """跳的时候给模型的路线：腾空之前原地不动，腾空期间匀速移动 D（世界，米），落地后不动；再做和训练时相同的平滑。
+    返回 (n + 2 * lead_in, 2)，下标 = 帧号 + lead_in。训练和运行用同一个函数，所以两边给的路线完全相同。"""
+    u = np.arange(-lead_in, n + lead_in, dtype=float)
+    p = np.clip((u - a) / max(b - a, 1), 0, 1)[:, None] * np.asarray(D, float)[None]
+    return _smooth(p, sigma or CTRL_SIGMA or ROOT_SIGMA)
 L_ANK, R_ANK = 3, 7
 ROOT_SIGMA = 6.0                       # 根轨迹平滑（帧）：去掉每一步的晃动，轨迹里不再带步伐节奏
 
@@ -127,13 +150,17 @@ def style_raw(P):
     return np.array([lean, (p2p(z[:, 16] - z[:, 14]) + p2p(z[:, 20] - z[:, 18])) / 2 * 100], np.float32)
 
 
-def extract(P, gait=0, style=(0.0, 0.0), side=False, lead=None):
+def extract(P, gait=0, style=(0.0, 0.0), side=False, lead=None, jump=None, phase0=0.0):
     """P: (T,22,3) -> (x, y)，长度 T-1；片段里迈步事件不足两次时返回 None。
-    lead = (先迈脚 (T,), 权重 (T,), 前进方向 (T,2))，见 lead.py：权重大于 0 的帧，未来路线只保留沿前进方向的位移。"""
+    lead = (先迈脚 (T,), 权重 (T,), 前进方向 (T,2))，见 lead.py：权重大于 0 的帧，未来路线只保留沿前进方向的位移。
+    jump = (o, a, b)：这个片段是一次站着起跳（实验 020）。步伐周期在落地前固定为 phase0；未来路线换成 jump_path 的（按键之前是原地不动）。"""
     T = len(P)
     root, yaw = root_traj(P)
     phase, n_ev = gait_phase(P, yaw, side=side)
-    if n_ev < 2:
+    if jump is not None:
+        o_, a_, b_ = jump; t1 = min(b_ + 5, T - 1)
+        phase = phase0 + (np.maximum.accumulate(np.maximum(phase - phase[t1], 0.0)) if n_ev >= 2 else np.zeros(T)); phase[:t1] = phase0
+    elif n_ev < 2:
         if T < 30 or np.linalg.norm(root[-1] - root[0]) / (T / FPS) > 0.15: return None
         phase = np.zeros(T)      # 原地站着的片段：没有迈步，周期不动
     # 两端按末端速度外推，保证短片段也有完整的轨迹窗口
@@ -164,6 +191,9 @@ def extract(P, gait=0, style=(0.0, 0.0), side=False, lead=None):
         if lead is not None:      # 起步段：未来路线里去掉左右（重心移向支撑脚的那一下不该由路线告诉模型）
             w_, fw_ = lead[1][:, None, None], lead[2][:, None, :]
             disp = disp + w_ * ((disp * fw_).sum(-1, keepdims=True) * fw_ - disp)
+        if jump is not None:
+            e_ = min(b_ + JUMP_REC, T - 1); sp_ = jump_path(T, a_, b_, P[e_, 0, [0, 2]] - P[o_, 0, [0, 2]]); ti = np.arange(T)[:, None] + 120
+            disp = (sp_[ti + np.array(FUTURE)[None]] - sp_[ti]) * (np.arange(T) >= o_)[:, None, None]
         tp[:, -nf_:] = to_local(disp, yaw[:, None])
     dy = yaw_e[idx] - yaw[:, None]
     td = np.stack([np.sin(dy), np.cos(dy)], -1)                              # 朝向
@@ -183,7 +213,8 @@ def extract(P, gait=0, style=(0.0, 0.0), side=False, lead=None):
     dphase = np.diff(phase)[:, None]
     cad = cadence(phase)[:, None]
     ld = [(lead[0][:, None] if lead is not None else np.zeros((T, 1)))] if D_LEAD else []
-    x = np.concatenate([traj, pose, np.full((T, D_GAIT), float(gait)), np.tile(np.asarray(style, np.float32), (T, 1)), cad, *ld, ph_in], 1)[:-1]
+    jp = [(jump_cols(np.arange(T), *jump) if jump is not None else np.zeros((T, 4)))] if D_JUMP else []
+    x = np.concatenate([traj, pose, np.full((T, D_GAIT), float(gait)), np.tile(np.asarray(style, np.float32), (T, 1)), cad, *ld, *jp, ph_in], 1)[:-1]
     y = np.concatenate([pose[1:], droot[:-1], contact[1:], fut[1:], dphase], 1)
     return x.astype(np.float32), y.astype(np.float32)
 
