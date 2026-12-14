@@ -25,14 +25,14 @@ class Net(nn.Module):
         return self.dec(torch.cat([o.squeeze(1), x[:, -F.D_PHASE:]], 1)), h
 
 
-def build(dataset, val_frac=0.06, seed=0):
+def build(dataset, val_frac=0.06, seed=0, jump_clips=True):
     d = np.load(dataset)
     P, st, gaits, mir = d["pos"], d["starts"], d["gaits"], d["mirror"]
     cw = d["weight"] if "weight" in d else np.where(gaits > 0, 8.0, 1.0)      # 每个片段被抽到的权重
     kind = d["kind"] if "kind" in d else np.zeros(len(gaits), int)             # 0 向前，1 后退，2 侧向，3 原地
     n_base = int(d["n_base"]) if "n_base" in d else len(gaits)
     n_all = int(d["n3"]) if "n3" in d else len(gaits)      # 实验 020：这之后的片段是"站着起跳"（kind 4）；没开 --jump 时不用它们，结果与 locomotion3 相同
-    jev = d["jump_ev"] if "jump_ev" in d else None; n_use = len(gaits) if F.D_JUMP else n_all
+    jev = d["jump_ev"] if "jump_ev" in d else None; n_use = len(gaits) if (F.D_JUMP and jump_clips) else n_all      # 实验 021：jump_clips=False 时保留四列输入（全 0）但不用跳的片段
     gaits, kind, cw = gaits[:n_use], kind[:n_use], cw[:n_use]
     canon = F.canon_lengths(P[:st[n_all]], d["parents"], mir)      # 所有片段统一成同一副骨架（标准骨长只用走跑片段算，加了跳也不变）
     rng = np.random.default_rng(seed)
@@ -70,6 +70,7 @@ def build(dataset, val_frac=0.06, seed=0):
     out = {k: (np.concatenate(v[0]), np.concatenate(v[1]), np.array(v[2]), np.array(v[3]), np.array(v[4])) for k, v in parts.items()}
     # 各速度下"匀速直行"的典型步频，生成时作为默认值
     CC = F.D_TRAJ + F.D_POSE + F.D_GAIT + F.D_STYLE
+    out["is_jump"] = np.concatenate(isj["train"])      # 每个训练帧是不是来自跳的片段
     nj_ = ~np.concatenate(isj["train"]); X, Y = out["train"][0][nj_], out["train"][1][nj_]; gcol = X[:, F.D_TRAJ + F.D_POSE]      # 默认步频只用走跑的帧算
     if jst:
         jst = np.array(jst); out["jump_stats"] = dict(tp=float(np.median(jst[:, 0])), tf=float(np.median(jst[:, 1])), dy=float(np.median(jst[:, 2])), d=float(np.median(jst[:, 3])), n=len(jst))
@@ -101,7 +102,7 @@ def build(dataset, val_frac=0.06, seed=0):
             if len(pts) > 1:
                 pts = np.array(pts); pts[:, 1] = np.maximum.accumulate(pts[:, 1]); cdir[g_, dc, :len(pts)] = pts[:12]
     out["cad_curve_dir"] = cdir
-    if F.D_LEAD: print(f"起步标注：{n_lead} 次（加镜像后左右各 {n_lead} 次）；先迈脚这一列非零的帧占训练帧的 {100 * float((out['train'][0][:, -F.D_PHASE - 1] != 0).mean()):.2f}%", flush=True)
+    if F.D_LEAD: print(f"起步标注：{n_lead} 次（加镜像后左右各 {n_lead} 次）；先迈脚这一列非零的帧占训练帧的 {100 * float((out['train'][0][:, -F.D_PHASE - F.D_JUMP - 1] != 0).mean()):.2f}%", flush=True)
     out["bone_len"] = canon; out["style_stats"] = np.stack([np.stack(sstat[0]), np.stack(sstat[1])])   # (步态, 均值/标准差, 2)
     return out
 
@@ -132,6 +133,9 @@ def main():
     ap.add_argument("--skate", type=float, default=0.0, help="着地时脚的世界位移、脚高与真实值的偏差的损失权重（试过 1.0 和 0.3：脚滑只降一点，步幅和速度跟随变差，默认关）")
     ap.add_argument("--lr", type=float, default=1e-3)
     ap.add_argument("--rootrel", type=float, default=0.0, help="根位移的相对误差损失：按当时的真实速度归一，站着不动时的一点漂移也会被重罚")
+    ap.add_argument("--jump_clips", type=int, default=1, help="实验 021：0 = 开着 --jump 的四列输入但不用跳的片段")
+    ap.add_argument("--norm_loco", type=int, default=0, help="实验 021：1 = 输入输出的归一化只用走跑的帧算")
+    ap.add_argument("--stand_boost_jump", type=int, default=1, help="实验 021：0 = 跳的片段里的站立窗口不参加 --stand_boost 的加权")
     ap.add_argument("--stand_boost", type=float, default=1.0, help="平均速度低于 0.15 米/秒的训练窗口被抽到的权重倍数（站立帧只占约百分之四）")
     ap.add_argument("--init", default="", help="从已有模型继续训练（微调）")
     ap.add_argument("--p_self_min", type=float, default=0.0, help="自接概率的下限；微调时设 1")
@@ -149,11 +153,15 @@ def main():
     torch.manual_seed(a.seed)        # 只影响网络初始值和抽样顺序；验证集划分固定不变
 
     F.CTRL_SIGMA = a.ctrl_sigma or None; F.set_lead(a.lead); F.set_jump(a.jump)
-    data = build(a.dataset)
+    data = build(a.dataset, jump_clips=bool(a.jump_clips))
     Xtr, Ytr, ltr, gtr, vtr = data["train"]; Xva, Yva, lva, gva, vva = data["val"]
     C0, C1 = F.D_POSE + F.D_ROOT, F.D_POSE + F.D_ROOT + F.D_CONTACT      # 着地标签所在的列
     x_mean, x_std = Xtr.mean(0), np.maximum(Xtr.std(0), 0.02)
     y_mean, y_std = Ytr.mean(0), np.maximum(Ytr.std(0), 0.02)
+    if a.norm_loco and data["is_jump"].any():      # 实验 021：归一化的均值和尺度只用走跑的帧算（跳的四列输入除外，它们在走跑的帧里恒为 0）
+        lo_ = ~data["is_jump"]; JC = slice(F.D_IN - F.D_PHASE - F.D_JUMP, F.D_IN - F.D_PHASE); keep = (x_mean[JC].copy(), x_std[JC].copy())
+        x_mean, x_std = Xtr[lo_].mean(0), np.maximum(Xtr[lo_].std(0), 0.02); x_mean[JC], x_std[JC] = keep
+        y_mean, y_std = Ytr[lo_].mean(0), np.maximum(Ytr[lo_].std(0), 0.02)
     y_mean[C0:C1], y_std[C0:C1] = 0, 1
     T = lambda v: torch.tensor(v, dtype=torch.float32, device=dev)
     xm, xs, ym, ys = T(x_mean), T(x_std), T(y_mean), T(y_std)
@@ -168,6 +176,7 @@ def main():
         cs = np.concatenate([[0.0], np.cumsum(np.linalg.norm(Ytr[:, F.D_POSE:F.D_POSE + 2], axis=1) * F.FPS)])
         for st_, w_, L_ in ((st_tr, w_tr, a.len), (st_md, w_md, a.mid), (st_lg, w_lg, a.long)):
             slow = (cs[st_ + L_] - cs[st_]) / L_ < 0.15
+            if not a.stand_boost_jump: slow &= ~data["is_jump"][st_]      # 实验 021：跳的片段里站着的窗口不加权
             w_[slow] *= a.stand_boost
             print(f"{L_} 帧窗口中站立的占 {slow.mean()*100:.1f}%，加权后占 {w_[slow].sum()/w_.sum()*100:.1f}%", flush=True)
         w_tr_t, w_lg_t = T(w_tr), T(w_lg)

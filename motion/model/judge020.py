@@ -56,22 +56,23 @@ def f2(c, e):
     return fails
 
 
-R = [json.load(open(f"runs/e020_s{s}/eval020.json", encoding="utf-8")) for s in range(3)]
-for mode in NAMES:
-    for cond in R[0]["做法"][mode]:
-        fs = [g16(R[s]["做法"][mode][cond]) for s in range(3)]; n = sum(1 for f in fs if not f)
-        judged = R[0]["做法"][mode][cond]["指令"]["计入判定"]
-        print(f"== {NAMES[mode]} / {cond}: {n}/3 个种子满足 → {'成立' if n >= 2 else '不成立'}{'' if judged else '（只报告）'}")
-        for s in range(3):
-            x = R[s]["做法"][mode][cond]; md = {k: (x[k][0] if x.get(k) else None) for k in ("prep", "dip", "fl", "rise", "dist", "total", "g", "skate", "settle", "pen", "rec", "acc")}
-            print(f"   种子 {s}: 成功 {x['成功']}/{x['n']} 多跳 {x['多跳了一下']} 没站稳 {x['没站稳']} {md}")
-            print(f"      不满足: {fs[s] or '无'}")
-ok7 = 0
-for s in range(3):
-    idle = R[s]["没按键时双脚同时离地的次数"]
-    c = json.load(open(f"runs/e015_s{s}/eval019.json", encoding="utf-8")); e = json.load(open(f"runs/e020_s{s}/eval019.json", encoding="utf-8"))
-    fl = f2(c, e) + [f"没按键时离地 {k} {v} 次" for k, v in idle.items() if v]
-    ok7 += not fl
-    print(f"== G7 种子 {s}: 没按键时离地 {idle}；侧移 对照/本实验 {[(g, c['新规则']['起步'][g]['lat'], e['新规则']['起步'][g]['lat']) for g in ('慢走', '走', '跑')]}")
-    print(f"   不满足: {fl or '无'}")
-print(f"== G7: {ok7}/3 个种子满足 → {'成立' if ok7 >= 2 else '不成立'}")
+if __name__ == "__main__":
+    R = [json.load(open(f"runs/e020_s{s}/eval020.json", encoding="utf-8")) for s in range(3)]
+    for mode in NAMES:
+        for cond in R[0]["做法"][mode]:
+            fs = [g16(R[s]["做法"][mode][cond]) for s in range(3)]; n = sum(1 for f in fs if not f)
+            judged = R[0]["做法"][mode][cond]["指令"]["计入判定"]
+            print(f"== {NAMES[mode]} / {cond}: {n}/3 个种子满足 → {'成立' if n >= 2 else '不成立'}{'' if judged else '（只报告）'}")
+            for s in range(3):
+                x = R[s]["做法"][mode][cond]; md = {k: (x[k][0] if x.get(k) else None) for k in ("prep", "dip", "fl", "rise", "dist", "total", "g", "skate", "settle", "pen", "rec", "acc")}
+                print(f"   种子 {s}: 成功 {x['成功']}/{x['n']} 多跳 {x['多跳了一下']} 没站稳 {x['没站稳']} {md}")
+                print(f"      不满足: {fs[s] or '无'}")
+    ok7 = 0
+    for s in range(3):
+        idle = R[s]["没按键时双脚同时离地的次数"]
+        c = json.load(open(f"runs/e015_s{s}/eval019.json", encoding="utf-8")); e = json.load(open(f"runs/e020_s{s}/eval019.json", encoding="utf-8"))
+        fl = f2(c, e) + [f"没按键时离地 {k} {v} 次" for k, v in idle.items() if v]
+        ok7 += not fl
+        print(f"== G7 种子 {s}: 没按键时离地 {idle}；侧移 对照/本实验 {[(g, c['新规则']['起步'][g]['lat'], e['新规则']['起步'][g]['lat']) for g in ('慢走', '走', '跑')]}")
+        print(f"   不满足: {fl or '无'}")
+    print(f"== G7: {ok7}/3 个种子满足 → {'成立' if ok7 >= 2 else '不成立'}")
