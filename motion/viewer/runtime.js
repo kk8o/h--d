@@ -167,6 +167,10 @@
   //   2. 从站定收到跑的指令：先当成走 1.3 米/秒起步，规划速度到 0.91 米/秒再改回跑
   const LEAD_LO = 130, LEAD_HI = 280, WALK_FIRST = 1.3, V_STOP = 0.15;
 
+  // 实验 020 的模型多四个输入"跳"（预备进度、腾空进度、落地恢复进度、腾空时长），与 model/features.py 的 jump_cols / jump_path、model/eval001.py 的 rollout 一一对应。
+  // 三种做法：'model' 模型全包；'engine' 腾空时骨盆高度按抛物线走；'canned' 直接播一段真人的跳（与 model/eval020.py 的 canned 对应），头尾各 6 帧过渡。
+  const JUMP_REC = 15, JUMP_TAIL = 45, GRAV = 9.81, BLEND = 6;
+
   class Motion {
     constructor(meta, buf) {
       this.m = meta; this.net = new Net(meta, buf); this.lock = new FootLock();
@@ -183,6 +187,7 @@
       const last = this.hist[this.hist.length - 1];
       this.root = [last[0], last[1]]; this.yaw = last[2]; this.yaw0 = this.yaw;
       this.sp = speed; this.planner = null; this.fut = null; this.gait = 0; this.cad = 0; this.speed = 0; this.vel = [0, 0]; this.dc = 0;
+      this.i = 0; this.jmp = null; this.jreq = null; this.can = null; this.shift = [0, 0]; this.jstate = '';
       this.lead = { foot: 1, on: speed <= 1e-6, val: 0 }; this.wf = true;        // 只有带"先迈脚"输入的模型（meta.lead）用；this.rules = false 关掉两条规则（固定给左脚、不先走）
     }
     // dc 方向类：0 向前、1 后退、2 侧向。没有这个方向的曲线（旧模型，或数据太少）就退回向前的曲线
@@ -190,11 +195,35 @@
       const d = this.m.cad_curve_dir, c = d && d[g][dc].length >= 2 ? d[g][dc] : this.m.cad_curve[g];
       return interp(v, c) * (g && !dc ? 0.9 : 1);                                 // 向前跑的默认步频下调一成，见 generate.py
     }
+    // 站着的时候请求跳一次。o: {air 'model'|'engine'|'canned', tf 腾空秒, tp 预备秒, d 水平总位移米, clip 真人片段（canned 用：{frames: [[66 个数]...]}）}。
+    // 从下一帧开始；跳完之前（落地后 2 秒内）不接受移动指令，也不能再跳。返回是否接受。
+    jump(o) {
+      if (this.jmp || this.can || this.jreq || this.sp > 1e-6) return false;
+      if (o.air === 'canned') { if (!o.clip) return false; } else if (!this.m.jump) return false;
+      this.jreq = o; return true;
+    }
+    jumpPath(u) {                                                                 // 平滑后的路线在第 u 帧的位置（世界，相对起跳点）
+      const J = this.jmp, K = this.jk, R = (K.length - 1) / 2, n = Math.max(J.b - J.a, 1); let f = 0;
+      for (let k = -R; k <= R; k++) f += K[k + R] * clamp((u + k - J.a) / n, 0, 1);
+      return [J.D[0] * f, J.D[1] * f];
+    }
     // cmd: {speed 米/秒, heading 世界朝向(弧度), lean 度, swing 厘米, cadScale 步频倍数, cadence 直接指定步频(可选), footlock,
     //       move 移动方向(世界, 弧度；可选，不给就是朝 heading 走), gait 指定步态 0 走 1 跑(可选，不给就按速度 2.2 米/秒分)}
     step(cmd) {
       const m = this.m, fps = m.fps, DP = m.d_pose, DT = m.d_traj, NJ = m.n_j, NF = this.NF;
-      const th = cmd.heading, yaw = this.yaw, x = this.x;
+      const yaw = this.yaw, x = this.x, fi = this.i++;                            // fi：这一步的帧号（与 Python 的 i 相同）
+      if (this.jreq) {
+        const o = this.jreq, js = m.jump_stats || {}; this.jreq = null;
+        if (o.air === 'canned') this.can = { seg: o.clip.frames, k: 0, th: cmd.heading };
+        else {
+          const a = fi + Math.round((o.tp || js.tp) * fps), b = a + Math.round((o.tf || js.tf) * fps), d = o.d || 0;
+          this.jmp = { o: fi, a, b, D: [Math.sin(cmd.heading) * d, Math.cos(cmd.heading) * d], air: o.air, th: cmd.heading, ya: null };
+          if (!this.jk) { const sg = m.ctrl_sigma || 6, R = Math.floor(sg * 3), K = []; let t = 0; for (let k = -R; k <= R; k++) { const v = Math.exp(-0.5 * (k / sg) * (k / sg)); K.push(v); t += v; } this.jk = K.map(v => v / t); }
+        }
+      }
+      const J = this.jmp, busy = J || this.can, jin = !!J && fi <= J.b + JUMP_REC;
+      const th = busy ? busy.th : cmd.heading;
+      if (busy) cmd = Object.assign({}, cmd, { speed: 0, heading: th, move: cmd.move == null ? null : th });      // 跳的时候不接受移动指令
       let dv, dc = 0;
       let want = cmd.speed, wfa = false;                                          // want：这一帧实际下达的速度（规则 2 会把"跑"暂时换成走）
       if (m.lead && this.rules !== false) {
@@ -229,6 +258,7 @@
       const past = m.past.map(o => { const h = this.hist[this.hist.length + o - 1]; const p = toLocal(h[0] - this.root[0], h[1] - this.root[1], yaw); return [p[0], p[1], Math.sin(h[2] - yaw), Math.cos(h[2] - yaw)]; });
       const fut = this.tau.map((tau, i) => {
         let p = fw ? toLocal(fw[i][0], fw[i][1], yaw) : toLocal(dv[0] * sp * tau, dv[1] * sp * tau, yaw), d = [Math.sin(th - yaw), Math.cos(th - yaw)];
+        if (J) { const a = this.jumpPath(fi + m.future[i]), b = this.jumpPath(fi); p = toLocal(a[0] - b[0], a[1] - b[1], yaw); }      // 跳的路线：腾空前不动，腾空期间匀速移动
         if (this.fut) {                                                           // 与模型上一步的预测混合：越远的点越听指令
           const f = this.fut[i];
           p = [f[0] + (p[0] - f[0]) * this.wPos[i], f[1] + (p[1] - f[1]) * this.wPos[i]];
@@ -250,7 +280,11 @@
         const L = this.lead;
         if (this.rules !== false && L.on && want <= 1e-6) { const deg = ((this.phase * 180 / Math.PI) % 360 + 360) % 360; L.foot = deg >= LEAD_LO && deg < LEAD_HI ? -1 : 1; }
         if (L.on && want > 1e-6 && sp >= 0.7 * want) L.on = false; else if (!L.on && want <= 1e-6 && sp < V_STOP) L.on = true;
-        x[k++] = L.val = L.on ? L.foot : 0;
+        x[k++] = L.val = L.on && !jin ? L.foot : 0;                                 // 跳的时候不给先迈脚
+      }
+      if (m.jump) {
+        if (jin) { x[k++] = clamp((fi - J.o) / Math.max(J.a - J.o, 1), 0, 1); x[k++] = clamp((fi - J.a) / Math.max(J.b - J.a, 1), 0, 1); x[k++] = clamp((fi - J.b) / JUMP_REC, 0, 1); x[k++] = (J.b - J.a) / fps; }
+        else { x[k++] = 0; x[k++] = 0; x[k++] = 0; x[k++] = 0; }
       }
       x[k++] = Math.sin(this.phase); x[k++] = Math.cos(this.phase);
       for (let i = 0; i < m.d_in; i++) x[i] = (x[i] - m.x_mean[i]) / m.x_std[i];
@@ -260,7 +294,7 @@
       for (let i = 0; i < 4; i++) this.con[i] = sigmoid(y[DP + 3 + i]);
       this.fut = []; for (let i = 0; i < NF; i++) this.fut.push(Array.from(y.subarray(DP + 7 + i * 4, DP + 11 + i * 4)));
       this.phase += clamp(y[m.d_out - 1], 0.0, 0.6);                              // 周期只进不退
-      if (this.standLock !== false && sp <= 1e-6 && Math.min(...this.con) > 0.5) dr.fill(0);                  // 站定：不再移动，否则身体会慢慢漂走
+      if (this.standLock !== false && !J && sp <= 1e-6 && Math.min(...this.con) > 0.5) dr.fill(0);                  // 站定：不再移动，否则身体会慢慢漂走
       const w = toWorld(dr[0], dr[1], yaw);
       this.speed = Math.hypot(w[0], w[1]) * fps;
       this.root = [this.root[0] + w[0], this.root[1] + w[1]]; this.yaw = yaw + dr[2];
@@ -272,6 +306,14 @@
         const s = m.bone_len[j] / (Math.hypot(dx, dy, dz) + 1e-9);
         pose[j * 3] = pose[p * 3] + dx * s; pose[j * 3 + 1] = pose[p * 3 + 1] + dy * s; pose[j * 3 + 2] = pose[p * 3 + 2] + dz * s;
       }
+      if (J && J.air === 'engine') {                                              // 这一步输出的是第 fi+1 帧：腾空期间骨盆高度按抛物线走，全身跟着平移
+        if (fi + 1 === J.a) J.ya = pose[1];
+        else if (fi + 1 > J.a && fi + 1 <= J.b) {
+          const tf = (J.b - J.a) / fps, v0 = 0.5 * GRAV * tf + m.jump_stats.dy / tf, hgt = u => J.ya + v0 * u - 0.5 * GRAV * u * u, u1 = (fi + 1 - J.a) / fps;
+          const dy = hgt(u1) - pose[1], dvy = (hgt(u1) - hgt(u1 - 1 / fps)) * fps - pose[NJ * 3 + 1];
+          for (let j = 0; j < NJ; j++) { pose[j * 3 + 1] += dy; pose[NJ * 3 + j * 3 + 1] += dvy; }
+        }
+      }
       this.pose = Float64Array.from(pose);
       for (let j = 0; j < NJ; j++) {
         const q = toWorld(pose[j * 3], pose[j * 3 + 2], this.yaw);
@@ -279,7 +321,28 @@
       }
       if (cmd.footlock !== false) this.lock.apply(this.W, this.con);
       this.gait = gait; this.cad = cad; this.dc = dc;
-      return this.W;
+      const W = this.W, SH = this.shift;
+      if (SH[0] || SH[1]) for (let j = 0; j < NJ; j++) { W[j * 3] += SH[0]; W[j * 3 + 2] += SH[1]; }      // 播过片段之后：模型的站姿整体平移到落点
+      if (this.can) {                                                             // 引擎全包：模型在后台一直站着，画面换成真人片段
+        const C = this.can, n = C.seg.length;
+        if (C.k === 0) {
+          const ax = (W[3] - W[15]) + (W[42] - W[54]), az = (W[5] - W[17]) + (W[44] - W[56]);      // 左右髋、左右肩的连线，转 90 度就是前方
+          C.ym = Math.atan2(-az, ax); C.org = [W[0], W[2]];
+          const e = toWorld(C.seg[n - 1][0], C.seg[n - 1][2], C.ym); C.end = e;
+        }
+        const F = C.seg[C.k], f0 = C.k < BLEND ? (C.k + 1) / (BLEND + 1) : 1, kt = C.k - (n - BLEND), f1 = kt >= 0 && C.k >= BLEND ? (kt + 1) / (BLEND + 1) : 0;
+        for (let j = 0; j < NJ; j++) {
+          const q = toWorld(F[j * 3], F[j * 3 + 2], C.ym), sx = q[0] + C.org[0], sy = F[j * 3 + 1], sz = q[1] + C.org[1];
+          if (f1 > 0) { W[j * 3] = (1 - f1) * sx + f1 * (W[j * 3] + C.end[0]); W[j * 3 + 1] = (1 - f1) * sy + f1 * W[j * 3 + 1]; W[j * 3 + 2] = (1 - f1) * sz + f1 * (W[j * 3 + 2] + C.end[1]); }
+          else { W[j * 3] = (1 - f0) * W[j * 3] + f0 * sx; W[j * 3 + 1] = (1 - f0) * W[j * 3 + 1] + f0 * sy; W[j * 3 + 2] = (1 - f0) * W[j * 3 + 2] + f0 * sz; }
+        }
+        this.jstate = '播放真人片段';
+        if (++C.k >= n) { SH[0] += C.end[0]; SH[1] += C.end[1]; this.can = null; }
+      } else if (J) {
+        this.jstate = fi < J.a ? '预备' : fi < J.b ? '腾空' : fi <= J.b + JUMP_REC ? '落地' : '站稳';
+        if (fi >= J.b + JUMP_REC + JUMP_TAIL) this.jmp = null;
+      } else this.jstate = '';
+      return W;
     }
   }
 

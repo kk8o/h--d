@@ -21,8 +21,29 @@ CASES = [
 ]
 
 
+# 带"跳"输入的模型另加：(名字, 秒, sched, 按键时刻, 做法, 腾空秒, 预备秒, 水平总位移)；None = 数据的中位数
+JUMPS = [
+    ("站 1 秒后向前跳（模型全包）", 5, None, 1.0, "model", None, None, 1.0),
+    ("站 1 秒后向前跳（腾空时骨盆按抛物线）", 5, None, 1.0, "engine", None, None, 1.0),
+    ("站 1 秒后原地跳（模型全包）", 5, None, 1.0, "model", None, None, 0.0),
+    ("向前跳高一点、预备快一点（抛物线）", 5, None, 1.0, "engine", 0.5, 0.45, 1.0),
+    ("走、停、站 2.5 秒后向前跳（模型全包）", 10, [(0.5, 1.3, 0), (2.7, 0.0, 0)], 5.2, "model", None, None, 1.0),
+    ("站 1 秒后向前跳（播真人片段）", 5, None, 1.0, "canned", None, None, 1.0),
+    ("走、停、站 2.5 秒后原地跳（播真人片段）", 10, [(0.5, 1.3, 0), (2.7, 0.0, 0)], 5.2, "canned", None, None, 0.0),
+]
+
+
 def main():
     S = E.load(sys.argv[1]); out = []
+    if S["jump"]:
+        import eval020 as V, export_jumps as XJ
+        LDM.RULES = True; picked = XJ.pick(S)
+        for name, sec, sched, t, air, tf, tp, d in JUMPS:
+            sc = [(t_, v, (0, 1), g, 0) for t_, v, g in sched] if sched else None
+            if air == "canned":
+                A, cons, roots, _ = E.rollout(S, sec, sched=sc, plan=NEW); nm, clip, ev, _ = picked["原地" if d < 0.3 else "向前"]; A = V.canned(A, roots, int(round(t * 30)), clip, ev)
+            else: A, cons, roots, _ = E.rollout(S, sec, sched=sc, plan=NEW, jump=dict(t=t, tf=tf, tp=tp, d=d, air=air))
+            out.append(dict(name=name, sec=sec, sched=sched or [], plan=1, rules=1, jump=dict(t=t, air=air, tf=tf, tp=tp, d=d, clip="原地" if d < 0.3 else "向前"), frames=np.round(A, 6).reshape(len(A), -1).tolist(), yaw=roots[:, 2].tolist()))
     for name, sec, sched, plan, rules in CASES:
         LDM.RULES = bool(rules) and S["lead"]
         A, cons, roots, _ = E.rollout(S, sec, sched=[(t, v, (0, 1), g, 0) for t, v, g in sched], plan=NEW if plan else None)

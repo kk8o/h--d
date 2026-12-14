@@ -14,7 +14,7 @@
   button:hover { border-color: #707070; }
   button[aria-pressed=true] { border-color: #f4f4f4; }
   canvas { display: block; width: 100vw; height: calc(100vh - 46px); touch-action: none; cursor: grab; }
-  #panel { position: fixed; top: 58px; right: 12px; width: 268px; padding: 12px 14px; background: #121212e6; border: 1px solid #303030; }
+  #panel { position: fixed; top: 58px; right: 12px; width: 268px; max-height: calc(100vh - 70px); overflow-y: auto; padding: 12px 14px; background: #121212e6; border: 1px solid #303030; }
   #panel label { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; margin-bottom: 8px; }
   #panel input[type=range] { grid-column: 1 / 3; width: 100%; margin: 0; }
   #panel output { color: #a0a0a0; }
@@ -29,7 +29,7 @@
 <header>
   <strong>h--d</strong><span>实时操控</span>
   <a href="index.html">← 回到片段查看器</a>
-  <span id="models" style="margin-left:auto;display:flex;gap:10px"></span>
+  <label style="margin-left:auto">模型 <select id="models" style="background:#161616;color:inherit;border:1px solid #303030;font:inherit;padding:3px 6px"></select></label>
 </header>
 <canvas id="c" tabindex="0"></canvas>
 <div id="hud">正在加载模型……</div>
@@ -48,8 +48,20 @@
     <button id="defaults">恢复默认</button>
     <button id="reset">重置人物</button>
   </div>
+  <div id="jumpbox" hidden style="margin-top:12px;border-top:1px solid #303030;padding-top:10px">
+    <div style="margin-bottom:6px">站着起跳（<kbd>J</kbd>）· 做法</div>
+    <div class="row" style="margin-bottom:10px">
+      <button data-air="model" aria-pressed="true">模型全包</button>
+      <button data-air="engine" aria-pressed="false">骨盆按抛物线</button>
+      <button data-air="canned" aria-pressed="false">播真人片段</button>
+    </div>
+    <label>向前距离 <output id="o_jd"></output><input id="jd" type="range" min="0" max="1.3" step="0.05" value="1"></label>
+    <label>腾空时长 <output id="o_jtf"></output><input id="jtf" type="range" min="0.27" max="0.5" step="0.01" value="0.4"></label>
+    <label>预备时长 <output id="o_jtp"></output><input id="jtp" type="range" min="0.4" max="1" step="0.05" value="0.8"></label>
+    <div id="jnote" style="color:#a0a0a0"></div>
+  </div>
 </div>
-<div id="keys"><span id="k_free"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向键：朝镜头里的那个方向走 · 按住 <kbd>Shift</kbd> 跑 · <kbd>空格</kbd> 巡航（一直走，A/D 转向）· <kbd>F</kbd> 锁定朝向（后退、侧移）</span><span id="k_lock" hidden>朝向已锁定：<kbd>W</kbd> 前进 <kbd>S</kbd> 后退 <kbd>A</kbd> 向人物左边侧移 <kbd>D</kbd> 向右侧移 · <kbd>Q</kbd><kbd>E</kbd> 转身 · 按住 <kbd>Shift</kbd> 跑 · <kbd>F</kbd> 解除锁定</span> · 拖动旋转视角，滚轮缩放</div>
+<div id="keys"><span id="k_free"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向键：朝镜头里的那个方向走 · 按住 <kbd>Shift</kbd> 跑 · <kbd>空格</kbd> 巡航（一直走，A/D 转向）· <kbd>F</kbd> 锁定朝向（后退、侧移）</span><span id="k_lock" hidden>朝向已锁定：<kbd>W</kbd> 前进 <kbd>S</kbd> 后退 <kbd>A</kbd> 向人物左边侧移 <kbd>D</kbd> 向右侧移 · <kbd>Q</kbd><kbd>E</kbd> 转身 · 按住 <kbd>Shift</kbd> 跑 · <kbd>F</kbd> 解除锁定</span><span id="k_jump" hidden> · 站着时按 <kbd>J</kbd> 跳</span> · 拖动旋转视角，滚轮缩放</div>
 <script src="runtime.js"></script>
 <script>
 const $ = id => document.getElementById(id);
@@ -61,7 +73,8 @@ let H = null, prev = null, curr = null, acc = 0, last = 0, trail = [], stepMs = 
 let camYaw = 0.6, pitch = 0.35, dist = 6, target = [0, 0.9, 0];
 let heading = 0, cruise = false, footlock = true, strafe = false;
 const keys = new Set();
-const sliders = { walk: v => v.toFixed(2) + ' 米/秒', run: v => v.toFixed(1) + ' 米/秒', lean: v => v.toFixed(1) + ' 度', swing: v => v.toFixed(0) + ' 厘米', back: v => `走 ${v.toFixed(2)} · 跑 ${(v * 1.5).toFixed(2)}`, strafe: v => `走 ${v.toFixed(2)} · 跑 ${(v * 2.5).toFixed(2)}`, cad: v => (v === 1 ? '自动' : '自动 × ' + v.toFixed(2)) };
+const sliders = { walk: v => v.toFixed(2) + ' 米/秒', run: v => v.toFixed(1) + ' 米/秒', lean: v => v.toFixed(1) + ' 度', swing: v => v.toFixed(0) + ' 厘米', back: v => `走 ${v.toFixed(2)} · 跑 ${(v * 1.5).toFixed(2)}`, strafe: v => `走 ${v.toFixed(2)} · 跑 ${(v * 2.5).toFixed(2)}`, cad: v => (v === 1 ? '自动' : '自动 × ' + v.toFixed(2)),
+  jd: v => (v < 0.3 ? '原地' : '') + ' ' + v.toFixed(2) + ' 米', jtf: v => v.toFixed(2) + ' 秒', jtp: v => v.toFixed(2) + ' 秒' };
 const val = id => +$(id).value;
 function showSliders() { for (const id in sliders) $('o_' + id).textContent = sliders[id](val(id)); }
 for (const id in sliders) $(id).oninput = showSliders;
@@ -72,12 +85,18 @@ $('strafeb').onclick = () => { strafe = !strafe; toggle($('strafeb'), strafe); $
 $('lockb').onclick = () => { footlock = !footlock; toggle($('lockb'), footlock); cv.focus(); };
 $('defaults').onclick = () => { for (const id in sliders) $(id).value = $(id).defaultValue; showSliders(); cv.focus(); };
 $('reset').onclick = () => { if (H) start(); cv.focus(); };
+// 站着起跳（实验 020/021 的模型，本地预览）：三种做法切换；播真人片段时只有“原地 / 向前”两段可播，腾空和预备时长不能调
+let air = 'model', CLIPS = null;
+const jnote = () => { $('jnote').textContent = air === 'canned' ? (CLIPS ? '只有两段可播：距离小于 0.3 米播原地那段，否则播向前那段；时长不能调' : '没有找到真人片段（先运行 model/export_jumps.py）') : air === 'engine' ? '腾空时骨盆高度由重力和腾空时长算出，其余由模型定' : '全部由模型定'; };
+for (const b of document.querySelectorAll('#jumpbox button')) b.onclick = () => { air = b.dataset.air; for (const o of document.querySelectorAll('#jumpbox button')) toggle(o, o === b); jnote(); cv.focus(); };
+function doJump() { if (!H || !H.m.jump) return; H.jump({ air, d: val('jd'), tf: val('jtf'), tp: val('jtp'), clip: CLIPS && CLIPS[val('jd') < 0.3 ? '原地' : '向前'] }); }
 
 const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT') return;
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) $('cruise').click(); return; }
   if (e.code === 'KeyF') { if (!e.repeat) $('strafeb').click(); return; }
+  if (e.code === 'KeyJ') { if (!e.repeat) doJump(); return; }
   if (MOVE[e.code] || e.code.startsWith('Shift') || e.code === 'KeyQ' || e.code === 'KeyE') { keys.add(e.code); e.preventDefault(); }
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -169,7 +188,7 @@ function draw(t) {
     }
     const h = project([fr[39], fr[40], fr[41]]);
     if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], cv.height * 0.11 / h[2], 0, 7); ctx.fill(); }
-    hud.textContent = `速度 ${H.speed.toFixed(2)} 米/秒（指令 ${H.sp.toFixed(2)}）\n步态 ${H.gait ? '跑' : '走'} · 方向 ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n每步计算 ${stepMs.toFixed(1)} 毫秒${cruise ? '\n巡航中' : ''}${strafe ? '\n朝向已锁定' : ''}\n模型 ${MODELS[MK][0]} · 路线规则 ${PLAN ? '新' : '旧'}${H.m.lead ? `\n先迈脚 ${H.lead.val > 0 ? '左' : H.lead.val < 0 ? '右' : '—'}${RULES ? '' : '（规则关）'}` : ''}${strafe && !H.m.cad_curve_dir ? '（没学过后退和侧移）' : ''}`;
+    hud.textContent = `速度 ${H.speed.toFixed(2)} 米/秒（指令 ${H.sp.toFixed(2)}）\n步态 ${H.gait ? '跑' : '走'} · 方向 ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n每步计算 ${stepMs.toFixed(1)} 毫秒${cruise ? '\n巡航中' : ''}${strafe ? '\n朝向已锁定' : ''}\n模型 ${MODELS[MK][0]} · 路线规则 ${PLAN ? '新' : '旧'}${H.m.lead ? `\n先迈脚 ${H.lead.val > 0 ? '左' : H.lead.val < 0 ? '右' : '—'}${RULES ? '' : '（规则关）'}` : ''}${strafe && !H.m.cad_curve_dir ? '（没学过后退和侧移）' : ''}${H.m.jump ? `\n跳 ${H.jstate || (H.sp > 1e-6 ? '（站定后才能跳）' : '—')}` : ''}`;
   }
   requestAnimationFrame(draw);
 }
@@ -177,11 +196,14 @@ function draw(t) {
 // 可选的模型：?m=s0 / s1 / s2 是实验 002 实验组的三个种子，?m=old 是 viewer/ 下之前导出的模型
 const MODELS = { s1: ['实验 002 种子 1', 'e002/s1/'], s2: ['实验 002 种子 2', 'e002/s2/'], s0: ['实验 002 种子 0', 'e002/s0/'], old: ['之前导出的模型', ''] };
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) MODELS['015'] = ['实验 015 种子 2 + 两条规则（本地预览）', 'e015/s2/'];      // 上线候选，只在本地预览里出现；默认用新路线规则（实验 019 是这样测的）
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) for (const k of [0, 1, 2]) MODELS['021s' + k] = [`带跳 种子 ${k}（本地预览）`, `e021/s${k}/`];      // 实验 021 的 N 组：带“站着起跳”的模型，只在本地预览里出现
 const MK = MODELS[new URLSearchParams(location.search).get('m')] ? new URLSearchParams(location.search).get('m') : 's1', BASE = MODELS[MK][1];
-const PQ = new URLSearchParams(location.search).get('plan'), PLAN = PQ === '1' || (MK === '015' && PQ !== '0'), RULES = new URLSearchParams(location.search).get('rules') !== '0';
-for (const k in MODELS) { const a = document.createElement('a'); a.href = '?m=' + k; a.textContent = MODELS[k][0]; if (k === MK) a.style.color = '#f4f4f4'; $('models').append(a); }
+const PQ = new URLSearchParams(location.search).get('plan'), PLAN = PQ === '1' || ((MK === '015' || MK.startsWith('021')) && PQ !== '0'), RULES = new URLSearchParams(location.search).get('rules') !== '0';
+for (const k in MODELS) { const o = document.createElement('option'); o.value = k; o.textContent = MODELS[k][0]; o.selected = k === MK; $('models').append(o); }
+$('models').onchange = e => { location.search = '?m=' + e.target.value; };
 Promise.all([fetch(BASE + 'model.json').then(r => r.json()), fetch(BASE + 'model.bin').then(r => r.arrayBuffer())]).then(([meta, buf]) => {
-  H = new MotionRT.Model(meta, buf); if (PLAN) H.plan = MotionRT.PLAN_NEW; if (!RULES) H.rules = false; start(); window.__H = H; cv.focus();      // ?plan=1 打开新的路线规则（实验 013）
+  H = new MotionRT.Model(meta, buf); if (PLAN) H.plan = MotionRT.PLAN_NEW; if (!RULES) H.rules = false; start(); window.__H = H; cv.focus();
+  if (meta.jump) { $('jumpbox').hidden = false; $('k_jump').hidden = false; jnote(); fetch(BASE + '../jumps.json').then(r => r.ok ? r.json() : null).then(j => { CLIPS = j; jnote(); }).catch(() => {}); }      // ?plan=1 打开新的路线规则（实验 013）
 }).catch(e => { hud.textContent = '模型加载失败：' + e.message + '\n先运行 python model/export_web.py'; });
 requestAnimationFrame(draw);
 </script>
