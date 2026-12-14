@@ -22,6 +22,7 @@ EPS = 0.05                                        # 目标变化小于这个量�
 class Planner:
     def __init__(self, rule, future, v0=(0.0, 0.0)):
         self.rule, self.future = rule, list(future); self.v = np.array(v0, float); self.i = 0
+        self.q = np.zeros(2); self.root = np.zeros(2)      # q：计划速度累加出的位置；root：平滑后的“程序位置”（相对起点），只有 eval001.ROOT_PLAN 用
         self.seg = (0, self.v.copy(), self.v.copy(), 1); self.past = [self.v.copy() / FPS] * R; self.mode = "v"
         n0 = float(np.linalg.norm(self.v)); self.dir = self.v / n0 if n0 > 1e-9 else np.array([0.0, 1.0])
 
@@ -40,6 +41,7 @@ class Planner:
             else:
                 e = target - self.v; n = np.linalg.norm(e); lim = (4.0 if nt < np.linalg.norm(self.v) else 1.5) / FPS
                 self.v = self.v + (e * (lim / n) if n > lim else e)
+            self.q = self.q + self.v / FPS; self.root = self.q.copy()
             return self.v.copy(), np.stack([self.v * (k / FPS) for k in self.future])
         r = self.rule; dur = lambda d, faster: max(1, int(round((max(r["up_T"], d / r["up_rate"]) if faster else min(d / r["dn_rate"], r["dn_T"])) * FPS)))
         if turn:
@@ -59,4 +61,5 @@ class Planner:
         sm = lambda j: (_K[:, None] * pos[j - R:j + R + 1]).sum(0)
         c0 = sm(R); out = np.stack([sm(R + k) - c0 for k in self.future])
         self.past.append(self.v / FPS); self.past = self.past[-R:]
+        self.root = self.q + sm(R + 1); self.q = self.q + self.v / FPS      # 下一帧的平滑位置（模型这一步输出的是下一帧）
         return self.v.copy(), out

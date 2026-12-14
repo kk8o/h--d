@@ -25,6 +25,7 @@ TAU_PUSH = 0.25
 SKILLS = [("后退走", 0.6, (0, -1), 0, 1), ("后退跑", 0.9, (0, -1), 1, 1), ("侧走", 0.4, (1, 0), 0, 2), ("侧跑", 1.0, (1, 0), 1, 2)]   # 名字, 速度, 方向, 步态, 方向类
 PUSH_DIRS = {"前": (0, 1), "后": (0, -1), "左": (1, 0), "右": (-1, 0)}
 PUSH_DV = (0.6, 1.0)
+ROOT_PLAN = False      # 快速检查用：True = 水平位置不用模型输出的位移，直接用程序的路线（平滑后的计划位置）；朝向仍用模型的
 PUSH_T = np.random.default_rng(1).uniform(4.0, 8.0, 20)      # 所有模型用同一批时刻
 
 
@@ -109,6 +110,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
         fut_pred = y[F.D_POSE + 7:F.D_POSE + 7 + NF * 4].reshape(NF, 4)
         phase += float(np.clip(y[-1], 0.0, 0.6))
         root = root + F.to_world(dr[:2], yaw) + vp / F.FPS; yaw = yaw + float(dr[2])
+        if ROOT_PLAN and pl is not None: root = S["r0"][t0] + pl.root
         vp = vp * math.exp(-1 / F.FPS / TAU_PUSH)
         hist.append((root.copy(), yaw)); hist = hist[-16:]
         lp = F.project(pose[:F.N_J * 3].reshape(F.N_J, 3), parents, canon)
