@@ -81,6 +81,7 @@ def to_world(v, yaw):
     return np.stack([v[..., 0] * c + v[..., 1] * s, -v[..., 0] * s + v[..., 1] * c], -1)
 
 
+PROG_ROOT = False     # 实验 022：True = 位置的参照点不用轻平滑的骨盆轨迹，改用“程序位置”（强平滑 CTRL_SIGMA 的那条路线）；姿态、过去的路、每帧位移都相对它
 CTRL_SIGMA = None      # 给了数值（帧）时，输入和输出里的"未来路线"改用这个更强的平滑：去掉一步之内的快慢，和操控时给的匀速路线一致
 
 
@@ -156,6 +157,7 @@ def extract(P, gait=0, style=(0.0, 0.0), side=False, lead=None, jump=None, phase
     jump = (o, a, b)：这个片段是一次站着起跳（实验 020）。步伐周期在落地前固定为 phase0；未来路线换成 jump_path 的（按键之前是原地不动）。"""
     T = len(P)
     root, yaw = root_traj(P)
+    if PROG_ROOT: root = root_traj(P, CTRL_SIGMA)[0]
     phase, n_ev = gait_phase(P, yaw, side=side)
     if jump is not None:
         o_, a_, b_ = jump; t1 = min(b_ + 5, T - 1)

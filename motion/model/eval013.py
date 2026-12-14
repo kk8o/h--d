@@ -18,10 +18,10 @@ SWITCH = {"前走→左侧走": [(1, 1.3, (0, 1), 0, 0), (7, 0.4, (1, 0), 0, 2)]
 _orig = E.rollout
 
 
-def evaluate(run, fname="eval013.json"):
+def evaluate(run, fname="eval013.json", rules=(("旧规则", None), ("新规则", PL.NEW))):
     S = E.load(run); out = {}
     med = lambda R, k: (float(np.median([r[k] for r in R if r.get(k) is not None])) if any(r.get(k) is not None for r in R) else None)
-    for name, rule in (("旧规则", None), ("新规则", PL.NEW)):
+    for name, rule in rules:
         E.rollout = functools.partial(_orig, plan=rule); res = {"起步": {}, "停步": {}, "匀速": {}, "转弯": {}, "换方向": {}}
         M = V.model(run)
         for sc, v, _ in V.SCEN:

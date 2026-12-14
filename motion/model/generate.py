@@ -58,7 +58,8 @@ def main():
     ap.add_argument("--standlock", type=int, default=1, help="指令速度为零且双脚着地时锁住根位移；评测模型本身的站立漂移时关掉")
     a = ap.parse_args()
     ck = torch.load(os.path.join(a.run, "model.pt"), weights_only=False)
-    F.set_lead(int(ck.get("lead", 0))); F.set_jump(int(ck.get("jump", 0) or 0))
+    F.set_lead(int(ck.get("lead", 0))); F.set_jump(int(ck.get("jump", 0) or 0)); prog = bool(ck.get("prog_root"))      # prog：实验 022，水平位置由程序定
+    assert not prog or a.plan, "位置由程序定的模型只支持新路线规则（--plan 1）"
     assert ck.get("d_in") == F.D_IN, "这个模型是旧输入格式，当前代码无法加载"
     ss = ck["style_stats"]
     cc = [c[~np.isnan(c[:, 0])] for c in ck["cad_curve"]]
@@ -72,8 +73,10 @@ def main():
     canon = ck["bone_len"] if "bone_len" in ck else F.canon_lengths(P, parents, d["mirror"])
     ref_len = canon[1:]
     c = F.project(c, parents, canon); c[:, :, 1] -= np.percentile(c[:, [4, 8], 1], 2)
+    if prog: F.PROG_ROOT, F.CTRL_SIGMA = True, ck["ctrl_sigma"]
     x0, _ = F.extract(c); t0 = 20
     r0, y0 = F.root_traj(c); yaw0 = float(y0[t0])
+    if prog: r0 = F.root_traj(c, F.CTRL_SIGMA)[0]; F.PROG_ROOT, F.CTRL_SIGMA = False, None
     PS = slice(F.D_TRAJ, F.D_TRAJ + F.D_POSE)
     n = int(a.seconds * F.FPS)
     clips, report = [], []
@@ -89,7 +92,7 @@ def main():
         phase = math.atan2(float(x0[t0, -2]), float(x0[t0, -1]))
         frames, path, skate, contact_n, speeds, want, cons = [], [], 0.0, 0, [], [], []
         ghost = root.copy(); sp = cmd(0.0)[0]
-        pl = Planner(NEW, F.FUTURE, v0=np.array([math.sin(yaw0), math.cos(yaw0)]) * sp) if a.plan else None
+        pl = Planner(NEW, F.FUTURE, v0=np.array([math.sin(yaw0), math.cos(yaw0)]) * sp, prog=prog) if a.plan else None; base = None
         ld = Lead(1.0, standing=sp <= 1e-6) if F.D_LEAD else None
         if ld and LDM.RULES: ld = LDM.AutoLead(); ld.on = sp <= 1e-6      # 实验 019：按周期给脚（这里步态本来就按速度定，起跑自然先走）
         for i in range(n):
@@ -99,11 +102,15 @@ def main():
             if pl is None: sp = sp + float(np.clip(sp_want - sp, -a.decel / F.FPS, a.accel / F.FPS)); vv = dvec * sp      # 速度不能瞬间跳变
             else: vv, fut_w = pl.step(dvec * sp_want, turn=True); sp = float(np.linalg.norm(vv))
             ghost = ghost + vv / F.FPS; path.append([round(float(ghost[0]), 3), round(float(ghost[1]), 3)])
+            if prog:      # 与 eval001.rollout 相同
+                if base is None: base = root - pl.org
+                sh = F.to_local(root - (base + pl.org), yaw); pose = pose.copy(); pose[0:F.N_J * 3:3] += sh[0]; pose[2:F.N_J * 3:3] += sh[1]; root = base + pl.org; hist[-1] = (root.copy(), yaw)
             # 过去的轨迹来自实际走过的历史
             past_p = np.stack([F.to_local(hist[o - 1][0] - root, yaw) for o in F.PAST])
             past_d = np.stack([[math.sin(hist[o - 1][1] - yaw), math.cos(hist[o - 1][1] - yaw)] for o in F.PAST])
             # 未来的轨迹：指令外推，与模型上一步的预测混合
             fp = F.to_local(dvec[None] * sp * TAU[:, None], yaw) if pl is None else F.to_local(fut_w, yaw)
+            if prog: past_p, fp = F.to_local(pl.pp, yaw), F.to_local(pl.fp, yaw)
             fd = np.tile([math.sin(th - yaw), math.cos(th - yaw)], (NF, 1))
             if fut_pred is not None:
                 pp, pd = fut_pred[:, :2], fut_pred[:, 2:]
@@ -123,7 +130,7 @@ def main():
             if a.standlock and sp <= 1e-6 and con.min() > 0.5: dr = np.zeros(3)      # 站定：指令速度为零且四个脚关节都着地时不再移动，否则身体会慢慢漂走
             phase += float(np.clip(y[-1], 0.0, 0.6))   # 周期只进不退，幅度不会衰减
             prev_root = root.copy()
-            root = root + F.to_world(dr[:2], yaw); yaw = yaw + float(dr[2])
+            root = (root + pl.adv) if prog else (root + F.to_world(dr[:2], yaw)); yaw = yaw + float(dr[2])
             hist.append((root.copy(), yaw)); hist = hist[-16:]
             lp = pose[:F.N_J * 3].reshape(F.N_J, 3)
             if a.project:

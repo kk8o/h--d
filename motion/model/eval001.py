@@ -44,10 +44,13 @@ def load(run, dataset="dataset/locomotion2.npz"):
     d = np.load(dataset); P, st, names, parents = d["pos"], d["starts"], list(d["names"]), d["parents"]
     c = P[st[names.index("5_01")]:st[names.index("5_01") + 1]]; canon = ck["bone_len"]
     c = F.project(c, parents, canon); c[:, :, 1] -= np.percentile(c[:, [4, 8], 1], 2)
-    x0, _ = F.extract(c); r0, y0 = F.root_traj(c)
-    cm = F.mirror(c, d["mirror"]); xm0, _ = F.extract(cm); rm0, ym0 = F.root_traj(cm)      # 左右镜像的起始状态（实验 016）
+    prog = bool(ck.get("prog_root")); sg_, F.PROG_ROOT = F.CTRL_SIGMA, prog      # 实验 022：起始姿态也要相对程序位置（强平滑的路线）
+    if prog: F.CTRL_SIGMA = ck["ctrl_sigma"]
+    x0, _ = F.extract(c); r0, y0 = F.root_traj(c); cm = F.mirror(c, d["mirror"]); xm0, _ = F.extract(cm); rm0, ym0 = F.root_traj(cm)      # 后一半：左右镜像的起始状态（实验 016）
+    if prog: r0, rm0 = F.root_traj(c, F.CTRL_SIGMA)[0], F.root_traj(cm, F.CTRL_SIGMA)[0]
+    F.CTRL_SIGMA, F.PROG_ROOT = sg_, False
     z = (np.array([2.0, 25.0]) - ss[0, 0]) / ss[0, 1]
-    return dict(net=net, xm=xm, xs=xs, ym=ym, ys=ys, parents=parents, canon=canon, x0=x0, r0=r0, y0=y0, z=z, cad_of=cad_of, lead=bool(F.D_LEAD), jump=bool(F.D_JUMP), jstats=ck.get("jump_stats"), ctrl_sigma=ck.get("ctrl_sigma") or None, mir=dict(x0=xm0, r0=rm0, y0=ym0))
+    return dict(net=net, xm=xm, xs=xs, ym=ym, ys=ys, parents=parents, canon=canon, x0=x0, r0=r0, y0=y0, z=z, cad_of=cad_of, lead=bool(F.D_LEAD), jump=bool(F.D_JUMP), jstats=ck.get("jump_stats"), prog=prog, ctrl_sigma=ck.get("ctrl_sigma") or None, mir=dict(x0=xm0, r0=rm0, y0=ym0))
 
 
 def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=None, t_off=None, plan=None, sched=None, lead=1.0, start=None, walk_first=None, jump=None):
@@ -67,7 +70,9 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
     sp = 0.0; vp = np.zeros(2); frames, cons, roots = [], [], []
     dvec = F.to_world(np.array(move, float)[None], yaw0)[0]; dvec_t = dvec      # 移动方向（世界），朝向指令始终是 yaw0
     ip = int(push[0] * F.FPS) if push else -1; wf = True
-    pl = Planner(plan, F.FUTURE) if plan is not None else None
+    prog = bool(S.get("prog")); base = None; offs = []      # 实验 022：水平位置由程序定
+    assert not prog or (plan is not None and push is None and jump is None), "位置由程序定的模型只支持新路线规则，不支持推一把和跳"
+    pl = Planner(plan, F.FUTURE, prog=prog) if plan is not None else None
     ld = (lead if isinstance(lead, Lead) else Lead(lead)) if S.get("lead") else None      # 先迈哪只脚（只有带这个输入的模型用）；也可以直接给一个 Lead 对象
     JP = None
     if jump is not None and S.get("jump"):
@@ -89,9 +94,13 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
             if pl is None: pl = Planner(None, F.FUTURE)
             vv, fut_w = pl.step(dvec_t * want); sp = float(np.linalg.norm(vv))
         if i == ip: vp = F.to_world(np.array(push[1], float)[None] * push[2], yaw)[0]
+        if prog:      # 程序位置按当前计划重算。计划一变它会跳一下：身体在世界里不动，改的是姿态相对它的位置（和数据里的含义一致）
+            if base is None: base = root - pl.org
+            sh = F.to_local(root - (base + pl.org), yaw); pose = pose.copy(); pose[0:F.N_J * 3:3] += sh[0]; pose[2:F.N_J * 3:3] += sh[1]; root = base + pl.org; hist[-1] = (root.copy(), yaw)
         past_p = np.stack([F.to_local(hist[o - 1][0] - root, yaw) for o in F.PAST])
         past_d = np.stack([[math.sin(hist[o - 1][1] - yaw), math.cos(hist[o - 1][1] - yaw)] for o in F.PAST])
         fp = F.to_local(dvec[None] * sp * TAU[:, None], yaw) if pl is None else F.to_local(fut_w, yaw)
+        if prog: past_p, fp = F.to_local(pl.pp, yaw), F.to_local(pl.fp, yaw)
         fd = np.tile([math.sin(yaw0 - yaw), math.cos(yaw0 - yaw)], (NF, 1))
         jin = JP is not None and jo <= i <= jb + F.JUMP_REC      # 正在跳（从按键到落地后 0.5 秒）
         if JP is not None and jo <= i <= jb + F.JUMP_REC + 45: fp = F.to_local(JP[i + 120 + np.array(F.FUTURE)] - JP[i + 120], yaw)      # 跳的路线：与训练时同一个函数
@@ -109,7 +118,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
         con = 1 / (1 + np.exp(-y[F.D_POSE + 3:F.D_POSE + 7]))
         fut_pred = y[F.D_POSE + 7:F.D_POSE + 7 + NF * 4].reshape(NF, 4)
         phase += float(np.clip(y[-1], 0.0, 0.6))
-        root = root + F.to_world(dr[:2], yaw) + vp / F.FPS; yaw = yaw + float(dr[2])
+        root = (root + pl.adv) if prog else (root + F.to_world(dr[:2], yaw) + vp / F.FPS); yaw = yaw + float(dr[2])
         if ROOT_PLAN and pl is not None: root = S["r0"][t0] + pl.root
         vp = vp * math.exp(-1 / F.FPS / TAU_PUSH)
         hist.append((root.copy(), yaw)); hist = hist[-16:]
@@ -121,8 +130,9 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
                 tf_ = (jb - ja) / F.FPS; v0 = 0.5 * GRAV * tf_ + js["dy"] / tf_; hgt = lambda u: ya + v0 * u - 0.5 * GRAV * u * u; u1 = (i + 1 - ja) / F.FPS
                 dy_ = hgt(u1) - lp[0, 1]; dvy = (hgt(u1) - hgt(u1 - 1 / F.FPS)) * F.FPS - pose[F.N_J * 3 + 1]
                 lp = lp + np.array([0.0, dy_, 0.0]); pose = pose.copy(); pose[1:F.N_J * 3:3] += dy_; pose[F.N_J * 3 + 1::3] += dvy
-        wxz = F.to_world(lp[:, [0, 2]], yaw)
+        wxz = F.to_world(lp[:, [0, 2]], yaw); offs.append(float(np.hypot(lp[0, 0], lp[0, 2])))
         frames.append(np.stack([wxz[:, 0] + root[0], lp[:, 1], wxz[:, 1] + root[1]], 1)); cons.append(con); roots.append(np.r_[root, yaw])
+    rollout.offs = np.array(offs)      # 每帧骨盆离参照点（程序位置或模型自己的根）的水平距离
     return np.array(frames), np.array(cons), np.array(roots), dvec
 
 

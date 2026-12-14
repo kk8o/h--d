@@ -135,6 +135,7 @@ def main():
     ap.add_argument("--rootrel", type=float, default=0.0, help="根位移的相对误差损失：按当时的真实速度归一，站着不动时的一点漂移也会被重罚")
     ap.add_argument("--jump_clips", type=int, default=1, help="实验 021：0 = 开着 --jump 的四列输入但不用跳的片段")
     ap.add_argument("--norm_loco", type=int, default=0, help="实验 021：1 = 输入输出的归一化只用走跑的帧算")
+    ap.add_argument("--prog_root", type=int, default=0, help="实验 022：1 = 水平位置由程序定。姿态相对强平滑的路线（要同时给 --ctrl_sigma）；自己接自己时位置始终用数据里的路线，只有朝向用模型自己的")
     ap.add_argument("--stand_boost_jump", type=int, default=1, help="实验 021：0 = 跳的片段里的站立窗口不参加 --stand_boost 的加权")
     ap.add_argument("--stand_boost", type=float, default=1.0, help="平均速度低于 0.15 米/秒的训练窗口被抽到的权重倍数（站立帧只占约百分之四）")
     ap.add_argument("--init", default="", help="从已有模型继续训练（微调）")
@@ -152,9 +153,13 @@ def main():
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     torch.manual_seed(a.seed)        # 只影响网络初始值和抽样顺序；验证集划分固定不变
 
-    F.CTRL_SIGMA = a.ctrl_sigma or None; F.set_lead(a.lead); F.set_jump(a.jump)
+    F.CTRL_SIGMA = a.ctrl_sigma or None; F.set_lead(a.lead); F.set_jump(a.jump); F.PROG_ROOT = bool(a.prog_root)
+    assert not a.prog_root or (a.ctrl_sigma and a.self_past and not a.jump), "--prog_root 要和 --ctrl_sigma、--self_past 1 一起用，暂不支持 --jump"
     data = build(a.dataset, jump_clips=bool(a.jump_clips))
-    Xtr, Ytr, ltr, gtr, vtr = data["train"]; Xva, Yva, lva, gva, vva = data["val"]
+    Xtr, Ytr, ltr, gtr, vtr = data["train"]; Xva, Yva, lva, gva, vva = data["val"]; Yspd = Ytr
+    if a.prog_root:      # 默认步频曲线、“站立窗口”的判断仍按原来的根轨迹算，和不开这个开关时逐位相同（只改一样）
+        F.PROG_ROOT = False; ref = build(a.dataset, jump_clips=bool(a.jump_clips)); F.PROG_ROOT = True
+        data["cad_curve"], data["cad_curve_dir"] = ref["cad_curve"], ref["cad_curve_dir"]; Yspd = ref["train"][1]; assert len(Yspd) == len(Ytr)
     C0, C1 = F.D_POSE + F.D_ROOT, F.D_POSE + F.D_ROOT + F.D_CONTACT      # 着地标签所在的列
     x_mean, x_std = Xtr.mean(0), np.maximum(Xtr.std(0), 0.02)
     y_mean, y_std = Ytr.mean(0), np.maximum(Ytr.std(0), 0.02)
@@ -173,7 +178,7 @@ def main():
     st_lg_t, w_lg_t = torch.tensor(st_lg, device=dev), T(w_lg)
     st_md, w_md = windows(ltr, gtr, vtr, a.mid)
     if a.stand_boost != 1.0:
-        cs = np.concatenate([[0.0], np.cumsum(np.linalg.norm(Ytr[:, F.D_POSE:F.D_POSE + 2], axis=1) * F.FPS)])
+        cs = np.concatenate([[0.0], np.cumsum(np.linalg.norm(Yspd[:, F.D_POSE:F.D_POSE + 2], axis=1) * F.FPS)])
         for st_, w_, L_ in ((st_tr, w_tr, a.len), (st_md, w_md, a.mid), (st_lg, w_lg, a.long)):
             slow = (cs[st_ + L_] - cs[st_]) / L_ < 0.15
             if not a.stand_boost_jump: slow &= ~data["is_jump"][st_]      # 实验 021：跳的片段里站着的窗口不加权
@@ -304,6 +309,7 @@ def main():
                     dm = (use * (out[:, RS] * ys[RS] + ym[RS]) + (1 - use) * dt).detach()
                     R = R + rot(dm[:, :2], torch.cos(Yw), -torch.sin(Yw)); Yw = Yw + dm[:, 2]
                     Rt = Rt + rot(dt[:, :2], torch.cos(Yt), -torch.sin(Yt)); Yt = Yt + dt[:, 2]
+                    if a.prog_root: R = Rt      # 实验 022：位置不是模型走出来的，是程序给的
 
                 # 步伐周期也由模型自己累加（与生成时一致），这样它推进得不准会在后续姿态上受罚
                 own_phi = phi + torch.clamp(out[:, -1] * ys[-1] + ym[-1], 0.0, 0.6)
@@ -343,7 +349,7 @@ def main():
             print(f"步 {step:6d} 自接概率 {p_self:.2f} 训练 {m.item():.4f} | 验证(给标准答案) {ev['给标准答案'][0]:.4f} "
                   f"验证(自己接自己) {ev['自己接自己'][0]:.4f} | {time.time()-t0:.0f} 秒", flush=True)
     torch.save({"state": net.state_dict(), "hidden": a.hidden, "x_mean": x_mean, "x_std": x_std,
-                "y_mean": y_mean, "y_std": y_std, "params": n_par, "d_in": F.D_IN, "style_stats": data["style_stats"], "bone_len": data["bone_len"], "cad_curve": data["cad_curve"], "cad_curve_dir": data["cad_curve_dir"], "ctrl_sigma": a.ctrl_sigma, "self_past": a.self_past, "lead": a.lead, "jump": a.jump, "jump_stats": data.get("jump_stats")}, os.path.join(a.out, "model.pt"))
+                "y_mean": y_mean, "y_std": y_std, "params": n_par, "d_in": F.D_IN, "style_stats": data["style_stats"], "bone_len": data["bone_len"], "cad_curve": data["cad_curve"], "cad_curve_dir": data["cad_curve_dir"], "ctrl_sigma": a.ctrl_sigma, "self_past": a.self_past, "lead": a.lead, "prog_root": a.prog_root, "jump": a.jump, "jump_stats": data.get("jump_stats")}, os.path.join(a.out, "model.pt"))
     json.dump(log, open(os.path.join(a.out, "log.json"), "w"), indent=1)
     print("已保存", os.path.join(a.out, "model.pt"), flush=True)
 
