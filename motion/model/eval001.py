@@ -72,7 +72,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
     sp = 0.0; vp = np.zeros(2); frames, cons, roots = [], [], []
     dvec = F.to_world(np.array(move, float)[None], yaw0)[0]; dvec_t = dvec      # 移动方向（世界），朝向指令始终是 yaw0
     ip = int(push[0] * F.FPS) if push else -1; wf = True
-    prog = bool(S.get("prog")); base = None; offs = []      # 实验 022：水平位置由程序定
+    prog = bool(S.get("prog")); base = None; offs = []; offp = []      # 实验 022：水平位置由程序定
     assert not prog or (plan is not None and push is None and jump is None), "位置由程序定的模型只支持新路线规则，不支持推一把和跳"
     pl = Planner(plan, F.FUTURE, prog=prog) if plan is not None else None
     ld = (lead if isinstance(lead, Lead) else Lead(lead)) if S.get("lead") else None      # 先迈哪只脚（只有带这个输入的模型用）；也可以直接给一个 Lead 对象
@@ -139,7 +139,8 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
                 lp = lp + np.array([0.0, dy_, 0.0]); pose = pose.copy(); pose[1:F.N_J * 3:3] += dy_; pose[F.N_J * 3 + 1::3] += dvy
         wxz = F.to_world(lp[:, [0, 2]], yaw); offs.append(float(np.hypot(lp[0, 0], lp[0, 2])))
         frames.append(np.stack([wxz[:, 0] + root[0], lp[:, 1], wxz[:, 1] + root[1]], 1)); cons.append(con); roots.append(np.r_[root, yaw])
-    rollout.offs = np.array(offs)      # 每帧骨盆离参照点（程序位置或模型自己的根）的水平距离
+        if prog: offp.append(float(np.linalg.norm(frames[-1][0, [0, 2]] - (base + pl.org + pl.adv))))      # 骨盆离程序位置（下一帧的）；滑过去时参照点和程序位置不同
+    rollout.offs = np.array(offs); rollout.offp = np.array(offp)      # 每帧骨盆离参照点（程序位置或模型自己的根）的水平距离
     return np.array(frames), np.array(cons), np.array(roots), dvec
 
 
