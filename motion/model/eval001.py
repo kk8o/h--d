@@ -25,7 +25,9 @@ TAU_PUSH = 0.25
 SKILLS = [("后退走", 0.6, (0, -1), 0, 1), ("后退跑", 0.9, (0, -1), 1, 1), ("侧走", 0.4, (1, 0), 0, 2), ("侧跑", 1.0, (1, 0), 1, 2)]   # 名字, 速度, 方向, 步态, 方向类
 PUSH_DIRS = {"前": (0, 1), "后": (0, -1), "左": (1, 0), "右": (-1, 0)}
 PUSH_DV = (0.6, 1.0)
-ROOT_PLAN = False      # 快速检查用：True = 水平位置不用模型输出的位移，直接用程序的路线（平滑后的计划位置）；朝向仍用模型的
+ROOT_PLAN = False
+PROG_MODE, GLIDE_N = "shift", 10      # 快速检查（实验 022 之后）：位置由程序定时，计划一变怎么接。shift = 实验 022 的做法（身体不动、姿态偏移一次改完）；
+#   glide = 参照点每帧只向程序位置靠近剩下差距的 1/GLIDE_N（身体在世界里仍不动，姿态偏移每帧只改一点）；follow = 不改姿态，身体跟着程序位置跳      # 快速检查用：True = 水平位置不用模型输出的位移，直接用程序的路线（平滑后的计划位置）；朝向仍用模型的
 PUSH_T = np.random.default_rng(1).uniform(4.0, 8.0, 20)      # 所有模型用同一批时刻
 
 
@@ -96,11 +98,16 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
         if i == ip: vp = F.to_world(np.array(push[1], float)[None] * push[2], yaw)[0]
         if prog:      # 程序位置按当前计划重算。计划一变它会跳一下：身体在世界里不动，改的是姿态相对它的位置（和数据里的含义一致）
             if base is None: base = root - pl.org
-            sh = F.to_local(root - (base + pl.org), yaw); pose = pose.copy(); pose[0:F.N_J * 3:3] += sh[0]; pose[2:F.N_J * 3:3] += sh[1]; root = base + pl.org; hist[-1] = (root.copy(), yaw)
+            if PROG_MODE == "shift": sh = F.to_local(root - (base + pl.org), yaw); pose = pose.copy(); pose[0:F.N_J * 3:3] += sh[0]; pose[2:F.N_J * 3:3] += sh[1]; root = base + pl.org; hist[-1] = (root.copy(), yaw)
+            elif PROG_MODE == "follow": root = base + pl.org; hist[-1] = (root.copy(), yaw)
+            else:
+                tgt = base + pl.org; ref = tgt + (root - tgt) * (1 - 1 / GLIDE_N)
+                sh = F.to_local(root - ref, yaw); pose = pose.copy(); pose[0:F.N_J * 3:3] += sh[0]; pose[2:F.N_J * 3:3] += sh[1]; root = ref; hist[-1] = (root.copy(), yaw)
         past_p = np.stack([F.to_local(hist[o - 1][0] - root, yaw) for o in F.PAST])
         past_d = np.stack([[math.sin(hist[o - 1][1] - yaw), math.cos(hist[o - 1][1] - yaw)] for o in F.PAST])
         fp = F.to_local(dvec[None] * sp * TAU[:, None], yaw) if pl is None else F.to_local(fut_w, yaw)
         if prog: past_p, fp = F.to_local(pl.pp, yaw), F.to_local(pl.fp, yaw)
+        if prog and PROG_MODE == "glide": dd = F.to_local((root - (base + pl.org))[None], yaw); past_p, fp = past_p - dd, fp - dd      # 路线相对的是还没靠过去的参照点
         fd = np.tile([math.sin(yaw0 - yaw), math.cos(yaw0 - yaw)], (NF, 1))
         jin = JP is not None and jo <= i <= jb + F.JUMP_REC      # 正在跳（从按键到落地后 0.5 秒）
         if JP is not None and jo <= i <= jb + F.JUMP_REC + 45: fp = F.to_local(JP[i + 120 + np.array(F.FUTURE)] - JP[i + 120], yaw)      # 跳的路线：与训练时同一个函数

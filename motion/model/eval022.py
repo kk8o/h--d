@@ -31,6 +31,7 @@ SC = [("匀速", "慢走", 16, [(1, 0.6, FW, 0, 0)], 8, 16), ("匀速", "走", 1
       ("换方向", "前走→前跑", 11, [(1, 1.3, FW, 0, 0), (7, 3.5, FW, 1, 0)], 7, 11), ("换方向", "前跑→前走", 12, [(1, 3.5, FW, 1, 0), (8, 1.3, FW, 0, 0)], 8, 12)]
 SHIFTS = (0.0, 0.2, 0.4, 0.6, 0.8)
 FH = np.array(F.FOOT_H)
+OUT = "eval022.json"
 KEYS = ("skate", "acc", "pelvis", "off", "yaw", "con", "low", "steps", "foot_end")
 
 
@@ -53,11 +54,15 @@ def evaluate(run):
         row["每次"] = {k: [r[k] for r in R] for k in ("skate", "acc", "off", "steps", "foot_end")}
         res.setdefault(kind, {})[name] = row
         print(run, kind, name, {k: (round(v, 3) if v is not None else None) for k, v in row.items() if k != "每次"}, flush=True)
-    json.dump(res, open(os.path.join(run, "eval022.json"), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    json.dump(res, open(os.path.join(run, OUT), "w", encoding="utf-8"), ensure_ascii=False, indent=1)
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8"); LDM.RULES = True
+    for x in sys.argv[1:]:      # 快速检查：--mode=glide --n=10 / --mode=follow，结果写 eval022_<方式>.json
+        if x.startswith("--mode="): E.PROG_MODE = x[7:]
+        if x.startswith("--n="): E.GLIDE_N = int(x[4:])
+    if E.PROG_MODE != "shift": OUT = f"eval022_{E.PROG_MODE}{E.GLIDE_N if E.PROG_MODE == 'glide' else ''}.json"
     args = [x for x in sys.argv[1:] if not x.startswith("--")]
     if "--full" in sys.argv:
         import eval013
