@@ -45,9 +45,19 @@ def main():
             else: A, cons, roots, _ = E.rollout(S, sec, sched=sc, plan=NEW, jump=dict(t=t, tf=tf, tp=tp, d=d, air=air))
             out.append(dict(name=name, sec=sec, sched=sched or [], plan=1, rules=1, jump=dict(t=t, air=air, tf=tf, tp=tp, d=d, clip="原地" if d < 0.3 else "向前"), frames=np.round(A, 6).reshape(len(A), -1).tolist(), yaw=roots[:, 2].tolist()))
     for name, sec, sched, plan, rules in CASES:
+        if S["prog"]: break      # 位置由程序定的模型（实验 022）另跑，见下
         LDM.RULES = bool(rules) and S["lead"]
         A, cons, roots, _ = E.rollout(S, sec, sched=[(t, v, (0, 1), g, 0) for t, v, g in sched], plan=NEW if plan else None)
         out.append(dict(name=name, sec=sec, sched=sched, plan=plan, rules=rules, frames=np.round(A, 6).reshape(len(A), -1).tolist(), yaw=roots[:, 2].tolist()))
+    if S["prog"]:      # 只支持新路线规则；两种接法：一次改完（glide=1）和滑过去 5 帧
+        for n in (1, 5):
+            E.PROG_MODE, E.GLIDE_N = ("shift" if n == 1 else "glide"), n
+            for name, sec, sched, plan, rules in CASES:
+                if not plan: continue
+                LDM.RULES = bool(rules) and S["lead"]
+                A, cons, roots, _ = E.rollout(S, sec, sched=[(t, v, (0, 1), g, 0) for t, v, g in sched], plan=NEW)
+                out.append(dict(name=f"{name}（滑过去 {n} 帧）", sec=sec, sched=sched, plan=plan, rules=rules, glide=n, frames=np.round(A, 6).reshape(len(A), -1).tolist(), yaw=roots[:, 2].tolist()))
+        E.PROG_MODE, E.GLIDE_N = "shift", 10
     json.dump(out, open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False)
     print("已写入", sys.argv[2])
 

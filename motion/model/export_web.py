@@ -49,7 +49,10 @@ def main():
     c = P[st[names.index("5_01")]:st[names.index("5_01") + 1]]
     canon = ck["bone_len"]
     c = F.project(c, d["parents"], canon); c[:, :, 1] -= np.percentile(c[:, [4, 8], 1], 2)
+    prog = bool(ck.get("prog_root"))      # 实验 022：起始姿态和过去的路相对程序位置（强平滑的路线），与 eval001.load 相同
+    if prog: F.PROG_ROOT, sg_, F.CTRL_SIGMA = True, F.CTRL_SIGMA, ck["ctrl_sigma"]
     x0, _ = F.extract(c); t0 = 20; r0, y0 = F.root_traj(c)
+    if prog: r0 = F.root_traj(c, F.CTRL_SIGMA)[0]; F.PROG_ROOT, F.CTRL_SIGMA = False, sg_
     PS = slice(F.D_TRAJ, F.D_TRAJ + F.D_POSE)
     cc = [x[~np.isnan(x[:, 0])].tolist() for x in ck["cad_curve"]]
     fl = lambda v: [round(float(x), 6) for x in np.asarray(v).reshape(-1)]
@@ -57,6 +60,7 @@ def main():
     if "cad_curve_dir" in ck:      # 步态 × 方向（前/后/侧）各一条"速度→步频"曲线；没数据的是空表，运行时退回向前的曲线
         extra["cad_curve_dir"] = [[x[~np.isnan(x[:, 0])].tolist() for x in g] for g in ck["cad_curve_dir"]]
     if ck.get("ctrl_sigma"): extra["ctrl_sigma"] = float(ck["ctrl_sigma"])
+    if prog: extra["prog"] = 1
     meta = dict(
         hidden=int(ck["hidden"]), d_in=F.D_IN, d_out=F.D_OUT, n_j=F.N_J, fps=F.FPS, past=F.PAST, future=F.FUTURE,
         d_traj=F.D_TRAJ, d_pose=F.D_POSE, tensors=tensors, bits=a.bits,

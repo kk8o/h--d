@@ -135,6 +135,21 @@
       this.past = []; for (let k = 0; k < PLAN_R; k++) this.past.push([v0[0] / fps, v0[1] / fps]);
       const n0 = Math.hypot(v0[0], v0[1]); this.dir = n0 > 1e-9 ? [v0[0] / n0, v0[1] / n0] : [0, 1];
       this.N = future[future.length - 1] + PLAN_R; this.pos = new Float64Array((PLAN_R + this.N + 1) * 2);
+      this.prog = false; this.q = [0, 0];                                         // 实验 022：位置由程序定的模型才用（prog = true），与 plan.py 的 _prog 对应
+    }
+    // 程序位置 = 过去下达过的每帧位移（PLAN_R + 15 帧）+ 这一帧的 + 计划里以后的，接成一条路平滑后“现在”那一点。
+    // org：程序位置（世界，相对起点）；adv：到下一帧程序位置走多少；pp / fp：过去、未来各点相对程序位置的位移（世界）
+    progCalc(vel, i) {
+      const R = PLAN_R, n0 = R + 15, fps = this.fps, L = n0 + 1 + this.N + 1, P = new Float64Array(L * 2);
+      let x = 0, z = 0;
+      for (let k = 0; k < n0; k++) { x += this.pastP[k][0]; z += this.pastP[k][1]; P[(k + 1) * 2] = x; P[(k + 1) * 2 + 1] = z; }
+      x += this.v[0] / fps; z += this.v[1] / fps; P[(n0 + 1) * 2] = x; P[(n0 + 1) * 2 + 1] = z;
+      for (let k = 1; k <= this.N; k++) { const v = vel(i + k); x += v[0] / fps; z += v[1] / fps; P[(n0 + 1 + k) * 2] = x; P[(n0 + 1 + k) * 2 + 1] = z; }
+      const ox = P[n0 * 2], oz = P[n0 * 2 + 1];
+      const sm = j => { let a = 0, b = 0; for (let k = -R; k <= R; k++) { a += PLAN_K[k + R] * (P[(j + k) * 2] - ox); b += PLAN_K[k + R] * (P[(j + k) * 2 + 1] - oz); } return [a, b]; };
+      const c0 = sm(n0), d = j => { const c = sm(j); return [c[0] - c0[0], c[1] - c0[1]]; };
+      this.org = [this.q[0] + c0[0], this.q[1] + c0[1]]; this.adv = d(n0 + 1);
+      this.pp = [-15, -10, -5].map(o => d(n0 + o)); this.fp = this.future.map(k => d(n0 + k));
     }
     at(u) { const g = this.seg, f = clamp((u - g.t0) / g.n, 0, 1); return g.a.map((a, k) => a + (g.b[k] - a) * f); }
     dur(d, faster) { const r = this.rule; return Math.max(1, Math.round((faster ? Math.max(r.up_T, d / r.up_rate) : Math.min(d / r.dn_rate, r.dn_T)) * this.fps)); }
@@ -152,6 +167,11 @@
         vel = u => this.at(u);
       }
       this.v = vel(i);
+      if (this.prog) {
+        if (!this.pastP) { this.pastP = []; for (let k = 0; k < PLAN_R + 15; k++) this.pastP.push(this.past[0].slice()); }
+        this.progCalc(vel, i); this.pastP.push([this.v[0] / fps, this.v[1] / fps]); this.pastP.shift();
+        this.q = [this.q[0] + this.v[0] / fps, this.q[1] + this.v[1] / fps];
+      }
       const R = PLAN_R, P = this.pos; let x = 0, z = 0; P[0] = 0; P[1] = 0;
       for (let k = 0; k < R; k++) { x += this.past[k][0]; z += this.past[k][1]; P[(k + 1) * 2] = x; P[(k + 1) * 2 + 1] = z; }
       for (let k = 1; k <= this.N; k++) { const v = vel(i + k); x += v[0] / fps; z += v[1] / fps; P[(R + k) * 2] = x; P[(R + k) * 2 + 1] = z; }
@@ -187,7 +207,7 @@
       const last = this.hist[this.hist.length - 1];
       this.root = [last[0], last[1]]; this.yaw = last[2]; this.yaw0 = this.yaw;
       this.sp = speed; this.planner = null; this.fut = null; this.gait = 0; this.cad = 0; this.speed = 0; this.vel = [0, 0]; this.dc = 0;
-      this.i = 0; this.jmp = null; this.jreq = null; this.can = null; this.shift = [0, 0]; this.jstate = '';
+      this.i = 0; this.base = null; this.jmp = null; this.jreq = null; this.can = null; this.shift = [0, 0]; this.jstate = '';
       this.lead = { foot: 1, on: speed <= 1e-6, val: 0 }; this.wf = true;        // 只有带"先迈脚"输入的模型（meta.lead）用；this.rules = false 关掉两条规则（固定给左脚、不先走）
     }
     // dc 方向类：0 向前、1 后退、2 侧向。没有这个方向的曲线（旧模型，或数据太少）就退回向前的曲线
@@ -234,7 +254,7 @@
       }
       let fw = null;                                                              // 新路线规则给出的未来位移（世界）；没有就按当前速度匀速外推
       if (this.plan) {                                                            // this.plan = MotionRT.PLAN_NEW 打开新路线规则；默认是原来的规则
-        if (!this.planner) this.planner = new Planner(this.plan, m.future, fps, this.vel);
+        if (!this.planner) { this.planner = new Planner(this.plan, m.future, fps, this.vel); this.planner.prog = !!m.prog; }
         const P = this.planner, md = cmd.move == null ? th : cmd.move;
         fw = P.step([Math.sin(md) * want, Math.cos(md) * want], cmd.move == null);
         this.vel = P.v.slice(); this.sp = Math.hypot(P.v[0], P.v[1]);
@@ -255,9 +275,21 @@
         dc = fwd > 0.7071 ? 0 : (fwd < -0.7071 ? 1 : 2);
       }
       const sp = this.sp;
-      const past = m.past.map(o => { const h = this.hist[this.hist.length + o - 1]; const p = toLocal(h[0] - this.root[0], h[1] - this.root[1], yaw); return [p[0], p[1], Math.sin(h[2] - yaw), Math.cos(h[2] - yaw)]; });
+      let pg = null;                                                              // 实验 022：位置由程序定。计划一变程序位置会跳：参照点每帧只靠近剩下差距的 1/glideN（1 = 一次改完，实验 022 的原做法），身体在世界里不动、改姿态偏移
+      if (m.prog) {
+        if (!fw) throw new Error('位置由程序定的模型要用新路线规则');
+        const P = this.planner; if (!this.base) this.base = [this.root[0] - P.org[0], this.root[1] - P.org[1]];
+        const tg = [this.base[0] + P.org[0], this.base[1] + P.org[1]], N = this.glideN || 1;
+        const ref = N === 1 ? tg : [tg[0] + (this.root[0] - tg[0]) * (1 - 1 / N), tg[1] + (this.root[1] - tg[1]) * (1 - 1 / N)];
+        const sh = toLocal(this.root[0] - ref[0], this.root[1] - ref[1], yaw);
+        for (let j = 0; j < NJ; j++) { this.pose[j * 3] += sh[0]; this.pose[j * 3 + 2] += sh[1]; }
+        this.root = ref; const hl = this.hist[this.hist.length - 1]; hl[0] = ref[0]; hl[1] = ref[1];
+        const dd = N === 1 ? [0, 0] : toLocal(ref[0] - tg[0], ref[1] - tg[1], yaw);
+        pg = { pp: P.pp.map(v => { const p = toLocal(v[0], v[1], yaw); return [p[0] - dd[0], p[1] - dd[1]]; }), fp: P.fp.map(v => { const p = toLocal(v[0], v[1], yaw); return [p[0] - dd[0], p[1] - dd[1]]; }), adv: P.adv };
+      }
+      const past = m.past.map(o => { const h = this.hist[this.hist.length + o - 1]; const p = pg ? pg.pp[m.past.indexOf(o)] : toLocal(h[0] - this.root[0], h[1] - this.root[1], yaw); return [p[0], p[1], Math.sin(h[2] - yaw), Math.cos(h[2] - yaw)]; });
       const fut = this.tau.map((tau, i) => {
-        let p = fw ? toLocal(fw[i][0], fw[i][1], yaw) : toLocal(dv[0] * sp * tau, dv[1] * sp * tau, yaw), d = [Math.sin(th - yaw), Math.cos(th - yaw)];
+        let p = pg ? pg.fp[i] : fw ? toLocal(fw[i][0], fw[i][1], yaw) : toLocal(dv[0] * sp * tau, dv[1] * sp * tau, yaw), d = [Math.sin(th - yaw), Math.cos(th - yaw)];
         if (J) { const a = this.jumpPath(fi + m.future[i]), b = this.jumpPath(fi); p = toLocal(a[0] - b[0], a[1] - b[1], yaw); }      // 跳的路线：腾空前不动，腾空期间匀速移动
         if (this.fut) {                                                           // 与模型上一步的预测混合：越远的点越听指令
           const f = this.fut[i];
@@ -295,7 +327,7 @@
       this.fut = []; for (let i = 0; i < NF; i++) this.fut.push(Array.from(y.subarray(DP + 7 + i * 4, DP + 11 + i * 4)));
       this.phase += clamp(y[m.d_out - 1], 0.0, 0.6);                              // 周期只进不退
       if (this.standLock !== false && !J && sp <= 1e-6 && Math.min(...this.con) > 0.5) dr.fill(0);                  // 站定：不再移动，否则身体会慢慢漂走
-      const w = toWorld(dr[0], dr[1], yaw);
+      const w = pg ? pg.adv : toWorld(dr[0], dr[1], yaw);
       this.speed = Math.hypot(w[0], w[1]) * fps;
       this.root = [this.root[0] + w[0], this.root[1] + w[1]]; this.yaw = yaw + dr[2];
       this.hist.push([this.root[0], this.root[1], this.yaw]); if (this.hist.length > 16) this.hist.shift();

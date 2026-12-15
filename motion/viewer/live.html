@@ -48,6 +48,14 @@
     <button id="defaults">恢复默认</button>
     <button id="reset">重置人物</button>
   </div>
+  <div id="progbox" hidden style="margin-top:12px;border-top:1px solid #303030;padding-top:10px">
+    <div style="margin-bottom:6px">位置由程序定 · 指令一变时怎么接</div>
+    <div class="row">
+      <button data-glide="1" aria-pressed="false">一次改完</button>
+      <button data-glide="5" aria-pressed="true">滑过去 5 帧</button>
+      <button data-glide="10" aria-pressed="false">滑过去 10 帧</button>
+    </div>
+  </div>
   <div id="jumpbox" hidden style="margin-top:12px;border-top:1px solid #303030;padding-top:10px">
     <div style="margin-bottom:6px">站着起跳（<kbd>J</kbd>）· 做法</div>
     <div class="row" style="margin-bottom:10px">
@@ -188,7 +196,7 @@ function draw(t) {
     }
     const h = project([fr[39], fr[40], fr[41]]);
     if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], cv.height * 0.11 / h[2], 0, 7); ctx.fill(); }
-    hud.textContent = `速度 ${H.speed.toFixed(2)} 米/秒（指令 ${H.sp.toFixed(2)}）\n步态 ${H.gait ? '跑' : '走'} · 方向 ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n每步计算 ${stepMs.toFixed(1)} 毫秒${cruise ? '\n巡航中' : ''}${strafe ? '\n朝向已锁定' : ''}\n模型 ${MODELS[MK][0]} · 路线规则 ${PLAN ? '新' : '旧'}${H.m.lead ? `\n先迈脚 ${H.lead.val > 0 ? '左' : H.lead.val < 0 ? '右' : '—'}${RULES ? '' : '（规则关）'}` : ''}${strafe && !H.m.cad_curve_dir ? '（没学过后退和侧移）' : ''}${H.m.jump ? `\n跳 ${H.jstate || (H.sp > 1e-6 ? '（站定后才能跳）' : '—')}` : ''}`;
+    hud.textContent = `速度 ${H.speed.toFixed(2)} 米/秒（指令 ${H.sp.toFixed(2)}）\n步态 ${H.gait ? '跑' : '走'} · 方向 ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n每步计算 ${stepMs.toFixed(1)} 毫秒${cruise ? '\n巡航中' : ''}${strafe ? '\n朝向已锁定' : ''}\n模型 ${MODELS[MK][0]} · 路线规则 ${PLAN ? '新' : '旧'}${H.m.lead ? `\n先迈脚 ${H.lead.val > 0 ? '左' : H.lead.val < 0 ? '右' : '—'}${RULES ? '' : '（规则关）'}` : ''}${strafe && !H.m.cad_curve_dir ? '（没学过后退和侧移）' : ''}${H.m.prog ? `\n指令一变：${H.glideN === 1 ? '一次改完' : '滑过去 ' + H.glideN + ' 帧'}` : ''}${H.m.jump ? `\n跳 ${H.jstate || (H.sp > 1e-6 ? '（站定后才能跳）' : '—')}` : ''}`;
   }
   requestAnimationFrame(draw);
 }
@@ -197,12 +205,17 @@ function draw(t) {
 const MODELS = { s1: ['实验 002 种子 1', 'e002/s1/'], s2: ['实验 002 种子 2', 'e002/s2/'], s0: ['实验 002 种子 0', 'e002/s0/'], old: ['之前导出的模型', ''] };
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) MODELS['015'] = ['实验 015 种子 2 + 两条规则（本地预览）', 'e015/s2/'];      // 上线候选，只在本地预览里出现；默认用新路线规则（实验 019 是这样测的）
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) for (const k of [0, 1, 2]) MODELS['021s' + k] = [`带跳 种子 ${k}（本地预览）`, `e021/s${k}/`];      // 实验 021 的 N 组：带“站着起跳”的模型，只在本地预览里出现
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) for (const k of [0, 1, 2]) MODELS['022s' + k] = [`位置由程序定 种子 ${k}（本地预览）`, `e022/s${k}/`];      // 实验 022：水平位置由程序定，只在本地预览里出现
 const MK = MODELS[new URLSearchParams(location.search).get('m')] ? new URLSearchParams(location.search).get('m') : 's1', BASE = MODELS[MK][1];
-const PQ = new URLSearchParams(location.search).get('plan'), PLAN = PQ === '1' || ((MK === '015' || MK.startsWith('021')) && PQ !== '0'), RULES = new URLSearchParams(location.search).get('rules') !== '0';
+const PQ = new URLSearchParams(location.search).get('plan'), PLAN = PQ === '1' || ((MK === '015' || MK.startsWith('021') || MK.startsWith('022')) && PQ !== '0'), RULES = new URLSearchParams(location.search).get('rules') !== '0';
 for (const k in MODELS) { const o = document.createElement('option'); o.value = k; o.textContent = MODELS[k][0]; o.selected = k === MK; $('models').append(o); }
 $('models').onchange = e => { location.search = '?m=' + e.target.value; };
 Promise.all([fetch(BASE + 'model.json').then(r => r.json()), fetch(BASE + 'model.bin').then(r => r.arrayBuffer())]).then(([meta, buf]) => {
   H = new MotionRT.Model(meta, buf); if (PLAN) H.plan = MotionRT.PLAN_NEW; if (!RULES) H.rules = false; start(); window.__H = H; cv.focus();
+  if (meta.prog) {      // 位置由程序定的模型只能用新路线规则；默认滑过去 5 帧，可以随时切换
+    H.plan = MotionRT.PLAN_NEW; H.glideN = 5; $('progbox').hidden = false;
+    for (const b of document.querySelectorAll('#progbox button')) b.onclick = () => { H.glideN = +b.dataset.glide; for (const o of document.querySelectorAll('#progbox button')) toggle(o, o === b); cv.focus(); };
+  }
   if (meta.jump) { $('jumpbox').hidden = false; $('k_jump').hidden = false; jnote(); fetch(BASE + '../jumps.json').then(r => r.ok ? r.json() : null).then(j => { CLIPS = j; jnote(); }).catch(() => {}); }      // ?plan=1 打开新的路线规则（实验 013）
 }).catch(e => { hud.textContent = '模型加载失败：' + e.message + '\n先运行 python model/export_web.py'; });
 requestAnimationFrame(draw);
