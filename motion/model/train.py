@@ -154,7 +154,7 @@ def main():
     torch.manual_seed(a.seed)        # 只影响网络初始值和抽样顺序；验证集划分固定不变
 
     F.CTRL_SIGMA = a.ctrl_sigma or None; F.set_lead(a.lead); F.set_jump(a.jump); F.PROG_ROOT = bool(a.prog_root)
-    assert not a.prog_root or (a.ctrl_sigma and a.self_past and not a.jump), "--prog_root 要和 --ctrl_sigma、--self_past 1 一起用，暂不支持 --jump"
+    assert not a.prog_root or (a.ctrl_sigma and a.self_past), "--prog_root 要和 --ctrl_sigma、--self_past 1 一起用"      # 实验 024 起支持 --jump（跳的片段里程序位置见 features.jump_ref）
     data = build(a.dataset, jump_clips=bool(a.jump_clips))
     Xtr, Ytr, ltr, gtr, vtr = data["train"]; Xva, Yva, lva, gva, vva = data["val"]; Yspd = Ytr
     if a.prog_root:      # 默认步频曲线、“站立窗口”的判断仍按原来的根轨迹算，和不开这个开关时逐位相同（只改一样）

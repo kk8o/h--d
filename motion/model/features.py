@@ -51,6 +51,15 @@ def jump_path(n, a, b, D, sigma=None, lead_in=120):
     u = np.arange(-lead_in, n + lead_in, dtype=float)
     p = np.clip((u - a) / max(b - a, 1), 0, 1)[:, None] * np.asarray(D, float)[None]
     return _smooth(p, sigma or CTRL_SIGMA or ROOT_SIGMA)
+
+
+def jump_ref(n, o, a, b, D, sigma=None, lead_in=120):
+    """实验 024（位置由程序定 + 跳）：跳的时候的程序位置（世界，相对按键那一刻的程序位置）。
+    按键之前是 0（那时还不知道要跳）；按键之后沿 jump_path 那条平滑路线走，从按键那一刻的 0 起算，按比例拉到最后正好走完 D。
+    返回 (n + 2 * lead_in, 2)，下标 = 帧号 + lead_in。训练和运行用同一个函数。"""
+    s = jump_path(n, a, b, [1.0, 0.0], sigma, lead_in)[:, 0]; s0 = s[o + lead_in]
+    r = np.where(np.arange(-lead_in, n + lead_in) >= o, (s - s0) / (1.0 - s0), 0.0)
+    return r[:, None] * np.asarray(D, float)[None]
 L_ANK, R_ANK = 3, 7
 ROOT_SIGMA = 6.0                       # 根轨迹平滑（帧）：去掉每一步的晃动，轨迹里不再带步伐节奏
 
@@ -161,6 +170,8 @@ def extract(P, gait=0, style=(0.0, 0.0), side=False, lead=None, jump=None, phase
     phase, n_ev = gait_phase(P, yaw, side=side)
     if jump is not None:
         o_, a_, b_ = jump; t1 = min(b_ + 5, T - 1)
+        if PROG_ROOT:      # 实验 024：跳的片段里，程序位置 = 按键时骨盆的位置 + jump_ref（与运行时相同；不用真人骨盆的平滑）
+            e_ = min(b_ + JUMP_REC, T - 1); jr_ = jump_ref(T, o_, a_, b_, P[e_, 0, [0, 2]] - P[o_, 0, [0, 2]]); root = P[o_, 0, [0, 2]].astype(np.float64) + jr_[120:120 + T]
         phase = phase0 + (np.maximum.accumulate(np.maximum(phase - phase[t1], 0.0)) if n_ev >= 2 else np.zeros(T)); phase[:t1] = phase0
     elif n_ev < 2:
         if T < 30 or np.linalg.norm(root[-1] - root[0]) / (T / FPS) > 0.15: return None
@@ -195,6 +206,7 @@ def extract(P, gait=0, style=(0.0, 0.0), side=False, lead=None, jump=None, phase
             disp = disp + w_ * ((disp * fw_).sum(-1, keepdims=True) * fw_ - disp)
         if jump is not None:
             e_ = min(b_ + JUMP_REC, T - 1); sp_ = jump_path(T, a_, b_, P[e_, 0, [0, 2]] - P[o_, 0, [0, 2]]); ti = np.arange(T)[:, None] + 120
+            if PROG_ROOT: sp_ = jr_      # 实验 024：未来路线也从程序位置算
             disp = (sp_[ti + np.array(FUTURE)[None]] - sp_[ti]) * (np.arange(T) >= o_)[:, None, None]
         tp[:, -nf_:] = to_local(disp, yaw[:, None])
     dy = yaw_e[idx] - yaw[:, None]

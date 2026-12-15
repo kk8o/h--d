@@ -73,13 +73,15 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
     dvec = F.to_world(np.array(move, float)[None], yaw0)[0]; dvec_t = dvec      # 移动方向（世界），朝向指令始终是 yaw0
     ip = int(push[0] * F.FPS) if push else -1; wf = True
     prog = bool(S.get("prog")); base = None; offs = []; offp = []      # 实验 022：水平位置由程序定
-    assert not prog or (plan is not None and push is None and jump is None), "位置由程序定的模型只支持新路线规则，不支持推一把和跳"
+    assert not prog or (plan is not None and push is None), "位置由程序定的模型只支持新路线规则，不支持推一把"
     pl = Planner(plan, F.FUTURE, prog=prog) if plan is not None else None
     ld = (lead if isinstance(lead, Lead) else Lead(lead)) if S.get("lead") else None      # 先迈哪只脚（只有带这个输入的模型用）；也可以直接给一个 Lead 对象
     JP = None
     if jump is not None and S.get("jump"):
         js = S["jstats"]; jo = int(round(jump["t"] * F.FPS)); ja = jo + int(round((jump.get("tp") or js["tp"]) * F.FPS)); jb = ja + int(round((jump.get("tf") or js["tf"]) * F.FPS))
         JP = F.jump_path(int(seconds * F.FPS), ja, jb, dvec * jump.get("d", 0.0), S["ctrl_sigma"]); ya = None
+    JR = F.jump_ref(int(seconds * F.FPS), jo, ja, jb, dvec * jump.get("d", 0.0), S["ctrl_sigma"]) if (JP is not None and prog) else None      # 实验 024：跳的时候程序位置按 jump_ref 走（与训练相同）
+    jst = None; jend = (jb + F.JUMP_REC + 45) if JR is not None else -1
     for i in range(int(seconds * F.FPS)):
         want = speed if i / F.FPS >= t_on and (t_off is None or i / F.FPS < t_off) else 0.0
         if sched is not None:
@@ -98,19 +100,25 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
         if i == ip: vp = F.to_world(np.array(push[1], float)[None] * push[2], yaw)[0]
         if prog:      # 程序位置按当前计划重算。计划一变它会跳一下：身体在世界里不动，改的是姿态相对它的位置（和数据里的含义一致）
             if base is None: base = root - pl.org
-            if PROG_MODE == "shift": sh = F.to_local(root - (base + pl.org), yaw); pose = pose.copy(); pose[0:F.N_J * 3:3] += sh[0]; pose[2:F.N_J * 3:3] += sh[1]; root = base + pl.org; hist[-1] = (root.copy(), yaw)
-            elif PROG_MODE == "follow": root = base + pl.org; hist[-1] = (root.copy(), yaw)
+            tgt, adv_, pp_, fp_ = base + pl.org, pl.adv, pl.pp, pl.fp
+            if JR is not None and jo <= i <= jend:      # 跳：从按键那一刻的程序位置起，按 jump_ref 走；计划在这段时间里不用
+                if jst is None: jst = base + pl.org
+                G = lambda f: jst + JR[f + 120]
+                tgt, adv_ = G(i), G(i + 1) - G(i); pp_ = np.stack([G(i + o_) - G(i) for o_ in F.PAST]); fp_ = np.stack([G(i + k_) - G(i) for k_ in F.FUTURE])
+            elif JR is not None and i == jend + 1: base = jst + JR[i + 120] - pl.org; tgt = base + pl.org      # 跳完：计划接着从落点算
+            if PROG_MODE == "shift": sh = F.to_local(root - tgt, yaw); pose = pose.copy(); pose[0:F.N_J * 3:3] += sh[0]; pose[2:F.N_J * 3:3] += sh[1]; root = tgt.copy(); hist[-1] = (root.copy(), yaw)
+            elif PROG_MODE == "follow": root = tgt.copy(); hist[-1] = (root.copy(), yaw)
             else:
-                tgt = base + pl.org; ref = tgt + (root - tgt) * (1 - 1 / GLIDE_N)
+                ref = tgt + (root - tgt) * (1 - 1 / GLIDE_N)
                 sh = F.to_local(root - ref, yaw); pose = pose.copy(); pose[0:F.N_J * 3:3] += sh[0]; pose[2:F.N_J * 3:3] += sh[1]; root = ref; hist[-1] = (root.copy(), yaw)
         past_p = np.stack([F.to_local(hist[o - 1][0] - root, yaw) for o in F.PAST])
         past_d = np.stack([[math.sin(hist[o - 1][1] - yaw), math.cos(hist[o - 1][1] - yaw)] for o in F.PAST])
         fp = F.to_local(dvec[None] * sp * TAU[:, None], yaw) if pl is None else F.to_local(fut_w, yaw)
-        if prog: past_p, fp = F.to_local(pl.pp, yaw), F.to_local(pl.fp, yaw)
-        if prog and PROG_MODE == "glide": dd = F.to_local((root - (base + pl.org))[None], yaw); past_p, fp = past_p - dd, fp - dd      # 路线相对的是还没靠过去的参照点
+        if prog: past_p, fp = F.to_local(pp_, yaw), F.to_local(fp_, yaw)
+        if prog and PROG_MODE == "glide": dd = F.to_local((root - tgt)[None], yaw); past_p, fp = past_p - dd, fp - dd      # 路线相对的是还没靠过去的参照点
         fd = np.tile([math.sin(yaw0 - yaw), math.cos(yaw0 - yaw)], (NF, 1))
         jin = JP is not None and jo <= i <= jb + F.JUMP_REC      # 正在跳（从按键到落地后 0.5 秒）
-        if JP is not None and jo <= i <= jb + F.JUMP_REC + 45: fp = F.to_local(JP[i + 120 + np.array(F.FUTURE)] - JP[i + 120], yaw)      # 跳的路线：与训练时同一个函数
+        if JP is not None and not prog and jo <= i <= jb + F.JUMP_REC + 45: fp = F.to_local(JP[i + 120 + np.array(F.FUTURE)] - JP[i + 120], yaw)      # 跳的路线：与训练时同一个函数
         if fut_pred is not None:
             pp, pd = fut_pred[:, :2], fut_pred[:, 2:]
             fp = pp + (fp - pp) * W_POS[:, None]; fd = pd + (fd - pd) * W_DIR[:, None]
@@ -125,7 +133,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
         con = 1 / (1 + np.exp(-y[F.D_POSE + 3:F.D_POSE + 7]))
         fut_pred = y[F.D_POSE + 7:F.D_POSE + 7 + NF * 4].reshape(NF, 4)
         phase += float(np.clip(y[-1], 0.0, 0.6))
-        root = (root + pl.adv) if prog else (root + F.to_world(dr[:2], yaw) + vp / F.FPS); yaw = yaw + float(dr[2])
+        root = (root + adv_) if prog else (root + F.to_world(dr[:2], yaw) + vp / F.FPS); yaw = yaw + float(dr[2])
         if ROOT_PLAN and pl is not None: root = S["r0"][t0] + pl.root
         vp = vp * math.exp(-1 / F.FPS / TAU_PUSH)
         hist.append((root.copy(), yaw)); hist = hist[-16:]
@@ -139,7 +147,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
                 lp = lp + np.array([0.0, dy_, 0.0]); pose = pose.copy(); pose[1:F.N_J * 3:3] += dy_; pose[F.N_J * 3 + 1::3] += dvy
         wxz = F.to_world(lp[:, [0, 2]], yaw); offs.append(float(np.hypot(lp[0, 0], lp[0, 2])))
         frames.append(np.stack([wxz[:, 0] + root[0], lp[:, 1], wxz[:, 1] + root[1]], 1)); cons.append(con); roots.append(np.r_[root, yaw])
-        if prog: offp.append(float(np.linalg.norm(frames[-1][0, [0, 2]] - (base + pl.org + pl.adv))))      # 骨盆离程序位置（下一帧的）；滑过去时参照点和程序位置不同
+        if prog: offp.append(float(np.linalg.norm(frames[-1][0, [0, 2]] - (tgt + adv_))))      # 骨盆离程序位置（下一帧的）；滑过去时参照点和程序位置不同
     rollout.offs = np.array(offs); rollout.offp = np.array(offp)      # 每帧骨盆离参照点（程序位置或模型自己的根）的水平距离
     return np.array(frames), np.array(cons), np.array(roots), dvec
 
