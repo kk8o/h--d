@@ -22,6 +22,11 @@ def cuts(root):
 def convert(path, cut=None):
     """返回 (T,22,3)。cut 为 60 帧/秒下的 (起, 止) 帧号。"""
     nm, par, pos, ft = bvh.load(path)
+    return convert_loaded(nm, pos, ft, cut)
+
+
+def convert_loaded(nm, pos, ft, cut=None):
+    """convert 的计算部分：nm 关节名（按 100STYLE 的命名），pos (T,J,3) 厘米，ft 帧间隔秒。ACCAD 换好名字后也用它（data/accad.py）。"""
     if cut: pos = pos[cut[0]:cut[1]]
     step = int(round((1 / 30) / ft)); pos = pos[::step] / 100.0
     J = lambda n: pos[:, nm.index(n)]
