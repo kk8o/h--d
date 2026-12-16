@@ -12,7 +12,7 @@ import numpy as np, torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import features as F
-from train import Net
+from train import Net, load_branch
 import footlock
 from generate import NF, TAU, W_POS, W_DIR
 from plan import Planner
@@ -41,7 +41,8 @@ def load(run, dataset="dataset/locomotion2.npz"):
         if len(c) < 2: c = ck["cad_curve"][g]; c = c[~np.isnan(c[:, 0])]      # 没学过这个方向：退回向前的曲线
         return float(np.interp(v, c[:, 0], c[:, 1])) * (0.9 if (g and dc == 0) else 1.0)
     F.set_lead(int(ck.get("lead", 0))); F.set_jump(int(ck.get("jump", 0) or 0)); F.set_keys(int(ck.get("keys", 0) or 0))      # 实验 015、020、026 的模型多几个输入
-    net = Net(ck["hidden"]); net.load_state_dict(ck["state"]); net.eval()
+    if ck.get("branch_of"): net = load_branch(run)[0]; net.eval()      # 实验 028：底座 + 跳分支
+    else: net = Net(ck["hidden"]); net.load_state_dict(ck["state"]); net.eval()
     xm, xs, ym, ys = (ck[k].astype(np.float32) for k in ("x_mean", "x_std", "y_mean", "y_std"))
     d = np.load(dataset); P, st, names, parents = d["pos"], d["starts"], list(d["names"]), d["parents"]
     c = P[st[names.index("5_01")]:st[names.index("5_01") + 1]]; canon = ck["bone_len"]

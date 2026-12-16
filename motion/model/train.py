@@ -13,9 +13,9 @@ import lead as LD
 
 
 class Net(nn.Module):
-    def __init__(self, hidden=512, layers=2):
+    def __init__(self, hidden=512, layers=2, d_in=None):
         super().__init__()
-        self.enc = nn.Sequential(nn.Linear(F.D_IN, hidden), nn.ELU())
+        self.enc = nn.Sequential(nn.Linear(d_in or F.D_IN, hidden), nn.ELU())
         self.gru = nn.GRU(hidden, hidden, num_layers=layers, batch_first=True)
         # 步伐周期信号在输出层再接入一次，避免它在网络深处被冲淡
         self.dec = nn.Sequential(nn.Linear(hidden + F.D_PHASE, hidden), nn.ELU(), nn.Linear(hidden, F.D_OUT))
@@ -23,6 +23,34 @@ class Net(nn.Module):
     def step(self, x, h=None):
         o, h = self.gru(self.enc(x).unsqueeze(1), h)
         return self.dec(torch.cat([o.squeeze(1), x[:, -F.D_PHASE:]], 1)), h
+
+
+class BranchNet(nn.Module):
+    """实验 028：走跑模型（base，没有跳的输入）冻结不动，旁边加一个小的“跳分支”。
+    输入 x 是带跳的四列的完整输入（已归一化；跳的四列不归一化，均值 0、尺度 1）。底座只看去掉这四列的输入，和原来逐位相同；
+    分支看底座最上层的输出和完整输入，给出对整个输出的修正量。只在“正在跳”（第四列腾空时长 > 0，即从按键到落地后 0.5 秒）时加上，其余时刻输出就是底座的输出。"""
+    def __init__(self, base, hidden=256):
+        super().__init__()
+        self.base = base
+        for p_ in self.base.parameters(): p_.requires_grad_(False)
+        self.j0 = F.D_IN - F.D_PHASE - F.D_KEY - F.D_JUMP; self.j1 = self.j0 + F.D_JUMP
+        self.mlp = nn.Sequential(nn.Linear(base.gru.hidden_size + F.D_IN, hidden), nn.ELU(), nn.Linear(hidden, hidden), nn.ELU(), nn.Linear(hidden, F.D_OUT))
+        nn.init.zeros_(self.mlp[-1].weight); nn.init.zeros_(self.mlp[-1].bias)      # 开始时修正量为 0，即和底座相同
+
+    def step(self, x, h=None):
+        xb = torch.cat([x[:, :self.j0], x[:, self.j1:]], 1)
+        o, h = self.base.gru(self.base.enc(xb).unsqueeze(1), h); o = o.squeeze(1)
+        out = self.base.dec(torch.cat([o, xb[:, -F.D_PHASE:]], 1))
+        on = x[:, self.j1 - 1:self.j1] > 0
+        return torch.where(on, out + self.mlp(torch.cat([o, x], 1)), out), h
+
+
+def load_branch(run, dev="cpu"):
+    """读实验 028 的模型：先读底座，再接上分支。返回 (BranchNet, ck)。"""
+    ck = torch.load(os.path.join(run, "model.pt"), weights_only=False)
+    cb = torch.load(os.path.join(ck["branch_of"], "model.pt"), weights_only=False)
+    base = Net(cb["hidden"], d_in=cb["d_in"]); base.load_state_dict(cb["state"])
+    net = BranchNet(base, ck["branch_hidden"]); net.mlp.load_state_dict(ck["state"]); return net.to(dev), ck
 
 
 def build(dataset, val_frac=0.06, seed=0, jump_clips=True):
@@ -72,6 +100,7 @@ def build(dataset, val_frac=0.06, seed=0, jump_clips=True):
     # 各速度下"匀速直行"的典型步频，生成时作为默认值
     CC = F.D_TRAJ + F.D_POSE + F.D_GAIT + F.D_STYLE
     out["is_jump"] = np.concatenate(isj["train"])      # 每个训练帧是不是来自跳的片段
+    out["is_jump_val"] = np.concatenate(isj["val"])
     nj_ = ~np.concatenate(isj["train"]); X, Y = out["train"][0][nj_], out["train"][1][nj_]; gcol = X[:, F.D_TRAJ + F.D_POSE]      # 默认步频只用走跑的帧算
     if jst:
         jst = np.array(jst); out["jump_stats"] = dict(tp=float(np.median(jst[:, 0])), tf=float(np.median(jst[:, 1])), dy=float(np.median(jst[:, 2])), d=float(np.median(jst[:, 3])), n=len(jst))
@@ -150,6 +179,8 @@ def main():
     ap.add_argument("--data_w", type=float, default=1.0, help="向真实数据学的损失权重；蒸馏时可调低")
     ap.add_argument("--keys", type=int, default=0, help="实验 026：1 = 多 67 个输入：下一个关键姿态（22 个关节在当前局部系里的位置）和离它的秒数（见 features.key_cols）")
     ap.add_argument("--jump", type=int, default=0, help="实验 020：1 = 多四个输入“跳”（进度，见 features.jump_cols），并用上数据集里站着起跳的片段；实验 025：2 = 换成十列程序给的骨盆高度路线（features.jump_height）")
+    ap.add_argument("--branch", default="", help="实验 028：底座模型的目录（没有跳的输入）。底座冻结，只训练一个小的跳分支，训练窗口只取跳的片段；要同时给 --jump 1")
+    ap.add_argument("--branch_hidden", type=int, default=256)
     ap.add_argument("--lead", type=int, default=0, help="实验 015：多一个输入“起步先迈哪只脚”，同时起步段的未来路线只保留沿前进方向的位移（见 lead.py）")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
@@ -188,6 +219,11 @@ def main():
             w_[slow] *= a.stand_boost
             print(f"{L_} 帧窗口中站立的占 {slow.mean()*100:.1f}%，加权后占 {w_[slow].sum()/w_.sum()*100:.1f}%", flush=True)
         w_tr_t, w_lg_t = T(w_tr), T(w_lg)
+    if a.branch:      # 实验 028：只用跳的片段里的窗口（走跑的窗口里分支不起作用，梯度为 0）
+        ij, ijv = data["is_jump"], data["is_jump_val"]
+        st_tr, w_tr = st_tr[ij[st_tr]], w_tr[ij[st_tr]]; st_md, w_md = st_md[ij[st_md]], w_md[ij[st_md]]; st_lg, w_lg = st_lg[ij[st_lg]], w_lg[ij[st_lg]]; st_va = st_va[ijv[st_va]]
+        st_tr_t, w_tr_t, st_lg_t, w_lg_t, st_va_t = torch.tensor(st_tr, device=dev), T(w_tr), torch.tensor(st_lg, device=dev), T(w_lg), torch.tensor(st_va, device=dev)
+        print(f"跳分支：训练窗口 短 {len(st_tr)} 中 {len(st_md)} 长 {len(st_lg)}，验证窗口 {len(st_va)}", flush=True)
     st_md_t, w_md_t = torch.tensor(st_md, device=dev), T(w_md)
     for nm, L in (("短", a.len), ("中", a.mid), ("长", a.long)):
         n_run = sum(1 for n, g in zip(ltr, gtr) if g and n >= L)
@@ -201,8 +237,21 @@ def main():
             if len(c): print(f"默认步频（{nm}·{dn}）: " + " ".join(f"{v:.1f}米/秒→{f:.2f}" for v, f in c), flush=True)
     print(f"设备 {dev}；训练帧 {len(Xtr)}，验证帧 {len(Xva)}；训练窗口 {len(st_tr)}，验证窗口 {len(st_va)}", flush=True)
 
-    net = Net(a.hidden).to(dev)
-    if a.init:
+    net = Net(a.hidden).to(dev); bck = None
+    if a.branch:
+        assert F.D_JUMP == 4 and not a.teacher, "--branch 要和 --jump 1 一起用"
+        bck = torch.load(os.path.join(a.branch, "model.pt"), weights_only=False)
+        assert bck["d_in"] == F.D_IN - F.D_JUMP and not bck.get("jump") and bool(bck.get("prog_root")) == bool(a.prog_root) and bck.get("lead") == a.lead
+        base = Net(bck["hidden"], d_in=bck["d_in"]); base.load_state_dict(bck["state"]); net = BranchNet(base, a.branch_hidden).to(dev)
+        JC = slice(F.D_IN - F.D_PHASE - F.D_KEY - F.D_JUMP, F.D_IN - F.D_PHASE - F.D_KEY)
+        x_mean = np.insert(bck["x_mean"], JC.start, np.zeros(F.D_JUMP, np.float32)); x_std = np.insert(bck["x_std"], JC.start, np.ones(F.D_JUMP, np.float32))      # 底座的归一化不变；跳的四列不归一化
+        y_mean, y_std = bck["y_mean"], bck["y_std"]
+        xm, xs, ym, ys = T(x_mean), T(x_std), T(y_mean), T(y_std)
+        Xtr_t, Ytr_t = (T(Xtr) - xm) / xs, (T(Ytr) - ym) / ys; Xva_t, Yva_t = (T(Xva) - xm) / xs, (T(Yva) - ym) / ys
+        for k_ in ("cad_curve", "cad_curve_dir", "style_stats", "bone_len"): data[k_] = bck[k_]      # 走跑用到的统计全部沿用底座的
+        print("跳分支，底座", a.branch, flush=True)
+        if a.init: ck0 = torch.load(os.path.join(a.init, "model.pt"), weights_only=False); assert ck0["branch_of"] == a.branch; net.mlp.load_state_dict(ck0["state"]); print("从", a.init, "继续训练", flush=True)
+    if a.init and not a.branch:
         ck0 = torch.load(os.path.join(a.init, "model.pt"), weights_only=False); net.load_state_dict(ck0["state"])
         # 沿用原模型的归一化统计，否则权重对不上
         x_mean, x_std, y_mean, y_std = ck0["x_mean"], ck0["x_std"], ck0["y_mean"], ck0["y_std"]
@@ -220,8 +269,8 @@ def main():
         Xtr_t, Ytr_t = (T(Xtr) - xm) / xs, (T(Ytr) - ym) / ys; Xva_t, Yva_t = (T(Xva) - xm) / xs, (T(Yva) - ym) / ys
         print("老师", a.teacher, "隐藏层", ckt["hidden"], flush=True)
     n_par = sum(p.numel() for p in net.parameters())
-    print(f"参数量 {n_par/1e6:.2f} 百万", flush=True)
-    opt = torch.optim.AdamW(net.parameters(), lr=a.lr, weight_decay=1e-4)
+    print(f"参数量 {n_par/1e6:.2f} 百万" + (f"（其中跳分支 {sum(p.numel() for p in net.mlp.parameters())/1e6:.3f} 百万，只训练它）" if a.branch else ""), flush=True)
+    opt = torch.optim.AdamW([p_ for p_ in net.parameters() if p_.requires_grad], lr=a.lr, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=a.lr, total_steps=a.steps, pct_start=0.05)
     wcol = torch.ones(F.D_OUT, device=dev)
     wcol[F.D_POSE:C0] = 3.0          # 根位移最重要：错了会越走越歪
@@ -342,7 +391,7 @@ def main():
         m, c = rollout(Xtr_t[idx], Ytr_t[idx], p_self, noise=0.03, distill=a.distill if teacher is not None else 0.0)
         loss = m + 0.2 * c
         opt.zero_grad(set_to_none=True); loss.backward()
-        nn.utils.clip_grad_norm_(net.parameters(), 1.0); opt.step(); sched.step()
+        nn.utils.clip_grad_norm_([p_ for p_ in net.parameters() if p_.requires_grad], 1.0); opt.step(); sched.step()
         if step % 1000 == 0 or step == 1:
             ev = evaluate()
             if a.self_past and step == 1: print(f"核对：全用真实数据时，按轨迹重算的过去点与数据里的最大相差 {getattr(rollout, 'chk', float('nan')) * 100:.3f} 厘米（朝向按 sin/cos 同量级）", flush=True)
@@ -351,6 +400,11 @@ def main():
             log.append(rec)
             print(f"步 {step:6d} 自接概率 {p_self:.2f} 训练 {m.item():.4f} | 验证(给标准答案) {ev['给标准答案'][0]:.4f} "
                   f"验证(自己接自己) {ev['自己接自己'][0]:.4f} | {time.time()-t0:.0f} 秒", flush=True)
+    if a.branch:      # 实验 028：只存分支；底座的设置原样带上，读的时候从 branch_of 读底座（model/train.py load_branch）
+        keep = {k_: bck[k_] for k_ in ("hidden", "style_stats", "bone_len", "cad_curve", "cad_curve_dir", "ctrl_sigma", "self_past", "lead", "prog_root")}
+        torch.save({**keep, "state": net.mlp.state_dict(), "branch_of": a.branch, "branch_hidden": a.branch_hidden, "x_mean": x_mean, "x_std": x_std, "y_mean": y_mean, "y_std": y_std,
+                    "params": n_par, "d_in": F.D_IN, "jump": a.jump, "keys": 0, "jump_stats": data.get("jump_stats")}, os.path.join(a.out, "model.pt"))
+        json.dump(log, open(os.path.join(a.out, "log.json"), "w"), indent=1); print("已保存", os.path.join(a.out, "model.pt"), flush=True); return
     torch.save({"state": net.state_dict(), "hidden": a.hidden, "x_mean": x_mean, "x_std": x_std,
                 "y_mean": y_mean, "y_std": y_std, "params": n_par, "d_in": F.D_IN, "style_stats": data["style_stats"], "bone_len": data["bone_len"], "cad_curve": data["cad_curve"], "cad_curve_dir": data["cad_curve_dir"], "ctrl_sigma": a.ctrl_sigma, "self_past": a.self_past, "lead": a.lead, "prog_root": a.prog_root, "jump": a.jump, "keys": a.keys, "jump_stats": data.get("jump_stats")}, os.path.join(a.out, "model.pt"))
     json.dump(log, open(os.path.join(a.out, "log.json"), "w"), indent=1)
