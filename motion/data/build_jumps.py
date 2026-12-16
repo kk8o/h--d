@@ -15,8 +15,8 @@ from cmu import Skeleton, load_amc
 
 INC = re.compile(r"jump|hop\b|hopping|leap")
 PRE, POST, PRE_MAX, POST_MAX = 36, 54, 60, 75
-GAP = dict(pre=PRE, post=POST, hi_off=30, all_trials=False, dedupe=False, out="dataset/locomotion4.npz", ev="dataset/jump_events.json")      # 默认 = locomotion4
-RELAX = dict(pre=PRE, post=45, hi_off=20, all_trials=True, dedupe=True, out="dataset/locomotion5.npz", ev="dataset/jump_events5.json")
+GAP = dict(pre=PRE, post=POST, hi_off=30, all_trials=False, dedupe=False, skip={}, out="dataset/locomotion4.npz", ev="dataset/jump_events.json")      # 默认 = locomotion4
+RELAX = dict(pre=PRE, post=45, hi_off=20, all_trials=True, dedupe=True, skip={"55_15": "模仿走鹃，整段头向后仰约 39°（同一人走路时约 1°）"}, out="dataset/locomotion5.npz", ev="dataset/jump_events5.json")
 G = 9.81
 
 
@@ -80,7 +80,7 @@ def main():
     why = collections.Counter(); rows = []; fps60 = set(); gs = collections.defaultdict(list)
     for mp in sorted(glob.glob(os.path.join(base, "*", "meta.json")), key=lambda p: int(os.path.basename(os.path.dirname(p)))):
         subj = os.path.basename(os.path.dirname(mp)); meta = json.load(open(mp, encoding="utf-8"))
-        want = {t: s for t, s in meta["trials"].items() if GAP["all_trials"] or INC.search(s.lower())}
+        want = {t: s for t, s in meta["trials"].items() if (GAP["all_trials"] or INC.search(s.lower())) and f"{subj}_{t}" not in GAP["skip"]}      # skip：看过动作后整段排除的片段
         if not want: continue
         sk = Skeleton(os.path.join(base, subj, f"{subj}.asf")); loaded = {}
         for step in (4, 2):      # 先按 120 帧/秒读；腾空时的下落加速度约 4 倍重力的，是 60 帧/秒的片段，重读
