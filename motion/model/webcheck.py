@@ -38,12 +38,14 @@ def main():
     if S["jump"]:
         import eval020 as V, export_jumps as XJ
         LDM.RULES = True; picked = XJ.pick(S)
+        if S["prog"]: E.PROG_MODE, E.GLIDE_N = "glide", 5      # 实验 024：位置由程序定的带跳模型，按评测的做法用滑过去 5 帧
         for name, sec, sched, t, air, tf, tp, d in JUMPS:
             sc = [(t_, v, (0, 1), g, 0) for t_, v, g in sched] if sched else None
             if air == "canned":
                 A, cons, roots, _ = E.rollout(S, sec, sched=sc, plan=NEW); nm, clip, ev, _ = picked["原地" if d < 0.3 else "向前"]; A = V.canned(A, roots, int(round(t * 30)), clip, ev)
             else: A, cons, roots, _ = E.rollout(S, sec, sched=sc, plan=NEW, jump=dict(t=t, tf=tf, tp=tp, d=d, air=air))
-            out.append(dict(name=name, sec=sec, sched=sched or [], plan=1, rules=1, jump=dict(t=t, air=air, tf=tf, tp=tp, d=d, clip="原地" if d < 0.3 else "向前"), frames=np.round(A, 6).reshape(len(A), -1).tolist(), yaw=roots[:, 2].tolist()))
+            out.append(dict(name=name, sec=sec, sched=sched or [], plan=1, rules=1, glide=5 if S["prog"] else None, jump=dict(t=t, air=air, tf=tf, tp=tp, d=d, clip="原地" if d < 0.3 else "向前"), frames=np.round(A, 6).reshape(len(A), -1).tolist(), yaw=roots[:, 2].tolist()))
+        E.PROG_MODE, E.GLIDE_N = "shift", 10
     for name, sec, sched, plan, rules in CASES:
         if S["prog"]: break      # 位置由程序定的模型（实验 022）另跑，见下
         LDM.RULES = bool(rules) and S["lead"]

@@ -207,7 +207,7 @@
       const last = this.hist[this.hist.length - 1];
       this.root = [last[0], last[1]]; this.yaw = last[2]; this.yaw0 = this.yaw;
       this.sp = speed; this.planner = null; this.fut = null; this.gait = 0; this.cad = 0; this.speed = 0; this.vel = [0, 0]; this.dc = 0;
-      this.i = 0; this.base = null; this.jmp = null; this.jreq = null; this.can = null; this.shift = [0, 0]; this.jstate = '';
+      this.i = 0; this.base = null; this.jpost = null; this.jmp = null; this.jreq = null; this.can = null; this.shift = [0, 0]; this.jstate = '';
       this.lead = { foot: 1, on: speed <= 1e-6, val: 0 }; this.wf = true;        // 只有带"先迈脚"输入的模型（meta.lead）用；this.rules = false 关掉两条规则（固定给左脚、不先走）
     }
     // dc 方向类：0 向前、1 后退、2 侧向。没有这个方向的曲线（旧模型，或数据太少）就退回向前的曲线
@@ -222,11 +222,14 @@
       if (o.air === 'canned') { if (!o.clip) return false; } else if (!this.m.jump) return false;
       this.jreq = o; return true;
     }
-    jumpPath(u) {                                                                 // 平滑后的路线在第 u 帧的位置（世界，相对起跳点）
+    jumpS(u) {                                                                    // 平滑后的路线在第 u 帧走完的比例（0 到 1）
       const J = this.jmp, K = this.jk, R = (K.length - 1) / 2, n = Math.max(J.b - J.a, 1); let f = 0;
       for (let k = -R; k <= R; k++) f += K[k + R] * clamp((u + k - J.a) / n, 0, 1);
-      return [J.D[0] * f, J.D[1] * f];
+      return f;
     }
+    jumpPath(u) { const f = this.jumpS(u), J = this.jmp; return [J.D[0] * f, J.D[1] * f]; }      // 平滑后的路线在第 u 帧的位置（世界，相对起跳点）
+    // 实验 024（位置由程序定 + 跳）：第 u 帧的程序位置（世界，相对按键那一刻的程序位置），与 model/features.py 的 jump_ref 对应：按键前是 0，之后按比例拉到正好走完 D
+    jumpRef(u) { const J = this.jmp; if (u < J.o) return [J.st[0], J.st[1]]; const r = (this.jumpS(u) - J.s0) / (1 - J.s0); return [J.st[0] + J.D[0] * r, J.st[1] + J.D[1] * r]; }
     // cmd: {speed 米/秒, heading 世界朝向(弧度), lean 度, swing 厘米, cadScale 步频倍数, cadence 直接指定步频(可选), footlock,
     //       move 移动方向(世界, 弧度；可选，不给就是朝 heading 走), gait 指定步态 0 走 1 跑(可选，不给就按速度 2.2 米/秒分)}
     step(cmd) {
@@ -239,6 +242,7 @@
           const a = fi + Math.round((o.tp || js.tp) * fps), b = a + Math.round((o.tf || js.tf) * fps), d = o.d || 0;
           this.jmp = { o: fi, a, b, D: [Math.sin(cmd.heading) * d, Math.cos(cmd.heading) * d], air: o.air, th: cmd.heading, ya: null };
           if (!this.jk) { const sg = m.ctrl_sigma || 6, R = Math.floor(sg * 3), K = []; let t = 0; for (let k = -R; k <= R; k++) { const v = Math.exp(-0.5 * (k / sg) * (k / sg)); K.push(v); t += v; } this.jk = K.map(v => v / t); }
+          this.jmp.s0 = this.jumpS(fi); this.jmp.st = null;
         }
       }
       const J = this.jmp, busy = J || this.can, jin = !!J && fi <= J.b + JUMP_REC;
@@ -279,18 +283,25 @@
       if (m.prog) {
         if (!fw) throw new Error('位置由程序定的模型要用新路线规则');
         const P = this.planner; if (!this.base) this.base = [this.root[0] - P.org[0], this.root[1] - P.org[1]];
-        const tg = [this.base[0] + P.org[0], this.base[1] + P.org[1]], N = this.glideN || 1;
+        let tg = [this.base[0] + P.org[0], this.base[1] + P.org[1]], ppW = P.pp, fpW = P.fp, adv = P.adv;
+        if (J) {                                                                  // 实验 024：跳的时候程序位置按 jumpRef 走（从按键那一刻的程序位置起），计划在这段时间里不用
+          if (!J.st) J.st = tg;
+          const g0 = this.jumpRef(fi), g1 = this.jumpRef(fi + 1); tg = g0; adv = [g1[0] - g0[0], g1[1] - g0[1]];
+          ppW = m.past.map(o => { const g = this.jumpRef(fi + o); return [g[0] - g0[0], g[1] - g0[1]]; });
+          fpW = m.future.map(o => { const g = this.jumpRef(fi + o); return [g[0] - g0[0], g[1] - g0[1]]; });
+        } else if (this.jpost) { this.base = [this.jpost[0] - P.org[0], this.jpost[1] - P.org[1]]; tg = this.jpost; this.jpost = null; }      // 跳完：计划接着从落点算
+        const N = this.glideN || 1;
         const ref = N === 1 ? tg : [tg[0] + (this.root[0] - tg[0]) * (1 - 1 / N), tg[1] + (this.root[1] - tg[1]) * (1 - 1 / N)];
         const sh = toLocal(this.root[0] - ref[0], this.root[1] - ref[1], yaw);
         for (let j = 0; j < NJ; j++) { this.pose[j * 3] += sh[0]; this.pose[j * 3 + 2] += sh[1]; }
         this.root = ref; const hl = this.hist[this.hist.length - 1]; hl[0] = ref[0]; hl[1] = ref[1];
         const dd = N === 1 ? [0, 0] : toLocal(ref[0] - tg[0], ref[1] - tg[1], yaw);
-        pg = { pp: P.pp.map(v => { const p = toLocal(v[0], v[1], yaw); return [p[0] - dd[0], p[1] - dd[1]]; }), fp: P.fp.map(v => { const p = toLocal(v[0], v[1], yaw); return [p[0] - dd[0], p[1] - dd[1]]; }), adv: P.adv };
+        pg = { pp: ppW.map(v => { const p = toLocal(v[0], v[1], yaw); return [p[0] - dd[0], p[1] - dd[1]]; }), fp: fpW.map(v => { const p = toLocal(v[0], v[1], yaw); return [p[0] - dd[0], p[1] - dd[1]]; }), adv };
       }
       const past = m.past.map(o => { const h = this.hist[this.hist.length + o - 1]; const p = pg ? pg.pp[m.past.indexOf(o)] : toLocal(h[0] - this.root[0], h[1] - this.root[1], yaw); return [p[0], p[1], Math.sin(h[2] - yaw), Math.cos(h[2] - yaw)]; });
       const fut = this.tau.map((tau, i) => {
         let p = pg ? pg.fp[i] : fw ? toLocal(fw[i][0], fw[i][1], yaw) : toLocal(dv[0] * sp * tau, dv[1] * sp * tau, yaw), d = [Math.sin(th - yaw), Math.cos(th - yaw)];
-        if (J) { const a = this.jumpPath(fi + m.future[i]), b = this.jumpPath(fi); p = toLocal(a[0] - b[0], a[1] - b[1], yaw); }      // 跳的路线：腾空前不动，腾空期间匀速移动
+        if (J && !pg) { const a = this.jumpPath(fi + m.future[i]), b = this.jumpPath(fi); p = toLocal(a[0] - b[0], a[1] - b[1], yaw); }      // 跳的路线：腾空前不动，腾空期间匀速移动
         if (this.fut) {                                                           // 与模型上一步的预测混合：越远的点越听指令
           const f = this.fut[i];
           p = [f[0] + (p[0] - f[0]) * this.wPos[i], f[1] + (p[1] - f[1]) * this.wPos[i]];
@@ -372,7 +383,7 @@
         if (++C.k >= n) { SH[0] += C.end[0]; SH[1] += C.end[1]; this.can = null; }
       } else if (J) {
         this.jstate = fi < J.a ? '预备' : fi < J.b ? '腾空' : fi <= J.b + JUMP_REC ? '落地' : '站稳';
-        if (fi >= J.b + JUMP_REC + JUMP_TAIL) this.jmp = null;
+        if (fi >= J.b + JUMP_REC + JUMP_TAIL) { if (m.prog) this.jpost = this.jumpRef(fi + 1); this.jmp = null; }
       } else this.jstate = '';
       return W;
     }
