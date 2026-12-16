@@ -1,0 +1,350 @@
+{
+ "说明": "跳的训练素材入选清单（2026-12-17 人工在本地预览里逐段看过后定）。原则：只要标准的跳（站着双脚起跳）和运动中的跳；舞蹈、开合跳、够东西、打篮球、指挥、跳房子、转体跳等特殊动作里的跳不要，因为带了很多上肢动作、不是纯粹的跳。",
+ "不入选": {
+  "CMU_14": "跳起来够东西",
+  "CMU_86": "综合动作（夹着开合跳、单脚跳、出拳）、打篮球",
+  "CMU_120": "模仿指挥",
+  "CMU_41": "头的数据有问题（实验 027 已去掉）",
+  "CMU_105": "与 91 号数字完全相同（重复）",
+  "CMU_75_08": "转体 360° 跳",
+  "CMU_75_13_14": "跳房子",
+  "其他": "连续跳、运动中起跳的其余 CMU 候选：舞蹈、翻跟头、模仿动物、拳击等"
+ },
+ "许可": {
+  "CMU": "mocap.cs.cmu.edu，NSF EIA-0196217",
+  "ACCAD": "CC BY 3.0（ACCAD, The Ohio State University）"
+ },
+ "flight_frame": "CMU：离地那一帧（30 帧/秒，相对原片段起点；60 帧/秒的受试者已换算）；ACCAD：整段使用",
+ "清单": [
+  {
+   "source": "CMU",
+   "clip": "1_01",
+   "flight_frame": 196,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "1_01",
+   "flight_frame": 445,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "40_06",
+   "flight_frame": 1029,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "40_07",
+   "flight_frame": 539,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "40_08",
+   "flight_frame": 441,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "40_08",
+   "flight_frame": 1046,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "40_09",
+   "flight_frame": 631,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "40_09",
+   "flight_frame": 723,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "75_15",
+   "flight_frame": 67,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "75_15",
+   "flight_frame": 701,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "91_39",
+   "flight_frame": 41,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "91_42",
+   "flight_frame": 69,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_03",
+   "flight_frame": 60,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_04",
+   "flight_frame": 72,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_06",
+   "flight_frame": 43,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_07",
+   "flight_frame": 85,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_08",
+   "flight_frame": 74,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_09",
+   "flight_frame": 41,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_10",
+   "flight_frame": 49,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_11",
+   "flight_frame": 78,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_12",
+   "flight_frame": 86,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_13",
+   "flight_frame": 83,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_14",
+   "flight_frame": 87,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_15",
+   "flight_frame": 85,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_16",
+   "flight_frame": 89,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_17",
+   "flight_frame": 76,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_18",
+   "flight_frame": 66,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_19",
+   "flight_frame": 81,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_20",
+   "flight_frame": 61,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_21",
+   "flight_frame": 102,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_22",
+   "flight_frame": 72,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_23",
+   "flight_frame": 55,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_24",
+   "flight_frame": 101,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_25",
+   "flight_frame": 61,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_26",
+   "flight_frame": 77,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_27",
+   "flight_frame": 56,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_29",
+   "flight_frame": 62,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "118_30",
+   "flight_frame": 138,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "124_11",
+   "flight_frame": 46,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "124_11",
+   "flight_frame": 120,
+   "kind": "站着起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "40_06",
+   "flight_frame": 956,
+   "kind": "运动中起跳"
+  },
+  {
+   "source": "CMU",
+   "clip": "40_07",
+   "flight_frame": 1597,
+   "kind": "落地后接着走"
+  },
+  {
+   "source": "CMU",
+   "clip": "75_15",
+   "flight_frame": 416,
+   "kind": "落地后接着走"
+  },
+  {
+   "source": "ACCAD",
+   "clip": "Female1_B17_WalkToHopToWalk1",
+   "flight_frame": null,
+   "kind": "走或跑→跳→走（整段）"
+  },
+  {
+   "source": "ACCAD",
+   "clip": "Female1_B18_WalkToLeapToWalk",
+   "flight_frame": null,
+   "kind": "走或跑→跳→走（整段）"
+  },
+  {
+   "source": "ACCAD",
+   "clip": "Female1_C19_RunToHopToWalk",
+   "flight_frame": null,
+   "kind": "走或跑→跳→走（整段）"
+  },
+  {
+   "source": "ACCAD",
+   "clip": "Female1_C20_RunToJumpToWalk",
+   "flight_frame": null,
+   "kind": "走或跑→跳→走（整段）"
+  },
+  {
+   "source": "ACCAD",
+   "clip": "Male1_B17_Walk2Hop2Walk",
+   "flight_frame": null,
+   "kind": "走或跑→跳→走（整段）"
+  },
+  {
+   "source": "ACCAD",
+   "clip": "Male1_B18_Walk2Leap2Walk",
+   "flight_frame": null,
+   "kind": "走或跑→跳→走（整段）"
+  },
+  {
+   "source": "ACCAD",
+   "clip": "Male1_C19_Run2Hop2Walk",
+   "flight_frame": null,
+   "kind": "走或跑→跳→走（整段）"
+  },
+  {
+   "source": "ACCAD",
+   "clip": "Male1_C20_Run2Jump2Walk",
+   "flight_frame": null,
+   "kind": "走或跑→跳→走（整段）"
+  },
+  {
+   "source": "ACCAD",
+   "clip": "Male2_B17_WalkToHopToWalk",
+   "flight_frame": null,
+   "kind": "走或跑→跳→走（整段）"
+  },
+  {
+   "source": "ACCAD",
+   "clip": "Male2_B18_WalkToLeapToWalk",
+   "flight_frame": null,
+   "kind": "走或跑→跳→走（整段）"
+  },
+  {
+   "source": "ACCAD",
+   "clip": "Male2_C18_RunToHopToWalk",
+   "flight_frame": null,
+   "kind": "走或跑→跳→走（整段）"
+  },
+  {
+   "source": "ACCAD",
+   "clip": "Male2_C19_RunToJumpToWalk",
+   "flight_frame": null,
+   "kind": "走或跑→跳→走（整段）"
+  }
+ ]
+}
