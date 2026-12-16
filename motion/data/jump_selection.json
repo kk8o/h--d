@@ -346,5 +346,96 @@
    "flight_frame": null,
    "kind": "走或跑→跳→走（整段）"
   }
- ]
+ ],
+ "跨越障碍": {
+  "说明": "2026-12-17 用户定：跳的本质是跨越障碍或登上高处；运动中的跳以 ACCAD Male2_C19_RunToJumpToWalk 为参照（跑动中单脚起跳、收腿高跳过、双脚落地）。本地预览（按目的分的跳）里看过、认可。登上高处：数据里没有（候选落地都回到起跳高度 ±3 厘米）。",
+  "跑动中单脚起跳": [
+   {
+    "source": "ACCAD",
+    "clip": "Male2_C19_RunToJumpToWalk",
+    "参照": true
+   },
+   {
+    "source": "CMU",
+    "clip": "127_25"
+   },
+   {
+    "source": "CMU",
+    "clip": "127_26"
+   },
+   {
+    "source": "CMU",
+    "clip": "127_27"
+   },
+   {
+    "source": "CMU",
+    "clip": "127_28"
+   },
+   {
+    "source": "CMU",
+    "clip": "127_21"
+   },
+   {
+    "source": "CMU",
+    "clip": "127_22"
+   },
+   {
+    "source": "ACCAD",
+    "clip": "Male2_B18_WalkToLeapToWalk"
+   }
+  ],
+  "跑动中单脚起跳_跳得低": [
+   {
+    "source": "ACCAD",
+    "clip": "Male2_C18_RunToHopToWalk"
+   },
+   {
+    "source": "CMU",
+    "clip": "75_01"
+   }
+  ],
+  "慢走双脚跳过矮凳": [
+   {
+    "source": "CMU",
+    "clip": "40_06",
+    "flight_frame": 1029
+   },
+   {
+    "source": "CMU",
+    "clip": "40_06",
+    "flight_frame": 956
+   },
+   {
+    "source": "CMU",
+    "clip": "40_07",
+    "flight_frame": 539
+   },
+   {
+    "source": "CMU",
+    "clip": "40_07",
+    "flight_frame": 1597
+   },
+   {
+    "source": "CMU",
+    "clip": "40_08",
+    "flight_frame": 441
+   },
+   {
+    "source": "CMU",
+    "clip": "40_08",
+    "flight_frame": 1046
+   },
+   {
+    "source": "CMU",
+    "clip": "40_09",
+    "flight_frame": 631
+   },
+   {
+    "source": "CMU",
+    "clip": "40_09",
+    "flight_frame": 723
+   }
+  ],
+  "障碍高度": "动作捕捉里没有障碍物；每次跳的可越过高度按腾空时较低那只脚的最高高度推算（上限）"
+ }
 }
