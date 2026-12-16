@@ -48,11 +48,12 @@ def build(dataset, val_frac=0.06, seed=0, jump_clips=True):
     val = set(rng.choice(n_base, int(n_base * val_frac), replace=False).tolist())      # 原有片段的验证集划分不变
     if n_base < n_all: val |= set((n_base + rng.choice(n_all - n_base, max(1, int((n_all - n_base) * val_frac)), replace=False)).tolist())
     if n_use > n_all: val |= set((n_all + np.random.default_rng(seed + 1).choice(n_use - n_all, max(1, int((n_use - n_all) * val_frac)), replace=False)).tolist())      # 跳的片段单独抽验证集，原来的划分不变
-    parts = {"train": ([], [], [], [], []), "val": ([], [], [], [], [])}; isj = {"train": [], "val": []}; rj = np.random.default_rng(20); jst = []
+    parts = {"train": ([], [], [], [], []), "val": ([], [], [], [], [])}; isj = {"train": [], "val": []}; rj = np.random.default_rng(20); jst = []; jhp = []
     for i in range(n_use):
         c = clips[i]; g_ = int(gaits[i]); z_ = (sty[i] - sstat[g_][0]) / sstat[g_][1]
         if i >= n_all:      # 一次站着起跳：体态旋钮取平均值；周期在落地前固定，取 3 个随机值各做一份（站着的时候周期可以停在任何值）
             o_, a_, b_ = (int(v) for v in jev[i]); e_ = min(b_ + F.JUMP_REC, len(c) - 1)
+            if i not in val and F.JUMP_MODE == 2: jhp.append(F.jump_hparams(c[:, 0, 1].astype(np.float64), o_, a_, b_))      # 实验 025：高度路线的参数，运行时用中位数
             if i not in val: jst.append(((a_ - o_) / F.FPS, (b_ - a_) / F.FPS, float(c[b_, 0, 1] - c[a_, 0, 1]), float(np.linalg.norm(c[e_, 0, [0, 2]] - c[o_, 0, [0, 2]]))))
             for clip in (c, F.mirror(c, mir)):
                 for ph0 in rj.uniform(0, 2 * np.pi, 3):
@@ -74,6 +75,7 @@ def build(dataset, val_frac=0.06, seed=0, jump_clips=True):
     nj_ = ~np.concatenate(isj["train"]); X, Y = out["train"][0][nj_], out["train"][1][nj_]; gcol = X[:, F.D_TRAJ + F.D_POSE]      # 默认步频只用走跑的帧算
     if jst:
         jst = np.array(jst); out["jump_stats"] = dict(tp=float(np.median(jst[:, 0])), tf=float(np.median(jst[:, 1])), dy=float(np.median(jst[:, 2])), d=float(np.median(jst[:, 3])), n=len(jst))
+        if jhp: out["jump_stats"]["h"] = {k: float(np.median([p_[k] for p_ in jhp])) for k in F.H_KEYS}; print("高度路线参数（中位）：", {k: round(v, 3) for k, v in out["jump_stats"]["h"].items()}, flush=True)
         fr = np.concatenate(isj["train"]); print(f"站着起跳：训练 {len(jst)} 次（每次 6 份：左右镜像 × 3 个周期值），占训练帧的 {100 * fr.mean():.1f}%；中位 预备 {out['jump_stats']['tp']:.2f} 秒 腾空 {out['jump_stats']['tf']:.2f} 秒 落地比离地 {out['jump_stats']['dy']:+.3f} 米 总位移 {out['jump_stats']['d']:.2f} 米", flush=True)
     k = np.ones(15) / 15
     spd = np.convolve(np.linalg.norm(Y[:, F.D_POSE:F.D_POSE + 2], axis=1) * F.FPS, k, "same")
@@ -146,7 +148,7 @@ def main():
     ap.add_argument("--ctrl_sigma", type=float, default=0.0, help="未来路线改用更强的平滑（帧）；0 表示不改")
     ap.add_argument("--self_past", type=int, default=0, help="自己接自己的时候，输入里“过去走过的路”也用模型自己走出来的（与生成时一致）；默认仍用真实数据的")
     ap.add_argument("--data_w", type=float, default=1.0, help="向真实数据学的损失权重；蒸馏时可调低")
-    ap.add_argument("--jump", type=int, default=0, help="实验 020：多四个输入“跳”，并用上数据集里站着起跳的片段（见 features.jump_cols）")
+    ap.add_argument("--jump", type=int, default=0, help="实验 020：1 = 多四个输入“跳”（进度，见 features.jump_cols），并用上数据集里站着起跳的片段；实验 025：2 = 换成十列程序给的骨盆高度路线（features.jump_height）")
     ap.add_argument("--lead", type=int, default=0, help="实验 015：多一个输入“起步先迈哪只脚”，同时起步段的未来路线只保留沿前进方向的位移（见 lead.py）")
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)

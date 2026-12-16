@@ -32,10 +32,53 @@ def set_lead(n):
     D_LEAD = int(n); D_IN = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_LEAD + D_JUMP + D_PHASE
 
 
+JUMP_MODE = 0                          # 1 = 实验 020 的四列“进度”；2 = 实验 025 的十列“程序给的骨盆高度路线”（见 jump_height）
+
+
 def set_jump(n):
-    """打开/关闭"跳"的四列（放在"先迈脚"之后、周期之前，其余各列的位置不变）。"""
-    global D_JUMP, D_IN
-    D_JUMP = 4 if n else 0; D_IN = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_LEAD + D_JUMP + D_PHASE
+    """打开/关闭"跳"的输入列（放在"先迈脚"之后、周期之前，其余各列的位置不变）。n = 1：四列进度（实验 020）；n = 2：十列高度路线（实验 025）。"""
+    global D_JUMP, D_IN, JUMP_MODE
+    JUMP_MODE = int(n or 0); D_JUMP = {0: 0, 1: 4, 2: len(HOFF)}[JUMP_MODE]; D_IN = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_LEAD + D_JUMP + D_PHASE
+
+
+HOFF = [-15, -10, -5, 0, 5, 10, 15, 20, 25, 30]      # 实验 025：高度路线取这些时刻（相对当前帧）
+GRAV = 9.81
+H_REC_DEF = 0.367      # 落地后回到站姿 ±1.5 厘米所需秒数的数据中位数（56 次里 5 次没回到，用它代替）
+H_KEYS = ("dip", "tm", "ya", "yb", "ldip", "tl", "rec")
+
+
+def jump_hparams(y, o, a, b):
+    """从一次跳的骨盆高度 y (T,) 量出高度路线的参数（都相对按键前 0.5 秒的站姿高度，米 / 比例 / 秒）。"""
+    y0 = float(np.median(y[max(0, o - 15):o + 1])); m = o + int(np.argmin(y[o:a + 1])); lm = b + int(np.argmin(y[b:min(len(y), b + 20)]))
+    rec = next((t for t in range(lm, len(y)) if abs(y[t] - y0) < 0.015), None)
+    return dict(dip=y0 - float(y[m]), tm=(m - o) / max(a - o, 1), ya=float(y[a]) - y0, yb=float(y[b]) - y0, ldip=y0 - float(y[lm]), tl=(lm - b) / FPS, rec=(rec - b) / FPS if rec is not None else H_REC_DEF)
+
+
+def _herm(p0, v0, p1, v1, h, s):
+    return (2 * s ** 3 - 3 * s ** 2 + 1) * p0 + (s ** 3 - 2 * s ** 2 + s) * h * v0 + (-2 * s ** 3 + 3 * s ** 2) * p1 + (s ** 3 - s ** 2) * h * v1
+
+
+def jump_height(n, o, a, b, prm, lead_in=120):
+    """实验 025：程序给的骨盆高度路线（相对站姿，米），返回 (n + 2 * lead_in,)，下标 = 帧号 + lead_in。训练和运行用同一个函数。
+    按键前 0；预备段先平滑下沉到 −dip（在预备段 tm 处），再三次曲线升到离地高度 ya、离地速度与腾空抛物线相接；
+    腾空按重力走抛物线，正好在落地帧到 yb；落地后三次曲线（起点速度与抛物线相接）下沉到 −ldip（落地后 tl 秒），再平滑回到 0（落地后 rec 秒）。"""
+    N = n + 2 * lead_in; H = np.zeros(N); f = np.arange(N) - lead_in
+    tf = max(b - a, 1) / FPS; v0 = (prm["yb"] - prm["ya"]) / tf + GRAV * tf / 2; vb = v0 - GRAV * tf
+    m = o + int(round(prm["tm"] * (a - o))); m = min(max(m, o + 1), a - 1) if a - o >= 2 else o
+    lm = b + max(1, int(round(prm["tl"] * FPS))); R = max(lm + 1, b + int(round(prm["rec"] * FPS)))
+    s = lambda u0, u1: np.clip((f - u0) / max(u1 - u0, 1e-9), 0, 1)
+    k = (f >= o) & (f < m); H[k] = -prm["dip"] * (1 - np.cos(np.pi * s(o, m)[k])) / 2
+    k = (f >= m) & (f < a); H[k] = _herm(-prm["dip"], 0.0, prm["ya"], v0, (a - m) / FPS, s(m, a)[k])
+    k = (f >= a) & (f <= b); u = (f[k] - a) / FPS; H[k] = prm["ya"] + v0 * u - GRAV * u * u / 2
+    k = (f > b) & (f < lm); H[k] = _herm(prm["yb"], vb, -prm["ldip"], 0.0, (lm - b) / FPS, s(b, lm)[k])
+    k = (f >= lm) & (f < R); H[k] = -prm["ldip"] * (1 + np.cos(np.pi * s(lm, R)[k])) / 2
+    return H
+
+
+def jump_hcols(H, t, o, lead_in=120):
+    """第 t 帧（可以是数组）的十列：高度路线在 t + HOFF 处的值；按键之前全是 0（那时还不知道要跳）。"""
+    t = np.asarray(t); idx = np.clip(t[..., None] + lead_in + np.array(HOFF), 0, len(H) - 1)
+    return H[idx] * (t >= o)[..., None]
 
 
 def jump_cols(t, o, a, b):
@@ -227,7 +270,9 @@ def extract(P, gait=0, style=(0.0, 0.0), side=False, lead=None, jump=None, phase
     dphase = np.diff(phase)[:, None]
     cad = cadence(phase)[:, None]
     ld = [(lead[0][:, None] if lead is not None else np.zeros((T, 1)))] if D_LEAD else []
-    jp = [(jump_cols(np.arange(T), *jump) if jump is not None else np.zeros((T, 4)))] if D_JUMP else []
+    if D_JUMP and JUMP_MODE == 2 and jump is not None:      # 实验 025：参数从这次跳本身量（运行时用数据的中位数）
+        jp = [jump_hcols(jump_height(T, *jump, jump_hparams(P[:, 0, 1].astype(np.float64), *jump)), np.arange(T), jump[0])]
+    else: jp = [(jump_cols(np.arange(T), *jump) if jump is not None else np.zeros((T, D_JUMP)))] if D_JUMP else []
     x = np.concatenate([traj, pose, np.full((T, D_GAIT), float(gait)), np.tile(np.asarray(style, np.float32), (T, 1)), cad, *ld, *jp, ph_in], 1)[:-1]
     y = np.concatenate([pose[1:], droot[:-1], contact[1:], fut[1:], dphase], 1)
     return x.astype(np.float32), y.astype(np.float32)

@@ -82,6 +82,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
         JP = F.jump_path(int(seconds * F.FPS), ja, jb, dvec * jump.get("d", 0.0), S["ctrl_sigma"]); ya = None
     JR = F.jump_ref(int(seconds * F.FPS), jo, ja, jb, dvec * jump.get("d", 0.0), S["ctrl_sigma"]) if (JP is not None and prog) else None      # 实验 024：跳的时候程序位置按 jump_ref 走（与训练相同）
     jst = None; jend = (jb + F.JUMP_REC + 45) if JR is not None else -1
+    JH = F.jump_height(int(seconds * F.FPS), jo, ja, jb, js["h"]) if (JP is not None and F.JUMP_MODE == 2) else None      # 实验 025：程序给的骨盆高度路线（参数取训练数据的中位数）
     for i in range(int(seconds * F.FPS)):
         want = speed if i / F.FPS >= t_on and (t_off is None or i / F.FPS < t_off) else 0.0
         if sched is not None:
@@ -125,7 +126,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
             fd /= np.linalg.norm(fd, axis=1, keepdims=True) + 1e-8
         traj = np.concatenate([np.concatenate([past_p, fp]), np.concatenate([past_d, fd])], 1).reshape(-1)
         g = (0 if wfa else gait) if sp > 1e-6 else 0
-        x = (np.concatenate([traj, pose, [float(g)], S["z"], [S["cad_of"](sp, g, dc)], ([(0.0 if jin else 1.0) * ld.step(want, sp, phase)] if ld else []), (list(F.jump_cols(i, jo, ja, jb)) if JP is not None else [0.0] * F.D_JUMP), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - S["xm"]) / S["xs"]
+        x = (np.concatenate([traj, pose, [float(g)], S["z"], [S["cad_of"](sp, g, dc)], ([(0.0 if jin else 1.0) * ld.step(want, sp, phase)] if ld else []), (list(F.jump_hcols(JH, i, jo)) if JH is not None else list(F.jump_cols(i, jo, ja, jb)) if JP is not None else [0.0] * F.D_JUMP), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - S["xm"]) / S["xs"]
         with torch.no_grad():
             o, h = net.step(torch.from_numpy(x)[None], h)
         y = o[0].numpy() * S["ys"] + S["ym"]
