@@ -21,6 +21,7 @@ D_GAIT = 1          # 步态开关：0 走，1 跑
 D_STYLE = 2         # 体态旋钮：躯干前倾角、摆臂幅度（按同步态人群标准化后的值）
 D_CAD = 1                             # 步频（步/秒）：同一速度下步子可大可小，必须明说
 D_LEAD = 0                             # 实验 015：多一个输入"起步先迈哪只脚"（+1 左，−1 右，0 不在起步）；默认没有这一列
+D_KEY = 0                              # 实验 026：关键姿态输入（下一个关键姿态的 22 个关节在当前局部系里的位置 + 离它还有几秒）；默认没有
 D_JUMP = 0                             # 实验 020：四个输入"跳"（预备进度、腾空进度、落地恢复进度、腾空时长）；默认没有
 D_IN, D_OUT = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_PHASE, D_POSE + D_ROOT + D_CONTACT + D_FUT + 1
 JUMP_REC = 15                          # 落地后的恢复段固定算 0.5 秒
@@ -29,7 +30,7 @@ JUMP_REC = 15                          # 落地后的恢复段固定算 0.5 秒
 def set_lead(n):
     """打开/关闭"先迈哪只脚"这一列（放在步频之后、周期之前，其余各列的位置不变）。"""
     global D_LEAD, D_IN
-    D_LEAD = int(n); D_IN = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_LEAD + D_JUMP + D_PHASE
+    D_LEAD = int(n); D_IN = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_LEAD + D_JUMP + D_KEY + D_PHASE
 
 
 JUMP_MODE = 0                          # 1 = 实验 020 的四列“进度”；2 = 实验 025 的十列“程序给的骨盆高度路线”（见 jump_height）
@@ -38,7 +39,7 @@ JUMP_MODE = 0                          # 1 = 实验 020 的四列“进度”；
 def set_jump(n):
     """打开/关闭"跳"的输入列（放在"先迈脚"之后、周期之前，其余各列的位置不变）。n = 1：四列进度（实验 020）；n = 2：十列高度路线（实验 025）。"""
     global D_JUMP, D_IN, JUMP_MODE
-    JUMP_MODE = int(n or 0); D_JUMP = {0: 0, 1: 4, 2: len(HOFF)}[JUMP_MODE]; D_IN = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_LEAD + D_JUMP + D_PHASE
+    JUMP_MODE = int(n or 0); D_JUMP = {0: 0, 1: 4, 2: len(HOFF)}[JUMP_MODE]; D_IN = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_LEAD + D_JUMP + D_KEY + D_PHASE
 
 
 HOFF = [-15, -10, -5, 0, 5, 10, 15, 20, 25, 30]      # 实验 025：高度路线取这些时刻（相对当前帧）
@@ -79,6 +80,29 @@ def jump_hcols(H, t, o, lead_in=120):
     """第 t 帧（可以是数组）的十列：高度路线在 t + HOFF 处的值；按键之前全是 0（那时还不知道要跳）。"""
     t = np.asarray(t); idx = np.clip(t[..., None] + lead_in + np.array(HOFF), 0, len(H) - 1)
     return H[idx] * (t >= o)[..., None]
+
+
+KEY_GAP = (8, 45)      # 实验 026：训练时关键姿态之间隔多少帧（每个片段随机抽，均匀分布，含两端）
+
+
+def set_keys(n):
+    """打开/关闭关键姿态输入（放在"跳"之后、周期之前，其余各列的位置不变）。"""
+    global D_KEY, D_IN
+    D_KEY = (N_J * 3 + 1) if n else 0; D_IN = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_LEAD + D_JUMP + D_KEY + D_PHASE
+
+
+def key_schedule(T, seed):
+    """实验 026：一个片段里的关键帧（帧号，递增，最后一个是最后一帧）。"""
+    rng = np.random.default_rng(seed); ks = []; k = int(rng.integers(KEY_GAP[0], KEY_GAP[1] + 1))
+    while k < T - 1: ks.append(k); k += int(rng.integers(KEY_GAP[0], KEY_GAP[1] + 1))
+    return ks + [T - 1]
+
+
+def key_cols(Pk, root, yaw, rem):
+    """关键姿态的输入：Pk (…,22,3) 世界坐标的关键姿态，root (…,2)、yaw (…) 当前帧的参照点和朝向，rem (…) 离它还有几秒。返回 (…,67)。"""
+    xz = to_local(Pk[..., [0, 2]] - np.asarray(root)[..., None, :], np.asarray(yaw)[..., None])
+    loc = np.stack([xz[..., 0], Pk[..., 1], xz[..., 1]], -1)
+    return np.concatenate([loc.reshape(*loc.shape[:-2], -1), np.asarray(rem, float)[..., None]], -1)
 
 
 def jump_cols(t, o, a, b):
@@ -203,7 +227,7 @@ def style_raw(P):
     return np.array([lean, (p2p(z[:, 16] - z[:, 14]) + p2p(z[:, 20] - z[:, 18])) / 2 * 100], np.float32)
 
 
-def extract(P, gait=0, style=(0.0, 0.0), side=False, lead=None, jump=None, phase0=0.0):
+def extract(P, gait=0, style=(0.0, 0.0), side=False, lead=None, jump=None, phase0=0.0, keys=None):
     """P: (T,22,3) -> (x, y)，长度 T-1；片段里迈步事件不足两次时返回 None。
     lead = (先迈脚 (T,), 权重 (T,), 前进方向 (T,2))，见 lead.py：权重大于 0 的帧，未来路线只保留沿前进方向的位移。
     jump = (o, a, b)：这个片段是一次站着起跳（实验 020）。步伐周期在落地前固定为 phase0；未来路线换成 jump_path 的（按键之前是原地不动）。"""
@@ -273,7 +297,12 @@ def extract(P, gait=0, style=(0.0, 0.0), side=False, lead=None, jump=None, phase
     if D_JUMP and JUMP_MODE == 2 and jump is not None:      # 实验 025：参数从这次跳本身量（运行时用数据的中位数）
         jp = [jump_hcols(jump_height(T, *jump, jump_hparams(P[:, 0, 1].astype(np.float64), *jump)), np.arange(T), jump[0])]
     else: jp = [(jump_cols(np.arange(T), *jump) if jump is not None else np.zeros((T, D_JUMP)))] if D_JUMP else []
-    x = np.concatenate([traj, pose, np.full((T, D_GAIT), float(gait)), np.tile(np.asarray(style, np.float32), (T, 1)), cad, *ld, *jp, ph_in], 1)[:-1]
+    kc = []
+    if D_KEY:      # 实验 026：每帧给“下一个关键帧”的姿态（相对当前帧的参照点和朝向）和离它的秒数；keys 是这个片段抽关键帧用的种子
+        assert keys is not None, "关键姿态输入要给抽关键帧的种子"
+        ks = np.array(key_schedule(T, keys)); t_ = np.arange(T); K = ks[np.minimum(np.searchsorted(ks, t_, side="right"), len(ks) - 1)]
+        kc = [key_cols(P[K].astype(np.float64), root, yaw, (K - t_) / FPS)]
+    x = np.concatenate([traj, pose, np.full((T, D_GAIT), float(gait)), np.tile(np.asarray(style, np.float32), (T, 1)), cad, *ld, *jp, *kc, ph_in], 1)[:-1]
     y = np.concatenate([pose[1:], droot[:-1], contact[1:], fut[1:], dphase], 1)
     return x.astype(np.float32), y.astype(np.float32)
 

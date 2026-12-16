@@ -20,6 +20,7 @@ def main():
     ck = torch.load(os.path.join(a.run, "model.pt"), weights_only=False)
     F.set_lead(int(ck.get("lead", 0))); F.set_jump(int(ck.get("jump", 0) or 0))      # 实验 015、020 的模型多几个输入
     assert int(ck.get("jump", 0) or 0) != 2, "实验 025 的高度路线输入还没有移植到浏览器"
+    assert not ck.get("keys"), "实验 026 的关键姿态输入还没有移植到浏览器"
     assert ck["d_in"] == F.D_IN
     order = ["enc.0.weight", "enc.0.bias"]
     for l in (0, 1): order += [f"gru.weight_ih_l{l}", f"gru.weight_hh_l{l}", f"gru.bias_ih_l{l}", f"gru.bias_hh_l{l}"]

@@ -40,7 +40,7 @@ def load(run, dataset="dataset/locomotion2.npz"):
         c = c[~np.isnan(c[:, 0])]
         if len(c) < 2: c = ck["cad_curve"][g]; c = c[~np.isnan(c[:, 0])]      # 没学过这个方向：退回向前的曲线
         return float(np.interp(v, c[:, 0], c[:, 1])) * (0.9 if (g and dc == 0) else 1.0)
-    F.set_lead(int(ck.get("lead", 0))); F.set_jump(int(ck.get("jump", 0) or 0))      # 实验 015、020 的模型多几个输入
+    F.set_lead(int(ck.get("lead", 0))); F.set_jump(int(ck.get("jump", 0) or 0)); F.set_keys(int(ck.get("keys", 0) or 0))      # 实验 015、020、026 的模型多几个输入
     net = Net(ck["hidden"]); net.load_state_dict(ck["state"]); net.eval()
     xm, xs, ym, ys = (ck[k].astype(np.float32) for k in ("x_mean", "x_std", "y_mean", "y_std"))
     d = np.load(dataset); P, st, names, parents = d["pos"], d["starts"], list(d["names"]), d["parents"]
@@ -48,19 +48,22 @@ def load(run, dataset="dataset/locomotion2.npz"):
     c = F.project(c, parents, canon); c[:, :, 1] -= np.percentile(c[:, [4, 8], 1], 2)
     prog = bool(ck.get("prog_root")); sg_, F.PROG_ROOT = F.CTRL_SIGMA, prog      # 实验 022：起始姿态也要相对程序位置（强平滑的路线）
     if prog: F.CTRL_SIGMA = ck["ctrl_sigma"]
-    x0, _ = F.extract(c); r0, y0 = F.root_traj(c); cm = F.mirror(c, d["mirror"]); xm0, _ = F.extract(cm); rm0, ym0 = F.root_traj(cm)      # 后一半：左右镜像的起始状态（实验 016）
+    x0, _ = F.extract(c, keys=0); r0, y0 = F.root_traj(c); cm = F.mirror(c, d["mirror"]); xm0, _ = F.extract(cm, keys=0); rm0, ym0 = F.root_traj(cm)      # 后一半：左右镜像的起始状态（实验 016）
     if prog: r0, rm0 = F.root_traj(c, F.CTRL_SIGMA)[0], F.root_traj(cm, F.CTRL_SIGMA)[0]
     F.CTRL_SIGMA, F.PROG_ROOT = sg_, False
     z = (np.array([2.0, 25.0]) - ss[0, 0]) / ss[0, 1]
-    return dict(net=net, xm=xm, xs=xs, ym=ym, ys=ys, parents=parents, canon=canon, x0=x0, r0=r0, y0=y0, z=z, cad_of=cad_of, lead=bool(F.D_LEAD), jump=bool(F.D_JUMP), jstats=ck.get("jump_stats"), prog=prog, ctrl_sigma=ck.get("ctrl_sigma") or None, mir=dict(x0=xm0, r0=rm0, y0=ym0))
+    return dict(net=net, xm=xm, xs=xs, ym=ym, ys=ys, parents=parents, canon=canon, x0=x0, r0=r0, y0=y0, z=z, cad_of=cad_of, lead=bool(F.D_LEAD), jump=bool(F.D_JUMP), keys=bool(F.D_KEY), jstats=ck.get("jump_stats"), prog=prog, ctrl_sigma=ck.get("ctrl_sigma") or None, mir=dict(x0=xm0, r0=rm0, y0=ym0))
 
 
-def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=None, t_off=None, plan=None, sched=None, lead=1.0, start=None, walk_first=None, jump=None):
+def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=None, t_off=None, plan=None, sched=None, lead=1.0, start=None, walk_first=None, jump=None, keys=None):
     """先站 t_on 秒，再按 (速度, 相对身体的移动方向) 走；给了 t_off 就在那一刻把指令速度设回 0。push = (时刻秒, 局部方向, Δv)。返回 帧、着地概率、(根x, 根z, 朝向)。
     plan = None：原来的规则；plan = plan.NEW 这样的字典：新规则（见 plan.py）。
     sched = [(时刻秒, 速度, 移动方向, 步态, 方向类), ...]：中途换移动方向；身体朝向的指令始终是起始朝向。
     jump = dict(t=按键时刻秒, tf=腾空秒, tp=预备秒, d=水平总位移米, air="model" 或 "engine")：站着起跳（实验 020，只有带这组输入的模型用）。
-      air="engine"：腾空期间骨盆高度按抛物线走（由腾空时长和重力定），模型只管姿态。"""
+      air="engine"：腾空期间骨盆高度按抛物线走（由腾空时长和重力定），模型只管姿态。
+    keys = dict(rel=[(相对按键的帧数, (22,3) 关键姿态), ...], pull=N)：实验 026 的关键姿态（只支持位置由程序定的模型，要和 jump 一起给，jump 只用来定水平路线和时刻）。
+      关键姿态的 x、z 相对“那一帧的程序位置”、按起始朝向（x 向右、z 向前），y 是高度。带关键姿态输入的模型把“下一个关键姿态”当输入（按键前是起始站姿，在按键那一帧）；
+      pull = N > 0：推理时修正，每个关键帧前 N 帧起把输出的关节位置往关键姿态拉，权重按平滑曲线从 0 升到 1（关键帧那一帧正好是关键姿态）。"""
     net, parents, canon = S["net"], S["parents"], S["canon"]
     if LDM.RULES: lead, start, walk_first = LDM.AutoLead(), None, LDM.WALK_FIRST      # 实验 019：两条运行时规则
     if start == "mirror": S = {**S, **S["mir"]}      # 从左右镜像的站姿和周期开始（实验 016）
@@ -77,12 +80,19 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
     pl = Planner(plan, F.FUTURE, prog=prog) if plan is not None else None
     ld = (lead if isinstance(lead, Lead) else Lead(lead)) if S.get("lead") else None      # 先迈哪只脚（只有带这个输入的模型用）；也可以直接给一个 Lead 对象
     JP = None
-    if jump is not None and S.get("jump"):
+    if jump is not None and (S.get("jump") or keys is not None):
         js = S["jstats"]; jo = int(round(jump["t"] * F.FPS)); ja = jo + int(round((jump.get("tp") or js["tp"]) * F.FPS)); jb = ja + int(round((jump.get("tf") or js["tf"]) * F.FPS))
         JP = F.jump_path(int(seconds * F.FPS), ja, jb, dvec * jump.get("d", 0.0), S["ctrl_sigma"]); ya = None
     JR = F.jump_ref(int(seconds * F.FPS), jo, ja, jb, dvec * jump.get("d", 0.0), S["ctrl_sigma"]) if (JP is not None and prog) else None      # 实验 024：跳的时候程序位置按 jump_ref 走（与训练相同）
     jst = None; jend = (jb + F.JUMP_REC + 45) if JR is not None else -1
+    assert keys is None or (prog and JP is not None), "关键姿态只支持位置由程序定的模型，并要给 jump"
+    KW = []; W0 = None
+    if keys is not None or F.D_KEY:      # 起始站姿（世界坐标）：按键之前的“关键姿态”
+        p0 = pose[:F.N_J * 3].reshape(F.N_J, 3); w0 = F.to_world(p0[:, [0, 2]], yaw); W0 = np.stack([w0[:, 0] + root[0], p0[:, 1], w0[:, 1] + root[1]], 1)
     JH = F.jump_height(int(seconds * F.FPS), jo, ja, jb, js["h"]) if (JP is not None and F.JUMP_MODE == 2) else None      # 实验 025：程序给的骨盆高度路线（参数取训练数据的中位数）
+    def _keyin(i):      # 实验 026：第 i 帧的关键姿态输入（下一个关键帧，相对当前参照点和朝向）
+        L = [(jo if JP is not None else 10 ** 9, W0)] + KW; nk = [kw for kw in L if kw[0] > i] or [L[-1]]
+        return F.key_cols(nk[0][1], root, yaw, max(nk[0][0] - i, 0) / F.FPS)
     for i in range(int(seconds * F.FPS)):
         want = speed if i / F.FPS >= t_on and (t_off is None or i / F.FPS < t_off) else 0.0
         if sched is not None:
@@ -103,7 +113,10 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
             if base is None: base = root - pl.org
             tgt, adv_, pp_, fp_ = base + pl.org, pl.adv, pl.pp, pl.fp
             if JR is not None and jo <= i <= jend:      # 跳：从按键那一刻的程序位置起，按 jump_ref 走；计划在这段时间里不用
-                if jst is None: jst = base + pl.org
+                if jst is None:
+                    jst = base + pl.org
+                    for f_, kp in (keys["rel"] if keys is not None else []):      # 关键姿态放到世界里：那一帧的程序位置 + 按起始朝向转过去
+                        gw = jst + JR[jo + f_ + 120]; kx = F.to_world(np.asarray(kp)[:, [0, 2]], yaw0); KW.append((jo + f_, np.stack([kx[:, 0] + gw[0], np.asarray(kp)[:, 1], kx[:, 1] + gw[1]], 1)))
                 G = lambda f: jst + JR[f + 120]
                 tgt, adv_ = G(i), G(i + 1) - G(i); pp_ = np.stack([G(i + o_) - G(i) for o_ in F.PAST]); fp_ = np.stack([G(i + k_) - G(i) for k_ in F.FUTURE])
             elif JR is not None and i == jend + 1: base = jst + JR[i + 120] - pl.org; tgt = base + pl.org      # 跳完：计划接着从落点算
@@ -126,7 +139,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
             fd /= np.linalg.norm(fd, axis=1, keepdims=True) + 1e-8
         traj = np.concatenate([np.concatenate([past_p, fp]), np.concatenate([past_d, fd])], 1).reshape(-1)
         g = (0 if wfa else gait) if sp > 1e-6 else 0
-        x = (np.concatenate([traj, pose, [float(g)], S["z"], [S["cad_of"](sp, g, dc)], ([(0.0 if jin else 1.0) * ld.step(want, sp, phase)] if ld else []), (list(F.jump_hcols(JH, i, jo)) if JH is not None else list(F.jump_cols(i, jo, ja, jb)) if JP is not None else [0.0] * F.D_JUMP), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - S["xm"]) / S["xs"]
+        x = (np.concatenate([traj, pose, [float(g)], S["z"], [S["cad_of"](sp, g, dc)], ([(0.0 if jin else 1.0) * ld.step(want, sp, phase)] if ld else []), ((list(F.jump_hcols(JH, i, jo)) if JH is not None else list(F.jump_cols(i, jo, ja, jb)) if JP is not None else [0.0] * F.D_JUMP) if F.D_JUMP else []), (list(_keyin(i)) if F.D_KEY else []), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - S["xm"]) / S["xs"]
         with torch.no_grad():
             o, h = net.step(torch.from_numpy(x)[None], h)
         y = o[0].numpy() * S["ys"] + S["ym"]
@@ -138,6 +151,11 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
         if ROOT_PLAN and pl is not None: root = S["r0"][t0] + pl.root
         vp = vp * math.exp(-1 / F.FPS / TAU_PUSH)
         hist.append((root.copy(), yaw)); hist = hist[-16:]
+        if keys is not None and keys.get("pull") and KW:      # 实验 026：推理时修正（这一步输出的是第 i+1 帧）
+            nk = [(k_, w_) for k_, w_ in KW if k_ >= i + 1]
+            if nk and nk[0][0] - (i + 1) < keys["pull"]:
+                u_ = 1 - (nk[0][0] - (i + 1)) / keys["pull"]; wt = u_ * u_ * (3 - 2 * u_)
+                kl = F.key_cols(nk[0][1], root, yaw, 0.0)[:-1]; pose = pose.copy(); pose[:F.N_J * 3] = (1 - wt) * pose[:F.N_J * 3] + wt * kl
         lp = F.project(pose[:F.N_J * 3].reshape(F.N_J, 3), parents, canon)
         pose = np.concatenate([lp.reshape(-1), pose[F.N_J * 3:]])
         if JP is not None and jump.get("air") == "engine":      # 这一步输出的是第 i+1 帧
@@ -149,7 +167,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
         wxz = F.to_world(lp[:, [0, 2]], yaw); offs.append(float(np.hypot(lp[0, 0], lp[0, 2])))
         frames.append(np.stack([wxz[:, 0] + root[0], lp[:, 1], wxz[:, 1] + root[1]], 1)); cons.append(con); roots.append(np.r_[root, yaw])
         if prog: offp.append(float(np.linalg.norm(frames[-1][0, [0, 2]] - (tgt + adv_))))      # 骨盆离程序位置（下一帧的）；滑过去时参照点和程序位置不同
-    rollout.offs = np.array(offs); rollout.offp = np.array(offp)      # 每帧骨盆离参照点（程序位置或模型自己的根）的水平距离
+    rollout.offs = np.array(offs); rollout.offp = np.array(offp); rollout.kw = KW; rollout.jinfo = (jst, JR) if JP is not None and prog else None      # 每帧骨盆离参照点（程序位置或模型自己的根）的水平距离
     return np.array(frames), np.array(cons), np.array(roots), dvec
 
 
