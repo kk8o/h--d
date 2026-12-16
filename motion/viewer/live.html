@@ -207,6 +207,7 @@ if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) MODELS['015'] = ['实�
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) for (const k of [0, 1, 2]) MODELS['021s' + k] = [`带跳 种子 ${k}（本地预览）`, `e021/s${k}/`];      // 实验 021 的 N 组：带“站着起跳”的模型，只在本地预览里出现
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) for (const k of [0, 1, 2]) MODELS['022s' + k] = [`位置由程序定 种子 ${k}（本地预览）`, `e022/s${k}/`];      // 实验 022：水平位置由程序定，只在本地预览里出现
 if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) for (const k of [0, 1, 2]) MODELS['024s' + k] = [`位置由程序定 + 跳 种子 ${k}（本地预览）`, `e024/s${k}/`];      // 实验 024：位置由程序定，带站着起跳，只在本地预览里出现
+if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) for (const k of [0, 1, 2]) MODELS['027s' + k] = [`校正过头的数据 种子 ${k}（本地预览）`, `e027/s${k}/`];      // 实验 027：同实验 024，只换成校正过头的数据，只在本地预览里出现
 const MK = MODELS[new URLSearchParams(location.search).get('m')] ? new URLSearchParams(location.search).get('m') : 's1', BASE = MODELS[MK][1];
 const PQ = new URLSearchParams(location.search).get('plan'), PLAN = PQ === '1' || ((MK === '015' || MK.startsWith('021') || MK.startsWith('022') || MK.startsWith('024')) && PQ !== '0'), RULES = new URLSearchParams(location.search).get('rules') !== '0';
 for (const k in MODELS) { const o = document.createElement('option'); o.value = k; o.textContent = MODELS[k][0]; o.selected = k === MK; $('models').append(o); }
