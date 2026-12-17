@@ -25,6 +25,7 @@ D_KEY = 0                              # 实验 026：关键姿态输入（下�
 D_JUMP = 0                             # 实验 020：四个输入"跳"（预备进度、腾空进度、落地恢复进度、腾空时长）；默认没有
 D_IN, D_OUT = D_TRAJ + D_POSE + D_GAIT + D_STYLE + D_CAD + D_PHASE, D_POSE + D_ROOT + D_CONTACT + D_FUT + 1
 JUMP_REC = 15                          # 落地后的恢复段固定算 0.5 秒
+RUN_PREP = 12                          # 实验 029：跑动中起跳，预备开始固定在离地前 12 帧（0.4 秒）；运行时代码按步伐周期安排离地
 
 
 def set_lead(n):
@@ -227,15 +228,17 @@ def style_raw(P):
     return np.array([lean, (p2p(z[:, 16] - z[:, 14]) + p2p(z[:, 20] - z[:, 18])) / 2 * 100], np.float32)
 
 
-def extract(P, gait=0, style=(0.0, 0.0), side=False, lead=None, jump=None, phase0=0.0, keys=None):
+def extract(P, gait=0, style=(0.0, 0.0), side=False, lead=None, jump=None, phase0=0.0, keys=None, moving=False):
     """P: (T,22,3) -> (x, y)，长度 T-1；片段里迈步事件不足两次时返回 None。
     lead = (先迈脚 (T,), 权重 (T,), 前进方向 (T,2))，见 lead.py：权重大于 0 的帧，未来路线只保留沿前进方向的位移。
-    jump = (o, a, b)：这个片段是一次站着起跳（实验 020）。步伐周期在落地前固定为 phase0；未来路线换成 jump_path 的（按键之前是原地不动）。"""
+    jump = (o, a, b)：这个片段是一次站着起跳（实验 020）。步伐周期在落地前固定为 phase0；未来路线换成 jump_path 的（按键之前是原地不动）。
+    moving = True（实验 029，跑动中起跳）：只多跳的四列输入；位置、步伐周期、未来路线都和走跑片段一样从真人动作算。"""
+    stand = jump is not None and not moving
     T = len(P)
     root, yaw = root_traj(P)
     if PROG_ROOT: root = root_traj(P, CTRL_SIGMA)[0]
     phase, n_ev = gait_phase(P, yaw, side=side)
-    if jump is not None:
+    if stand:
         o_, a_, b_ = jump; t1 = min(b_ + 5, T - 1)
         if PROG_ROOT:      # 实验 024：跳的片段里，程序位置 = 按键时骨盆的位置 + jump_ref（与运行时相同；不用真人骨盆的平滑）
             e_ = min(b_ + JUMP_REC, T - 1); jr_ = jump_ref(T, o_, a_, b_, P[e_, 0, [0, 2]] - P[o_, 0, [0, 2]]); root = P[o_, 0, [0, 2]].astype(np.float64) + jr_[120:120 + T]
@@ -271,7 +274,7 @@ def extract(P, gait=0, style=(0.0, 0.0), side=False, lead=None, jump=None, phase
         if lead is not None:      # 起步段：未来路线里去掉左右（重心移向支撑脚的那一下不该由路线告诉模型）
             w_, fw_ = lead[1][:, None, None], lead[2][:, None, :]
             disp = disp + w_ * ((disp * fw_).sum(-1, keepdims=True) * fw_ - disp)
-        if jump is not None:
+        if stand:
             e_ = min(b_ + JUMP_REC, T - 1); sp_ = jump_path(T, a_, b_, P[e_, 0, [0, 2]] - P[o_, 0, [0, 2]]); ti = np.arange(T)[:, None] + 120
             if PROG_ROOT: sp_ = jr_      # 实验 024：未来路线也从程序位置算
             disp = (sp_[ti + np.array(FUTURE)[None]] - sp_[ti]) * (np.arange(T) >= o_)[:, None, None]

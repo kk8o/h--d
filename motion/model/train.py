@@ -75,10 +75,20 @@ def build(dataset, val_frac=0.06, seed=0, jump_clips=True):
     sstat = {g: (sty[(gaits == g) & (kind == 0)].mean(0), sty[(gaits == g) & (kind == 0)].std(0)) for g in (0, 1)}
     val = set(rng.choice(n_base, int(n_base * val_frac), replace=False).tolist())      # 原有片段的验证集划分不变
     if n_base < n_all: val |= set((n_base + rng.choice(n_all - n_base, max(1, int((n_all - n_base) * val_frac)), replace=False)).tolist())
-    if n_use > n_all: val |= set((n_all + np.random.default_rng(seed + 1).choice(n_use - n_all, max(1, int((n_use - n_all) * val_frac)), replace=False)).tolist())      # 跳的片段单独抽验证集，原来的划分不变
-    parts = {"train": ([], [], [], [], []), "val": ([], [], [], [], [])}; isj = {"train": [], "val": []}; rj = np.random.default_rng(20); jst = []; jhp = []
+    if n_use > n_all:      # 跳的片段单独抽验证集，原来的划分不变；实验 029：跑动中起跳（kind 5）只有 10 段，全部用来训练
+        sj = [j for j in range(n_all, n_use) if kind[j] != 5]
+        if len(sj) == n_use - n_all: val |= set((n_all + np.random.default_rng(seed + 1).choice(n_use - n_all, max(1, int((n_use - n_all) * val_frac)), replace=False)).tolist())
+        else: val |= set(int(v) for v in np.random.default_rng(seed + 1).choice(sj, max(1, int(len(sj) * val_frac)), replace=False))
+    parts = {"train": ([], [], [], [], []), "val": ([], [], [], [], [])}; isj = {"train": [], "val": []}; rj = np.random.default_rng(20); jst = []; jhp = []; rst = []
     for i in range(n_use):
         c = clips[i]; g_ = int(gaits[i]); z_ = (sty[i] - sstat[g_][0]) / sstat[g_][1]
+        if i >= n_all and kind[i] == 5:      # 实验 029：一次跑动中起跳。整段按跑（步态 1、体态旋钮取平均），位置和步伐周期照真人动作算，只多跳的四列输入；左右镜像各一份
+            o_, a_, b_ = (int(v) for v in jev[i])
+            for clip in (c, F.mirror(c, mir)):
+                x, y = F.extract(clip, 1, (0.0, 0.0), jump=(o_, a_, b_), moving=True); k_ = "val" if i in val else "train"
+                if k_ == "train": rst.append(((b_ - a_) / F.FPS, float(np.arctan2(x[a_, -2], x[a_, -1]) % np.pi)))      # 腾空秒、离地那一帧的步伐周期（模 π：左右脚各差半个周期）
+                xs, ys, lens, gs, vs = parts[k_]; xs.append(x); ys.append(y); lens.append(len(x)); gs.append(1); vs.append(float(cw[i])); isj[k_].append(np.ones(len(x), bool))
+            continue
         if i >= n_all:      # 一次站着起跳：体态旋钮取平均值；周期在落地前固定，取 3 个随机值各做一份（站着的时候周期可以停在任何值）
             o_, a_, b_ = (int(v) for v in jev[i]); e_ = min(b_ + F.JUMP_REC, len(c) - 1)
             if i not in val and F.JUMP_MODE == 2: jhp.append(F.jump_hparams(c[:, 0, 1].astype(np.float64), o_, a_, b_))      # 实验 025：高度路线的参数，运行时用中位数
@@ -105,6 +115,9 @@ def build(dataset, val_frac=0.06, seed=0, jump_clips=True):
     if jst:
         jst = np.array(jst); out["jump_stats"] = dict(tp=float(np.median(jst[:, 0])), tf=float(np.median(jst[:, 1])), dy=float(np.median(jst[:, 2])), d=float(np.median(jst[:, 3])), n=len(jst))
         if jhp: out["jump_stats"]["h"] = {k: float(np.median([p_[k] for p_ in jhp])) for k in F.H_KEYS}; print("高度路线参数（中位）：", {k: round(v, 3) for k, v in out["jump_stats"]["h"].items()}, flush=True)
+        if rst:
+            rs = np.array(rst); out["jump_stats"]["run"] = dict(tf=float(np.median(rs[:, 0])), phase=float(np.median(rs[:, 1])), prep=F.RUN_PREP / F.FPS, n=len(rs) // 2)
+            print(f"跑动中起跳：训练 {len(rs) // 2} 次（左右镜像各一份）；中位 腾空 {out['jump_stats']['run']['tf']:.2f} 秒，离地时步伐周期（模 180°）{np.degrees(out['jump_stats']['run']['phase']):.1f}°（{np.degrees(rs[:, 1].min()):.0f}–{np.degrees(rs[:, 1].max()):.0f}）", flush=True)
         fr = np.concatenate(isj["train"]); print(f"站着起跳：训练 {len(jst)} 次（每次 6 份：左右镜像 × 3 个周期值），占训练帧的 {100 * fr.mean():.1f}%；中位 预备 {out['jump_stats']['tp']:.2f} 秒 腾空 {out['jump_stats']['tf']:.2f} 秒 落地比离地 {out['jump_stats']['dy']:+.3f} 米 总位移 {out['jump_stats']['d']:.2f} 米", flush=True)
     k = np.ones(15) / 15
     spd = np.convolve(np.linalg.norm(Y[:, F.D_POSE:F.D_POSE + 2], axis=1) * F.FPS, k, "same")

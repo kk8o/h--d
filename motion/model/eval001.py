@@ -80,8 +80,9 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
     assert not prog or (plan is not None and push is None), "位置由程序定的模型只支持新路线规则，不支持推一把"
     pl = Planner(plan, F.FUTURE, prog=prog) if plan is not None else None
     ld = (lead if isinstance(lead, Lead) else Lead(lead)) if S.get("lead") else None      # 先迈哪只脚（只有带这个输入的模型用）；也可以直接给一个 Lead 对象
-    JP = None
-    if jump is not None and (S.get("jump") or keys is not None):
+    JP = None; RUN = bool(jump is not None and jump.get("run") and S.get("jump")); dph = []      # 实验 029：跑动中起跳（位置照常由计划定，只多跳的四列输入）
+    if RUN: rjs = S["jstats"]["run"]; jpress = int(round(jump["t"] * F.FPS)); jo = ja = jb = None
+    if jump is not None and not RUN and (S.get("jump") or keys is not None):
         js = S["jstats"]; jo = int(round(jump["t"] * F.FPS)); ja = jo + int(round((jump.get("tp") or js["tp"]) * F.FPS)); jb = ja + int(round((jump.get("tf") or js["tf"]) * F.FPS))
         JP = F.jump_path(int(seconds * F.FPS), ja, jb, dvec * jump.get("d", 0.0), S["ctrl_sigma"]); ya = None
     JR = F.jump_ref(int(seconds * F.FPS), jo, ja, jb, dvec * jump.get("d", 0.0), S["ctrl_sigma"]) if (JP is not None and prog) else None      # 实验 024：跳的时候程序位置按 jump_ref 走（与训练相同）
@@ -132,7 +133,12 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
         if prog: past_p, fp = F.to_local(pp_, yaw), F.to_local(fp_, yaw)
         if prog and PROG_MODE == "glide": dd = F.to_local((root - tgt)[None], yaw); past_p, fp = past_p - dd, fp - dd      # 路线相对的是还没靠过去的参照点
         fd = np.tile([math.sin(yaw0 - yaw), math.cos(yaw0 - yaw)], (NF, 1))
-        jin = JP is not None and jo <= i <= jb + F.JUMP_REC      # 正在跳（从按键到落地后 0.5 秒）
+        if RUN and i == jpress:      # 实验 029：按键时由代码安排离地帧——步伐周期（模 π）走到训练数据离地时的中位值的那一刻，且离现在至少 RUN_PREP 帧；步频用最近 8 帧的平均
+            rate = max(float(np.mean(dph[-8:])) if dph else 0.1, 1e-3); fr_ = ((rjs["phase"] - phase) % math.pi) / rate
+            while fr_ < F.RUN_PREP: fr_ += math.pi / rate
+            ja = i + int(round(fr_)); jo = ja - F.RUN_PREP; jb = ja + int(round((jump.get("tf") or rjs["tf"]) * F.FPS))
+        jon = JP is not None or (RUN and ja is not None)
+        jin = jon and jo <= i <= jb + F.JUMP_REC      # 正在跳（从预备开始到落地后 0.5 秒）
         if JP is not None and not prog and jo <= i <= jb + F.JUMP_REC + 45: fp = F.to_local(JP[i + 120 + np.array(F.FUTURE)] - JP[i + 120], yaw)      # 跳的路线：与训练时同一个函数
         if fut_pred is not None:
             pp, pd = fut_pred[:, :2], fut_pred[:, 2:]
@@ -140,14 +146,14 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
             fd /= np.linalg.norm(fd, axis=1, keepdims=True) + 1e-8
         traj = np.concatenate([np.concatenate([past_p, fp]), np.concatenate([past_d, fd])], 1).reshape(-1)
         g = (0 if wfa else gait) if sp > 1e-6 else 0
-        x = (np.concatenate([traj, pose, [float(g)], S["z"], [S["cad_of"](sp, g, dc)], ([(0.0 if jin else 1.0) * ld.step(want, sp, phase)] if ld else []), ((list(F.jump_hcols(JH, i, jo)) if JH is not None else list(F.jump_cols(i, jo, ja, jb)) if JP is not None else [0.0] * F.D_JUMP) if F.D_JUMP else []), (list(_keyin(i)) if F.D_KEY else []), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - S["xm"]) / S["xs"]
+        x = (np.concatenate([traj, pose, [float(g)], S["z"], [S["cad_of"](sp, g, dc)], ([(0.0 if jin else 1.0) * ld.step(want, sp, phase)] if ld else []), ((list(F.jump_hcols(JH, i, jo)) if JH is not None else list(F.jump_cols(i, jo, ja, jb)) if jon else [0.0] * F.D_JUMP) if F.D_JUMP else []), (list(_keyin(i)) if F.D_KEY else []), [math.sin(phase), math.cos(phase)]]).astype(np.float32) - S["xm"]) / S["xs"]
         with torch.no_grad():
             o, h = net.step(torch.from_numpy(x)[None], h)
         y = o[0].numpy() * S["ys"] + S["ym"]
         pose = y[:F.D_POSE]; dr = y[F.D_POSE:F.D_POSE + 3]
         con = 1 / (1 + np.exp(-y[F.D_POSE + 3:F.D_POSE + 7]))
         fut_pred = y[F.D_POSE + 7:F.D_POSE + 7 + NF * 4].reshape(NF, 4)
-        phase += float(np.clip(y[-1], 0.0, 0.6))
+        phase += float(np.clip(y[-1], 0.0, 0.6)); dph.append(float(np.clip(y[-1], 0.0, 0.6)))
         root = (root + adv_) if prog else (root + F.to_world(dr[:2], yaw) + vp / F.FPS); yaw = yaw + float(dr[2])
         if ROOT_PLAN and pl is not None: root = S["r0"][t0] + pl.root
         vp = vp * math.exp(-1 / F.FPS / TAU_PUSH)
@@ -168,6 +174,7 @@ def rollout(S, seconds, speed=0.0, move=(0, 1), gait=0, dc=0, t_on=0.0, push=Non
         wxz = F.to_world(lp[:, [0, 2]], yaw); offs.append(float(np.hypot(lp[0, 0], lp[0, 2])))
         frames.append(np.stack([wxz[:, 0] + root[0], lp[:, 1], wxz[:, 1] + root[1]], 1)); cons.append(con); roots.append(np.r_[root, yaw])
         if prog: offp.append(float(np.linalg.norm(frames[-1][0, [0, 2]] - (tgt + adv_))))      # 骨盆离程序位置（下一帧的）；滑过去时参照点和程序位置不同
+    rollout.rjinfo = (jpress, jo, ja, jb) if RUN else None
     rollout.offs = np.array(offs); rollout.offp = np.array(offp); rollout.kw = KW; rollout.jinfo = (jst, JR) if JP is not None and prog else None      # 每帧骨盆离参照点（程序位置或模型自己的根）的水平距离
     return np.array(frames), np.array(cons), np.array(roots), dvec
 
