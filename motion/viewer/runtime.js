@@ -192,6 +192,12 @@
   const JUMP_REC = 15, JUMP_TAIL = 45, GRAV = 9.81, BLEND = 6;
   // 实验 029：跑动中起跳。按键时按步伐周期安排离地帧（与 model/eval001.py 的 rollout 中 RUN 一段对应），离地前 RUN_PREP 帧开始给跳的四列；位置照常由计划定
   const RUN_PREP = 12;
+  // 质心（只用来做"质心按抛物线"）：22 个关节连成 16 段，每段质量放在两端点的中点，比例取自 de Leva (1996)
+  const SEGS = [[0, 9, .142], [9, 11, .155], [11, 12, .16], [12, 13, .069],
+    [1, 2, .1416], [2, 3, .0433], [3, 4, .0137], [14, 15, .0271], [15, 16, .0162], [16, 17, .0061],
+    [5, 6, .1416], [6, 7, .0433], [7, 8, .0137], [18, 19, .0271], [19, 20, .0162], [20, 21, .0061]];
+  const SEGW = (() => { const t = SEGS.reduce((u, q) => u + q[2], 0); return SEGS.map(q => q[2] / t); })();
+  const comY = (P, off = 0) => SEGS.reduce((u, q, k) => u + SEGW[k] * (P[off + q[0] * 3 + 1] + P[off + q[1] * 3 + 1]) / 2, 0);      // off = NJ*3 时算的是质心的竖直速度
   const pyRound = v => { const f = Math.floor(v), d = v - f; return d > 0.5 ? f + 1 : d < 0.5 ? f : (f % 2 === 0 ? f : f + 1); };      // 与 Python 的 round 相同（.5 取偶）
 
   class Motion {
@@ -220,9 +226,9 @@
     }
     // 站着的时候请求跳一次。o: {air 'model'|'engine'|'canned', tf 腾空秒, tp 预备秒, d 水平总位移米, clip 真人片段（canned 用：{frames: [[66 个数]...]}）}。
     // 从下一帧开始；跳完之前（落地后 2 秒内）不接受移动指令，也不能再跳。返回是否接受。
-    // 跑动中起跳（实验 029 的模型）：o = {run: true, tf 腾空秒(可选)}；速度到 2.2 米/秒以上才接受，按键后要等到合适的那一步才离地
+    // 跑动中起跳（实验 029 的模型）：o = {run: true, tf 腾空秒(可选), air 'model'|'com', minSp 最低速度(默认 2.2；更低是试验：训练里几乎没有走着跳)}，按键后要等到合适的那一步才离地
     jump(o) {
-      if (o.run) { if (this.jmp || this.can || this.jreq || !(this.m.jump_stats && this.m.jump_stats.run) || this.sp < 2.2) return false; this.jreq = o; return true; }      // 训练数据里起跳前都在跑（约 3 米/秒），走着按不接受
+      if (o.run) { if (this.jmp || this.can || this.jreq || !(this.m.jump_stats && this.m.jump_stats.run) || this.sp < (o.minSp != null ? o.minSp : 2.2)) return false; this.jreq = o; return true; }      // 训练数据里起跳前都在跑（约 3 米/秒）
       if (this.jmp || this.can || this.jreq || this.sp > 1e-6) return false;
       if (o.air === 'canned') { if (!o.clip) return false; } else if (!this.m.jump) return false;
       this.jreq = o; return true;
@@ -246,7 +252,7 @@
           const rs = js.run, d8 = this.dph.slice(-8), rate = Math.max(d8.length ? d8.reduce((u, v) => u + v, 0) / d8.length : 0.1, 1e-3);
           let fr = ((((rs.phase - this.phase) % Math.PI) + Math.PI) % Math.PI) / rate;
           while (fr < RUN_PREP) fr += Math.PI / rate;
-          const a = fi + pyRound(fr); this.jmp = { run: true, o: a - RUN_PREP, a, b: a + pyRound((o.tf || rs.tf) * fps), th: cmd.heading };
+          const a = fi + pyRound(fr); this.jmp = { run: true, o: a - RUN_PREP, a, b: a + pyRound((o.tf || rs.tf) * fps), th: cmd.heading, air: o.air || 'model', ya: null };
         } else if (o.air === 'canned') this.can = { seg: o.clip.frames, k: 0, th: cmd.heading };
         else {
           const a = fi + Math.round((o.tp || js.tp) * fps), b = a + Math.round((o.tf || js.tf) * fps), d = o.d || 0;
@@ -255,7 +261,7 @@
           this.jmp.s0 = this.jumpS(fi); this.jmp.st = null;
         }
       }
-      const J = this.jmp, busy = (J && !J.run) || this.can, jin = !!J && fi >= J.o && fi <= J.b + JUMP_REC;
+      const J = this.jmp, busy = (J && !J.run ? J : null) || this.can, jin = !!J && fi >= J.o && fi <= J.b + JUMP_REC;
       const th = busy ? busy.th : cmd.heading;
       if (busy) cmd = Object.assign({}, cmd, { speed: 0, heading: th, move: cmd.move == null ? null : th });      // 跳的时候不接受移动指令
       let dv, dc = 0;
@@ -364,6 +370,15 @@
         else if (fi + 1 > J.a && fi + 1 <= J.b) {
           const tf = (J.b - J.a) / fps, v0 = 0.5 * GRAV * tf + m.jump_stats.dy / tf, hgt = u => J.ya + v0 * u - 0.5 * GRAV * u * u, u1 = (fi + 1 - J.a) / fps;
           const dy = hgt(u1) - pose[1], dvy = (hgt(u1) - hgt(u1 - 1 / fps)) * fps - pose[NJ * 3 + 1];
+          for (let j = 0; j < NJ; j++) { pose[j * 3 + 1] += dy; pose[NJ * 3 + j * 3 + 1] += dvy; }
+        }
+      }
+      if (J && J.air === 'com') {                                                 // 质心按抛物线：腾空期间把全身竖直平移，让质心（不是骨盆）走抛物线；改过的姿态喂回模型
+        const c = comY(pose);
+        if (fi + 1 === J.a) J.ya = c;
+        else if (fi + 1 > J.a && fi + 1 <= J.b && J.ya != null) {
+          const tf = (J.b - J.a) / fps, dl = J.run ? 0 : (m.jump_stats.dy || 0), v0 = 0.5 * GRAV * tf + dl / tf, hgt = u => J.ya + v0 * u - 0.5 * GRAV * u * u, u1 = (fi + 1 - J.a) / fps;
+          const dy = hgt(u1) - c, dvy = (hgt(u1) - hgt(u1 - 1 / fps)) * fps - comY(pose, NJ * 3);
           for (let j = 0; j < NJ; j++) { pose[j * 3 + 1] += dy; pose[NJ * 3 + j * 3 + 1] += dvy; }
         }
       }

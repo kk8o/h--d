@@ -14,7 +14,7 @@ for (const c of cases) {
     let speed = 0, gait = 0; for (const [t, v, g] of c.sched) if (i / 30 >= t) { speed = v; gait = g; }
     if (c.jump && i === Math.round(c.jump.t * 30) && !H.jump(c.jump.air === 'run' ? { run: true } : { air: c.jump.air, tf: c.jump.tf, tp: c.jump.tp, d: c.jump.d, clip: clips[c.jump.clip] })) console.log('  跳的请求被拒绝');
     const W = H.step({ speed, heading: H.yaw0, move: H.yaw0, gait, footlock: false }), F = c.frames[i];
-    for (let k = 0; k < 66; k++) { const e = Math.abs(W[k] - F[k]); if (e > mx) { mx = e; at = i; } }
+    for (let k = 0; k < 66; k++) { const e = Math.abs(W[k] - F[k]); if (!(e <= mx)) { mx = isNaN(e) ? Infinity : e; at = i; } }      // NaN 记成无穷大，免得算出来是 NaN 也被当成一致
     if (meta.lead && H.lead.val !== sw) { sw = H.lead.val; if (sw) feet.push((i / 30).toFixed(2) + '秒' + (sw > 0 ? '左' : '右')); }
   }
   worst = Math.max(worst, mx);
