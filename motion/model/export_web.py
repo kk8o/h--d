@@ -72,7 +72,7 @@ def main():
         bone_len=fl(canon), parents=[int(v) for v in d["parents"]], joints=[str(n) for n in d["joints"]] if "joints" in d else None,
         init=dict(pose=fl(x0[t0, PS]), phase=math.atan2(float(x0[t0, -2]), float(x0[t0, -1])),
                   hist=[[float(r0[k, 0]), float(r0[k, 1]), float(y0[k])] for k in range(t0 - 15, t0 + 1)]),
-        **({"lead": 1} if F.D_LEAD else {}), **({"jump": 1, "jump_stats": {k: float(v) for k, v in ck["jump_stats"].items()}} if F.D_JUMP and ck.get("jump_stats") else {}), **extra,
+        **({"lead": 1} if F.D_LEAD else {}), **({"jump": 1, "jump_stats": {k: ({kk: float(vv) for kk, vv in v.items()} if isinstance(v, dict) else float(v)) for k, v in ck["jump_stats"].items()}} if F.D_JUMP and ck.get("jump_stats") else {}), **extra,
     )
     json.dump(meta, open(os.path.join(a.out, "model.json"), "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
     print("已导出", round(nbytes / 1e6, 2), "MB，", a.bits, "位；来源", a.run)

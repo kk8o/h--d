@@ -31,6 +31,8 @@ JUMPS = [
     ("站 1 秒后向前跳（播真人片段）", 5, None, 1.0, "canned", None, None, 1.0),
     ("走、停、站 2.5 秒后原地跳（播真人片段）", 10, [(0.5, 1.3, 0), (2.7, 0.0, 0)], 5.2, "canned", None, None, 0.0),
 ]
+# 带跑动中起跳的模型（实验 029）另加：(名字, 秒, sched, 按键时刻)
+RUNJUMPS = [("跑 3.0 时按键跑着跳", 8, [(0.5, 3.0, 1)], 4.0), ("跑 3.0 时按键跑着跳（换一个时刻）", 8, [(0.5, 3.0, 1)], 4.45)]
 
 
 def main():
@@ -45,6 +47,9 @@ def main():
                 A, cons, roots, _ = E.rollout(S, sec, sched=sc, plan=NEW); nm, clip, ev, _ = picked["原地" if d < 0.3 else "向前"]; A = V.canned(A, roots, int(round(t * 30)), clip, ev)
             else: A, cons, roots, _ = E.rollout(S, sec, sched=sc, plan=NEW, jump=dict(t=t, tf=tf, tp=tp, d=d, air=air))
             out.append(dict(name=name, sec=sec, sched=sched or [], plan=1, rules=1, glide=5 if S["prog"] else None, jump=dict(t=t, air=air, tf=tf, tp=tp, d=d, clip="原地" if d < 0.3 else "向前"), frames=np.round(A, 6).reshape(len(A), -1).tolist(), yaw=roots[:, 2].tolist()))
+        for name, sec, sched, t in (RUNJUMPS if "run" in (S["jstats"] or {}) else []):
+            A, cons, roots, _ = E.rollout(S, sec, sched=[(t_, v, (0, 1), g, 0) for t_, v, g in sched], plan=NEW, jump=dict(t=t, run=True))
+            out.append(dict(name=name, sec=sec, sched=sched, plan=1, rules=1, glide=5 if S["prog"] else None, jump=dict(t=t, air="run"), frames=np.round(A, 6).reshape(len(A), -1).tolist(), yaw=roots[:, 2].tolist()))
         E.PROG_MODE, E.GLIDE_N = "shift", 10
     for name, sec, sched, plan, rules in CASES:
         if S["prog"]: break      # 位置由程序定的模型（实验 022）另跑，见下
