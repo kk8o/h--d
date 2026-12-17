@@ -57,7 +57,7 @@
     </div>
   </div>
   <div id="jumpbox" hidden style="margin-top:12px;border-top:1px solid #303030;padding-top:10px">
-    <div style="margin-bottom:6px">站着起跳（<kbd>J</kbd>）· 做法</div>
+    <div style="margin-bottom:6px">站着起跳（<kbd>空格</kbd>）· 做法</div>
     <div class="row" style="margin-bottom:10px">
       <button data-air="model" aria-pressed="true">模型全包</button>
       <button data-air="com" aria-pressed="false">质心按抛物线</button>
@@ -69,17 +69,17 @@
     <div id="jnote" style="color:#a0a0a0"></div>
   </div>
   <div id="runjbox" hidden style="margin-top:12px;border-top:1px solid #303030;padding-top:10px">
-    <div style="margin-bottom:6px">跑着跳（跑的时候按 <kbd>J</kbd>）· 做法</div>
+    <div style="margin-bottom:6px">跑着跳（跑的时候按 <kbd>空格</kbd>）· 做法</div>
     <div class="row" style="margin-bottom:10px">
       <button data-rair="model" aria-pressed="true">模型全包</button>
       <button data-rair="com" aria-pressed="false">质心按抛物线</button>
     </div>
     <label>跳的高度（质心升高）<output id="o_rjh"></output><input id="rjh" type="range" min="0.15" max="0.49" step="0.01" value="0.33"></label>
-    <label style="display:flex;gap:6px;align-items:center"><input id="walkj" type="checkbox"> 走着也能跳（试验，速度 1.0 米/秒以上）</label>
+    <label style="display:flex;gap:6px;align-items:center"><input id="walkj" type="checkbox" checked> 走着也能跳（试验，速度 1.0 米/秒以上）</label>
     <div id="rjnote" style="color:#a0a0a0">高度换算成腾空时长交给模型（升高 = 重力 × 腾空² ÷ 8）。训练数据的腾空是 0.40–0.63 秒，即升高 0.20–0.49 米；更低是模型没见过的。脚能越过的高度比质心升高多一截（收腿）。走着跳训练里几乎没有。</div>
   </div>
 </div>
-<div id="keys"><span id="k_free"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向键：朝镜头里的那个方向走 · 按住 <kbd>Shift</kbd> 跑 · <kbd>空格</kbd> 巡航（一直走，A/D 转向）· <kbd>F</kbd> 锁定朝向（后退、侧移）</span><span id="k_lock" hidden>朝向已锁定：<kbd>W</kbd> 前进 <kbd>S</kbd> 后退 <kbd>A</kbd> 向人物左边侧移 <kbd>D</kbd> 向右侧移 · <kbd>Q</kbd><kbd>E</kbd> 转身 · 按住 <kbd>Shift</kbd> 跑 · <kbd>F</kbd> 解除锁定</span><span id="k_jump" hidden> · 站着时按 <kbd>J</kbd> 跳</span><span id="k_runj" hidden> · 跑的时候（按住 <kbd>Shift</kbd>）按 <kbd>J</kbd> 跑着跳</span> · 拖动旋转视角，滚轮缩放</div>
+<div id="keys"><span id="k_free"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向键：朝镜头里的那个方向走 · 按住 <kbd>Shift</kbd> 跑 · 巡航用面板上的按钮（一直走，A/D 转向）· <kbd>F</kbd> 锁定朝向（后退、侧移）</span><span id="k_lock" hidden>朝向已锁定：<kbd>W</kbd> 前进 <kbd>S</kbd> 后退 <kbd>A</kbd> 向人物左边侧移 <kbd>D</kbd> 向右侧移 · <kbd>Q</kbd><kbd>E</kbd> 转身 · 按住 <kbd>Shift</kbd> 跑 · <kbd>F</kbd> 解除锁定</span><span id="k_jump" hidden> · 站着时按 <kbd>空格</kbd> 跳</span><span id="k_runj" hidden> · 跑的时候（按住 <kbd>Shift</kbd>，勾上“走着也能跳”时走着也行）按 <kbd>空格</kbd> 跑着跳</span> · 拖动旋转视角，滚轮缩放</div>
 <script src="runtime.js?v=2c5788b180"></script>      <!-- 带版本号：改了 runtime.js 也要改这里，否则浏览器会用缓存里的旧版本 -->
 <script>
 const $ = id => document.getElementById(id);
@@ -97,7 +97,7 @@ const sliders = { walk: v => v.toFixed(2) + ' 米/秒', run: v => v.toFixed(1) +
 function tfOf(h) { return Math.sqrt(8 * h / 9.81); }      // 质心升高 h 米需要的腾空秒数（起落同高）
 const val = id => +$(id).value;
 function showSliders() { for (const id in sliders) $('o_' + id).textContent = sliders[id](val(id)); }
-for (const id in sliders) $(id).oninput = showSliders;
+for (const id in sliders) { $(id).oninput = showSliders; $(id).onchange = () => cv.focus(); }      // 拖完滑杆把焦点还给画面，空格、方向键才有效
 showSliders();
 function toggle(btn, v) { btn.setAttribute('aria-pressed', v); }
 $('cruise').onclick = () => { cruise = !cruise; toggle($('cruise'), cruise); if (cruise && strafe) $('strafeb').click(); cv.focus(); };
@@ -112,8 +112,8 @@ let rair = 'model';
 for (const b of document.querySelectorAll('#runjbox button')) b.onclick = () => { rair = b.dataset.rair; for (const o of document.querySelectorAll('#runjbox button')) toggle(o, o === b); cv.focus(); };
 $('walkj').onchange = () => cv.focus();
 for (const b of document.querySelectorAll('#jumpbox button')) b.onclick = () => { air = b.dataset.air; for (const o of document.querySelectorAll('#jumpbox button')) toggle(o, o === b); jnote(); cv.focus(); };
-const RUNJ = () => !!(H && H.m.jump_stats && H.m.jump_stats.run);      // 实验 029 的模型：移动中按 J 是跑着跳（按步伐等到合适的那一步才离地）
-let jmsg = '', jmsgT = 0;      // 按 J 没被接受时，在左上角说明原因（显示 2 秒）
+const RUNJ = () => !!(H && H.m.jump_stats && H.m.jump_stats.run);      // 实验 029 的模型：移动中按空格是跑着跳（按步伐等到合适的那一步才离地）
+let jmsg = '', jmsgT = 0;      // 按空格没被接受时，在左上角说明原因（显示 2 秒）
 function jumpNo(why) { jmsg = why; jmsgT = performance.now(); }
 function doJump() { if (!H || !H.m.jump) return; if (H.jmp || H.can || H.jreq) return jumpNo('上一跳还没结束');
   if (RUNJ() && H.sp > 1e-6) { const mn = $('walkj').checked ? 1.0 : 2.2; if (!H.jump({ run: true, tf: tfOf(val('rjh')), air: rair, minSp: mn })) jumpNo(`速度 ${H.sp.toFixed(1)} 米/秒，到 ${mn.toFixed(1)} 以上才能${mn < 2 ? '' : '跑着'}跳`); return; }
@@ -122,9 +122,8 @@ function doJump() { if (!H || !H.m.jump) return; if (H.jmp || H.can || H.jreq) r
 const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
-  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) $('cruise').click(); return; }
+  if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) doJump(); return; }      // 空格是跳；巡航只用面板上的按钮
   if (e.code === 'KeyF') { if (!e.repeat) $('strafeb').click(); return; }
-  if (e.code === 'KeyJ') { if (!e.repeat) doJump(); return; }
   if (MOVE[e.code] || e.code.startsWith('Shift') || e.code === 'KeyQ' || e.code === 'KeyE') { keys.add(e.code); e.preventDefault(); }
 });
 addEventListener('keyup', e => keys.delete(e.code));
@@ -216,7 +215,7 @@ function draw(t) {
     }
     const h = project([fr[39], fr[40], fr[41]]);
     if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], cv.height * 0.11 / h[2], 0, 7); ctx.fill(); }
-    hud.textContent = `速度 ${H.speed.toFixed(2)} 米/秒（指令 ${H.sp.toFixed(2)}）\n步态 ${H.gait ? '跑' : '走'} · 方向 ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n每步计算 ${stepMs.toFixed(1)} 毫秒${cruise ? '\n巡航中' : ''}${strafe ? '\n朝向已锁定' : ''}\n模型 ${MODELS[MK][0]} · 路线规则 ${PLAN ? '新' : '旧'}${H.m.lead ? `\n先迈脚 ${H.lead.val > 0 ? '左' : H.lead.val < 0 ? '右' : '—'}${RULES ? '' : '（规则关）'}` : ''}${strafe && !H.m.cad_curve_dir ? '（没学过后退和侧移）' : ''}${H.m.prog ? `\n指令一变：${H.glideN === 1 ? '一次改完' : '滑过去 ' + H.glideN + ' 帧'}` : ''}${jmsg && performance.now() - jmsgT < 2000 ? `\n按 J 没跳：${jmsg}` : ''}${H.m.jump ? `\n跳 ${H.jstate || (H.sp > 1e-6 ? (RUNJ() ? (H.sp >= ($('walkj').checked ? 1.0 : 2.2) ? '（按 J 跑着跳）' : '（跑起来才能跑着跳，站定后可以站着跳）') : '（站定后才能跳）') : '—')}` : ''}`;
+    hud.textContent = `速度 ${H.speed.toFixed(2)} 米/秒（指令 ${H.sp.toFixed(2)}）\n步态 ${H.gait ? '跑' : '走'} · 方向 ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n每步计算 ${stepMs.toFixed(1)} 毫秒${cruise ? '\n巡航中' : ''}${strafe ? '\n朝向已锁定' : ''}\n模型 ${MODELS[MK][0]} · 路线规则 ${PLAN ? '新' : '旧'}${H.m.lead ? `\n先迈脚 ${H.lead.val > 0 ? '左' : H.lead.val < 0 ? '右' : '—'}${RULES ? '' : '（规则关）'}` : ''}${strafe && !H.m.cad_curve_dir ? '（没学过后退和侧移）' : ''}${H.m.prog ? `\n指令一变：${H.glideN === 1 ? '一次改完' : '滑过去 ' + H.glideN + ' 帧'}` : ''}${jmsg && performance.now() - jmsgT < 2000 ? `\n按空格没跳：${jmsg}` : ''}${H.m.jump ? `\n跳 ${H.jstate || (H.sp > 1e-6 ? (RUNJ() ? (H.sp >= ($('walkj').checked ? 1.0 : 2.2) ? ($('walkj').checked && H.sp < 2.2 ? '（按空格走着跳）' : '（按空格跑着跳）') : '（跑起来才能跑着跳，站定后可以站着跳）') : '（站定后才能跳）') : '—')}` : ''}`;
   }
   requestAnimationFrame(draw);
 }
