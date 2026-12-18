@@ -182,6 +182,7 @@ def main():
     ap.add_argument("--prog_root", type=int, default=0, help="实验 022：1 = 水平位置由程序定。姿态相对强平滑的路线（要同时给 --ctrl_sigma）；自己接自己时位置始终用数据里的路线，只有朝向用模型自己的")
     ap.add_argument("--stand_boost_jump", type=int, default=1, help="实验 021：0 = 跳的片段里的站立窗口不参加 --stand_boost 的加权")
     ap.add_argument("--stand_boost", type=float, default=1.0, help="平均速度低于 0.15 米/秒的训练窗口被抽到的权重倍数（站立帧只占约百分之四）")
+    ap.add_argument("--fast_boost", type=float, default=1.0, help="实验 030：平均速度在 2.4–3.2 米/秒、且不在跳的片段里的训练窗口，抽样权重乘这个倍数（快跑数据很少）")
     ap.add_argument("--init", default="", help="从已有模型继续训练（微调）")
     ap.add_argument("--p_self_min", type=float, default=0.0, help="自接概率的下限；微调时设 1")
     ap.add_argument("--teacher", default="", help="蒸馏：老师模型的目录。学生每一步看到什么输入，老师也看同样的输入，学生学老师的输出")
@@ -231,6 +232,15 @@ def main():
             if not a.stand_boost_jump: slow &= ~data["is_jump"][st_]      # 实验 021：跳的片段里站着的窗口不加权
             w_[slow] *= a.stand_boost
             print(f"{L_} 帧窗口中站立的占 {slow.mean()*100:.1f}%，加权后占 {w_[slow].sum()/w_.sum()*100:.1f}%", flush=True)
+        w_tr_t, w_lg_t = T(w_tr), T(w_lg)
+    if a.fast_boost != 1.0:      # 实验 030：快跑窗口加权（与 --stand_boost 同一做法；三档窗口都算）
+        cs = np.concatenate([[0.0], np.cumsum(np.linalg.norm(Yspd[:, F.D_POSE:F.D_POSE + 2], axis=1) * F.FPS)])
+        for st_, w_, L_ in ((st_tr, w_tr, a.len), (st_md, w_md, a.mid), (st_lg, w_lg, a.long)):
+            v_ = (cs[st_ + L_] - cs[st_]) / L_
+            fast = (v_ >= 2.4) & (v_ <= 3.2) & ~data["is_jump"][st_]
+            before = w_[fast].sum() / w_.sum()
+            w_[fast] *= a.fast_boost
+            print(f"{L_} 帧窗口中快跑（2.4–3.2 米/秒，不含跳）的占 {fast.mean()*100:.1f}%，按权重 {before*100:.1f}%，加权后 {w_[fast].sum()/w_.sum()*100:.1f}%", flush=True)
         w_tr_t, w_lg_t = T(w_tr), T(w_lg)
     if a.branch:      # 实验 028：只用跳的片段里的窗口（走跑的窗口里分支不起作用，梯度为 0）
         ij, ijv = data["is_jump"], data["is_jump_val"]
