@@ -38,7 +38,7 @@
       const q = new Array(NJ);
       let right = yaw == null ? norm([p[5][0] - p[1][0], 0, p[5][2] - p[1][2]]) : [Math.cos(yaw), 0, -Math.sin(yaw)];      // 身体的"右手边"（水平；有朝向就用朝向，不随骨盆转）
       if (dot(right, sub(p[5], p[1])) < 0) right = mul(right, -1);
-      const fwd = cross(right, [0, 1, 0]);                                   // 前方
+      const fwd = cross([0, 1, 0], right);                                   // 前方（上 × 右；之前写成 右 × 上，指向了后方）
       const crouch = this.p.crouch / s;                                      // 画面里的米 → 模型空间
       q[0] = [p[0][0], p[0][1] - crouch, p[0][2]];
       const fac = j => (TRUNK.includes(j) ? this.f('trunk') : j === NECK ? this.f('neck') : j === HEAD ? this.f('head')
@@ -47,7 +47,7 @@
       for (let j = 1; j < NJ; j++) {
         if (j >= 2 && j <= 4 || j >= 6 && j <= 8) continue;                 // 腿另算
         let d = norm(sub(p[j], p[P[j]]));
-        if (hf && (j === NECK || j === HEAD)) d = rot(d, right, hf);         // 绕右手轴正转 = 向前低头前伸
+        if (hf && (j === NECK || j === HEAD)) d = rot(d, right, -hf);        // 绕右手轴转负角 = 向前（右 × 上 指向后方）
         q[j] = add(q[P[j]], mul(d, L[j] * fac(j)));
       }
       const tg = LEGS.map(([hip, knee, ank, toe, out]) => { const sh = sub(q[hip], p[hip]); sh[1] = 0; return add(add(p[ank], sh), mul(right, out * this.p.stepW / 2 / s)); });

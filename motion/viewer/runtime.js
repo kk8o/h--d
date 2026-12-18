@@ -77,7 +77,7 @@
   const ANK_H = 0.061, TOE_H = 0.0175;
   class FootLock {
     constructor() { this.reset(); }
-    reset() { this.legs = LEGS.map(() => ({ off: [0, 0, 0], pin: null, mode: 0, cnt: [0, 0] })); this.drop = 0; }
+    reset() { this.kneeSteady = this.kneeSteady == null ? 0 : this.kneeSteady; this.legs = LEGS.map(() => ({ off: [0, 0, 0], pin: null, mode: 0, cnt: [0, 0] })); this.drop = 0; }
     apply(W, con) {              // W: Float64Array(66) 世界坐标，原地修改
       const P = j => [W[j * 3], W[j * 3 + 1], W[j * 3 + 2]];
       const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -115,6 +115,10 @@
         dist = Math.max(dist, Math.abs(l1 - l2) + 1e-4); const dh = norm(d);
         const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), hh = Math.sqrt(Math.max(l1 * l1 - a * a, 0));
         const d0 = norm(sub(a0, h)); let b = add(sub(k0, h), mul(fw, 0.04)); b = norm(sub(b, mul(d0, dot(b, d0))));
+        if (this.kneeSteady > 0) {                                                // 膝盖朝身体正前方弯（软约束，压住膝盖左右晃）：弯曲方向向"身体前方在垂直于腿的平面上的投影"靠
+          const fp = sub(fw, mul(d0, dot(fw, d0)));
+          if (len(fp) > 0.3) b = norm(add(mul(b, 1 - this.kneeSteady), mul(norm(fp), this.kneeSteady)));
+        }
         let ax = cross(d0, dh); const sn = len(ax), cs = dot(d0, dh);
         if (sn > 1e-6) { ax = mul(ax, 1 / sn); b = add(add(mul(b, cs), mul(cross(ax, b), sn)), mul(ax, dot(ax, b) * (1 - cs))); }
         b = norm(sub(b, mul(dh, dot(b, dh))));
@@ -200,6 +204,7 @@
   // 起跳和落地软缓冲（landSoft，默认开）：跳的前后几帧，上身和手臂（脊柱以上）相对骨盆的位置做一次低通（只在画面上），把冲击分散开；腿和脚不动
   const SOFT_K = 0.45, SOFT_J0 = 9, SOFT_PRE = 4, SOFT_POST = 10, SOFT_FADE = 5;
   // 跑速避开模型不会的那一段（speedGap，来自 meta.speed_gap = [低, 高]）：稳定的目标速度落在这一段里时，改成离它最近的一端
+  const KNEE_STEADY = 0.6;                                                    // 钉脚时膝盖朝脚尖方向弯的软约束强度（0 = 原做法）
   const IDLE_WAIT = 15, IDLE_RAMP = 45, IDLE_PULL = 0.08;
   const BREATH = [[9, .5], [10, 1], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 1], [18, 1], [19, 1], [20, 1], [21, 1]];
   const SWAY = [[0, .6], [1, .5], [5, .5], [2, .25], [6, .25], [9, .8], [10, 1], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 1], [18, 1], [19, 1], [20, 1], [21, 1]];
@@ -425,6 +430,7 @@
         for (const [j, w] of SWAY) { this.W[j * 3] += lx[0] * sw * w; this.W[j * 3 + 2] += lx[1] * sw * w; }
       }
       if (this.body) this.body.apply(this.W, this.root, this.yaw);                          // 体态层（viewer/body.js）：换身材和姿势，只改画面
+      this.lock.kneeSteady = this.kneeSteady == null ? KNEE_STEADY : this.kneeSteady;      // 默认开；webcheck 设 0 与 Python 比
       if (cmd.footlock !== false) this.lock.apply(this.W, this.con);
       this.gait = gait; this.cad = cad; this.dc = dc;
       const W = this.W, SH = this.shift;
