@@ -20,7 +20,7 @@
 | `motion/viewer/` | 本地查看器、浏览器运行时 `runtime.js`、体态 `body.js`、3D 角色 `shell3d.js` |
 | `deploy/pages/` | 网站各页面的正文，以及写给 AI 的 `reproduce.md`、`llms.txt` |
 | `deploy/build_site.py`、`build_data.py` | 把正文、图表数据和模型拼成 `site/` |
-| `site/` | 构建好的静态网站（含线上模型）。three.js、three-vrm 和角色文件构建时才复制进去，不在仓库里 |
+| `site/` | 构建好的静态网站（含线上模型）。three.js、three-vrm 和网站用的瘦身版角色文件构建时才生成或复制进去，不在仓库里（大肥鱼的原版在 `characters/`） |
 
 仓库里没有原始数据集、处理后的训练集和训练中间产物。数据请从官方来源获取，步骤见 [`deploy/pages/reproduce.md`](deploy/pages/reproduce.md)。
 

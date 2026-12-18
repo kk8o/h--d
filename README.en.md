@@ -19,7 +19,7 @@ Website: <https://h--d.com/en/> — demo, how it works, an archive of every expe
 | `motion/viewer/` | Local viewer and the browser runtime `runtime.js` |
 | `deploy/pages/` | Page bodies for the website (Chinese; English in `deploy/pages/en/`), plus `reproduce.md` and `llms.txt` written for AI agents |
 | `deploy/build_site.py`, `build_data.py` | Assemble page bodies, chart data and the model into `site/` |
-| `site/` | The built static website (including the live model). three.js, three-vrm and the character files are copied in at build time and are not in the repo |
+| `site/` | The built static website (including the live model). three.js, three-vrm and the reduced character files used by the site are copied or generated at build time and are not in the repo (the 大肥鱼 originals are in `characters/`) |
 
 The repository does not contain the raw datasets, the processed training set or intermediate training outputs. Get the data from the official sources; the steps are in [`deploy/pages/en/reproduce.md`](deploy/pages/en/reproduce.md).
 
