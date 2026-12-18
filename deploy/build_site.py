@@ -23,7 +23,7 @@ def write(p, s):
 
 # ---- 运行时脚本：把源码路径换成读者能懂的说法 ----
 js = {}
-for f in ("runtime.js", "body.js", "pose2rot.js", "shell3d.js"):
+for f in ("runtime.js", "body.js", "pose2rot.js", "shell3d.js", "sim.js"):
     s = read(os.path.join(SRC, f))
     s = s.replace("model/generate.py", "训练端的生成脚本").replace("model/footlock.py", "离线版").replace("generate.py", "生成脚本")
     s = s.replace("只在本地用。", "").replace("（试验，只在本地）", "")
@@ -88,7 +88,7 @@ for f in glob.glob(os.path.join(ROOT, "deploy", "img", "*.webp")): shutil.copyfi
 ver = lambda s: h(s.encode())
 play = read(os.path.join(ROOT, "deploy", "play.html"))
 for name, mb in VMB.items(): play = play.replace(f"__MB_{name}__", mb).replace(f"__VRM_{name}__", VFILE[name])
-for k, f in (("__V_RUNTIME__", "runtime.js"), ("__V_BODY__", "body.js"), ("__V_POSE2ROT__", "pose2rot.js"), ("__V_SHELL__", "shell3d.js")): play = play.replace(k, ver(js[f]))
+for k, f in (("__V_RUNTIME__", "runtime.js"), ("__V_BODY__", "body.js"), ("__V_POSE2ROT__", "pose2rot.js"), ("__V_SHELL__", "shell3d.js"), ("__V_SIM__", "sim.js")): play = play.replace(k, ver(js[f]))
 write(os.path.join(DST, "play.html"), play)
 
 # ---- 实验档案（中文 experiments.json，英文 experiments.en.json，结构相同） ----
