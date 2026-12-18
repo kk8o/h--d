@@ -96,7 +96,7 @@
 <div id="keys"><span id="k_free"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向键：朝镜头里的那个方向走 · 按住 <kbd>Shift</kbd> 跑 · 巡航用面板上的按钮（一直走，A/D 转向）· <kbd>F</kbd> 锁定朝向（后退、侧移）</span><span id="k_lock" hidden>朝向已锁定：<kbd>W</kbd> 前进 <kbd>S</kbd> 后退 <kbd>A</kbd> 向人物左边侧移 <kbd>D</kbd> 向右侧移 · <kbd>Q</kbd><kbd>E</kbd> 转身 · 按住 <kbd>Shift</kbd> 跑 · <kbd>F</kbd> 解除锁定</span><span id="k_jump" hidden> · 站着时按 <kbd>空格</kbd> 跳</span><span id="k_runj" hidden> · 跑的时候（按住 <kbd>Shift</kbd>，勾上“走着也能跳”时走着也行）按 <kbd>空格</kbd> 跑着跳</span> · 拖动旋转视角，滚轮缩放</div>
 <script src="pose2rot.js?v=0"></script>      <!-- 关节位置 → 骨头旋转（3D 外壳用） -->
 <script src="body.js?v=e8f184ab42"></script>      <!-- 体态层：换身材和姿势（程序做，不喂回模型）。版本号同 runtime.js -->
-<script src="runtime.js?v=86fad10ede"></script>      <!-- 带版本号：改了 runtime.js 也要改这里，否则浏览器会用缓存里的旧版本 -->
+<script src="runtime.js?v=2bc63aff2b"></script>      <!-- 带版本号：改了 runtime.js 也要改这里，否则浏览器会用缓存里的旧版本 -->
 <script>
 const $ = id => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d'), hud = $('hud');

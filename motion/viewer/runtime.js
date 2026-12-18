@@ -74,10 +74,10 @@
 
   // 钉脚（实时版）：模型说脚着地时把脚钉住，脚够不到地面时把身体放低一点，再重新摆腿。与 model/footlock.py 同一思路，但只用过去的信息。
   const LEGS = [[1, 2, 3, 4, 0, 1], [5, 6, 7, 8, 2, 3]];
-  const ANK_H = 0.061, TOE_H = 0.0175;
+  const ANK_H = 0.061, TOE_H = 0.0175, STAND_KNEE = 15, STAND_RISE = 0.05;
   class FootLock {
     constructor() { this.reset(); }
-    reset() { this.kneeSteady = this.kneeSteady == null ? 0 : this.kneeSteady; this.legs = LEGS.map(() => ({ off: [0, 0, 0], pin: null, mode: 0, cnt: [0, 0] })); this.drop = 0; }
+    reset() { this.kneeSteady = this.kneeSteady == null ? 0 : this.kneeSteady; this.legs = LEGS.map(() => ({ off: [0, 0, 0], pin: null, mode: 0, cnt: [0, 0] })); this.drop = 0; this.rise = 0; }
     apply(W, con) {              // W: Float64Array(66) 世界坐标，原地修改
       const P = j => [W[j * 3], W[j * 3 + 1], W[j * 3 + 2]];
       const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -90,7 +90,10 @@
       LEGS.forEach(([hip, knee, ank, toe, ca, ct], li) => {
         const S = this.legs[li];
         S.cnt[0] = con[ca] > 0.5 ? S.cnt[0] + 1 : 0; S.cnt[1] = con[ct] > 0.5 ? S.cnt[1] + 1 : 0;
-        const want = S.cnt[1] >= 2 ? 1 : (S.cnt[0] >= 2 ? 2 : 0);          // 连续两帧才算着地，滤掉抖动
+        let want = S.cnt[1] >= 2 ? 1 : (S.cnt[0] >= 2 ? 2 : 0);          // 连续两帧才算着地，滤掉抖动
+        // 站着不动（this.still）且脚跟、脚尖都着地：钉脚踝而不钉脚尖。模型站着时脚尖略低于地面（约 -3 厘米），
+        // 钉脚尖会把脚尖抬到地面高度，整只脚连脚踝一起抬高约 5 厘米，髋不动，膝盖就弯下去了
+        if (this.still && want === 1 && S.cnt[0] >= 2) want = 2;
         const j = want === 1 ? toe : ank;
         if (want === 0) { S.off = mul(S.off, 0.75); S.pin = null; }
         else {
@@ -105,9 +108,22 @@
       });
       need = clamp(need, 0, 0.03);
       this.drop += (need - this.drop) * (need > this.drop ? 0.25 : 0.06);     // 放低得快，回升得慢
-      for (let j = 0; j < 22; j++) W[j * 3 + 1] -= this.drop;
+      // 站定（this.still）且两脚都钉着：身体整体抬高一点，让膝盖伸到约 STAND_KNEE 度（最多 STAND_RISE 米，哪只腿先伸到就停），
+      // 模型站着本来就半蹲，钉脚按住脚以后更明显
+      let up = 0;
+      if (this.still && targets.every(t => t.stance)) {
+        up = STAND_RISE;
+        LEGS.forEach(([hip, knee, ank], li) => {
+          const l1 = len(sub(P(knee), P(hip))), l2 = len(sub(P(ank), P(knee))), reach = Math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * Math.cos(STAND_KNEE * Math.PI / 180));
+          const d = sub(P(hip), targets[li].t), r2 = d[0] * d[0] + d[2] * d[2];
+          up = Math.min(up, Math.sqrt(Math.max(reach * reach - r2, 0)) - d[1]);
+        });
+        up = Math.max(up, 0);
+      }
+      this.rise += (up - this.rise) * 0.04;
+      for (let j = 0; j < 22; j++) W[j * 3 + 1] -= this.drop - this.rise;
       LEGS.forEach(([hip, knee, ank, toe], li) => {
-        const tg = targets[li].t.slice(); if (!targets[li].stance) tg[1] -= this.drop;
+        const tg = targets[li].t.slice(); if (!targets[li].stance) tg[1] -= this.drop - this.rise;
         const h = P(hip), k0 = P(knee), a0 = P(ank), foot = sub(P(toe), a0);
         const l1 = len(sub(k0, h)), l2 = len(sub(a0, k0)), L = l1 + l2;
         let d = sub(tg, h), dist = len(d), target = tg;
@@ -432,6 +448,7 @@
       if (this.body && this.body.epoch !== this.bodyEpoch) { this.lock.reset(); this.bodyEpoch = this.body.epoch; }      // 体态换了比例或重置过：钉脚的旧落点作废
       if (this.body) this.body.apply(this.W, this.root, this.yaw);                          // 体态层（viewer/body.js）：换身材和姿势，只改画面
       this.lock.kneeSteady = this.kneeSteady == null ? KNEE_STEADY : this.kneeSteady;      // 默认开；webcheck 设 0 与 Python 比
+      this.lock.still = this.standFlat !== false && this.idleK > IDLE_WAIT;      // 站定后钉脚踝（见 FootLock）；webcheck 设 standFlat = false
       if (cmd.footlock !== false) this.lock.apply(this.W, this.con);
       this.gait = gait; this.cad = cad; this.dc = dc;
       const W = this.W, SH = this.shift;
