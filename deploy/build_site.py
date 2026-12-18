@@ -8,7 +8,7 @@
   · 3D 角色：three.js、three-vrm（MIT，带许可文件）和两个 VRM（pixiv 示例、自制大肥鱼）
 对外的文件里不出现项目名。英文版在 deploy/pages/en/，生成到 site/en/。
 """
-import glob, hashlib, html, json, os, re, shutil
+import glob, hashlib, html, json, os, re, shutil, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC, DST = os.path.join(ROOT, "motion", "viewer"), os.path.join(ROOT, "site")
@@ -39,7 +39,7 @@ json.dump(meta, open(os.path.join(DST, "model.json"), "w", encoding="utf-8"), en
 # ---- 3D 角色：程序库和角色文件 ----
 LIB = [("lib/three/three.module.js",), ("lib/three/three.core.js",), ("lib/three/LICENSE",), ("lib/three/addons/loaders/GLTFLoader.js",),
        ("lib/three/addons/utils/BufferGeometryUtils.js",), ("lib/three/addons/utils/SkeletonUtils.js",),
-       ("lib/three-vrm/three-vrm.module.min.js",), ("lib/three-vrm/LICENSE",), ("assets/vrm/sample.vrm",), ("assets/vrm/dafeiyu.vrm",)]
+       ("lib/three-vrm/three-vrm.module.min.js",), ("lib/three-vrm/LICENSE",)]
 for (rel,) in LIB:
     s, d = os.path.join(SRC, rel), os.path.join(DST, rel)
     os.makedirs(os.path.dirname(d), exist_ok=True)
@@ -54,7 +54,20 @@ dafeiyu.vrm
   This 3D adaptation is also offered under CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/).
   Attribution required, non-commercial use only, share alike.
   3D model made with Charakuru + Tripo (contains AI-generated content).
+
+The copies served here have textures reduced to 2048 px and stored as WebP (EXT_texture_webp) to cut download size;
+meshes, bones, expressions and spring bones are unchanged.
 """)
+
+# 角色文件用瘦身版（贴图 2048、WebP，见 deploy/shrink_vrm.py）；原文件比瘦身版新时重新生成
+sys.path.insert(0, os.path.join(ROOT, "deploy")); from shrink_vrm import shrink
+VMB = {}
+for name in ("sample", "dafeiyu"):
+    s0, s1 = os.path.join(SRC, "assets", "vrm", name + ".vrm"), os.path.join(SRC, "assets", "vrm", "web", name + ".vrm")
+    if not os.path.exists(s1) or os.path.getmtime(s1) < os.path.getmtime(s0): shrink(s0, s1)
+    d = os.path.join(DST, "assets", "vrm", name + ".vrm")
+    if not os.path.exists(d) or open(d, "rb").read() != open(s1, "rb").read(): shutil.copyfile(s1, d)
+    VMB[name] = f"{os.path.getsize(s1) / 1e6:.1f}"
 
 # ---- 页面里的图（角色页的制作过程） ----
 os.makedirs(os.path.join(DST, "img"), exist_ok=True)
@@ -63,6 +76,7 @@ for f in glob.glob(os.path.join(ROOT, "deploy", "img", "*.webp")): shutil.copyfi
 # ---- 全屏操控页：填版本号 ----
 ver = lambda s: h(s.encode())
 play = read(os.path.join(ROOT, "deploy", "play.html"))
+for name, mb in VMB.items(): play = play.replace(f"__MB_{name}__", mb)
 for k, f in (("__V_RUNTIME__", "runtime.js"), ("__V_BODY__", "body.js"), ("__V_POSE2ROT__", "pose2rot.js"), ("__V_SHELL__", "shell3d.js")): play = play.replace(k, ver(js[f]))
 write(os.path.join(DST, "play.html"), play)
 
