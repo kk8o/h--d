@@ -3,21 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>h--d · 数据</title>
-<meta name="description" content="训练用的三小时动作捕捉数据：来自 CMU 动捕库和 100STYLE，怎么筛选、怎么统一到同一副骨架，以及许可与致谢。">
-<link rel="alternate" hreflang="zh-CN" href="https://h--d.com/data.html">
-<link rel="alternate" hreflang="en" href="https://h--d.com/en/data.html">
+<title>数据 · h--d</title>
+<meta name="description" content="训练用的真人动作捕捉：约三小时的走跑来自 CMU 动捕库和 100STYLE，52 次跳来自 CMU 和 ACCAD。怎么筛选、怎么统一到同一副骨架，以及许可与致谢。">
+<link rel="canonical" href="https://h--d.com/data.html">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="site.css?v=2485743b3f">
+<link rel="stylesheet" href="site.css?v=0e5c5f2a03">
 </head>
 <body>
+<a class="skip" href="#main">跳到正文</a>
 <header class="site-header"><div class="in">
-  <a class="brand" href="./">h--d</a>
-  <nav aria-label="主导航"><ul><li><a href="./">首页</a></li><li><a href="play.html">试一试</a></li><li><a href="how.html">原理</a></li><li><a href="training.html">训练过程</a></li><li><a href="eval.html">评测</a></li><li><a href="data.html" aria-current="page">数据</a></li><li><a href="reproduce.html">复现 / 给 AI</a></li><li><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></li><li><a class="lang" href="en/data.html" lang="en" hreflang="en">EN</a></li></ul></nav>
+  <a class="brand" href="./" aria-label="h--d 首页">h--d</a><span class="ver">v0.3.0</span>
+  <nav aria-label="主导航"><ul><li><a href="./">首页</a></li><li><a href="play.html">试一试</a></li><li><a href="experiments.html">实验</a></li><li><a href="how.html">原理</a></li><li><a href="character.html">角色</a></li><li><a href="data.html" aria-current="page">数据</a></li><li><a href="reproduce.html">复现</a></li><li><a href="about.html">关于</a></li><li><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></li></ul></nav>
 </div></header>
-<main><p class="eyebrow">数据</p>
-<h1>三小时的真人动作</h1>
-<p class="lede">模型学到的一切都来自两个公开的动作捕捉数据集：先是两小时向前的走和跑，后来加了一小时的后退、侧移和原地站立。它们的骨架、帧率、单位都不一样，大部分工作是把它们变成同一种东西。</p>
+<main id="main" class="page-data"><p class="eyebrow">Data · 数据</p>
+<h1>三小时的真人动作，加 52 次跳</h1>
+<p class="lede">模型学到的一切都来自三个公开的动作捕捉数据集：先是两小时向前的走和跑，后来加了一小时的后退、侧移和原地站立，0.3 又加了 52 次跳。它们的骨架、帧率、单位都不一样，大部分工作是把它们变成同一种东西。</p>
 
 <figure data-chart="dataset" class="wide"></figure>
 <p class="dim">上图是最初的两小时（向前的走和跑）。后来加的一小时见第 04 节。</p>
@@ -70,29 +70,44 @@
 <p>处理上有两处不同。侧移时两个脚踝没有“谁在前”，相位改成看两脚左右间距的变化。体态（前倾、摆臂）的统计范围只用向前的片段算，免得新数据改变旋钮的刻度。验证集里原有的片段保持不变，这样新旧模型的验证误差可以比。</p>
 <p>每种风格里还有一类“动作之间的过渡”片段，没有取。所以模型没有见过从前进直接换成后退这样的切换。</p>
 
-<h2><span class="no">05</span>数据决定了它不会什么</h2>
+<h2 id="jumps"><span class="no">05</span>0.3 加的跳：一次一次挑出来的</h2>
+<p>跳的数据不按文件夹整批取，而是从 CMU 和 ACCAD（俄亥俄州立大学的动捕库）里把每一次跳单独看过再定。原则是：<strong>跳是为了跨过障碍或登上高处</strong>，所以只要标准的跳和运动中的跳，不要舞蹈、体操、篮球这类特殊动作里的跳。</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="跳的数据"><table>
+<thead><tr><th>种类</th><th class="num">次数</th><th>来源</th><th>怎么用</th></tr></thead><tbody>
+<tr><th>站着起跳</th><td class="num">42</td><td>CMU、ACCAD</td><td>每次标出预备开始、离地、落地三个时刻，给模型“跳的进度”</td></tr>
+<tr><th>跑动中单脚起跳</th><td class="num">10</td><td>CMU 8 次、ACCAD 3 段里的 2 次</td><td>整段使用：跑、单脚蹬地、收腿越过、双脚落地。左右镜像各一份</td></tr>
+<tr><th>不用的</th><td class="num">—</td><td>—</td><td>换脚落地的跨跳、走着双脚起跳：不是这次要的那种；特殊动作里的跳</td></tr>
+</tbody></table></div>
+<p>ACCAD 的地面在一段里会慢慢漂（6 秒里最低的脚高出约 8 厘米），脊柱点标在背上而不是身体中线，都要先修正再换算到同一副骨架。跑动中起跳只有 10 次、加起来不到一分钟，这是跑着跳还不够稳的主要原因。</p>
+
+<h2><span class="no">06</span>数据决定了它不会什么</h2>
 <ul>
-<li>数据里只有正前、正后、正侧三个方向，所以它不会斜着走，也不会跳。后退和侧移只有一个人的数据。</li>
+<li>数据里只有正前、正后、正侧三个方向，所以它不会斜着走。后退和侧移只有一个人的数据。</li>
+<li>跳只有起落同高的；落点比起跳点高的“登上高处”一次都没找到。</li>
+<li>2.6–2.9 米/秒的快跑约 54 秒，这段速度它几乎不腾空（实验 030）。</li>
 <li>没有方向之间过渡的片段，突然换方向是它没学过的。</li>
 <li>走最快约 1.6 米/秒，快跑约 3.6 米/秒，中间靠 100STYLE 的慢跑补了一部分。</li>
 <li>站着不动的帧只占 2–6%，这是它一开始站不稳的原因之一。</li>
 <li>0.6 米/秒左右的帧有 25 分钟，但匀速直行的只有 3 分钟。慢走的问题多半出在这里。</li>
 </ul>
-<p>能用的数据比想象的少。调研时查过的其他常见动作数据集里，有的条款明确禁止用来训练模型，有的只限学术非商业用途，最后许可上没有疑问的只有这两个。</p>
+<p>能用的数据比想象的少。调研时查过的其他常见动作数据集里，有的条款明确禁止用来训练模型，有的只限学术非商业用途，最后许可上没有疑问的只有这三个。非商业许可的数据一律不用。</p>
 
-<h2 id="credit"><span class="no">06</span>许可与致谢</h2>
+<h2 id="credit"><span class="no">07</span>许可与致谢</h2>
 <p><strong>CMU Graphics Lab Motion Capture Database</strong><br>
 <span class="dim">The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.</span></p>
 <p><strong>The 100STYLE Dataset — Ian Mason</strong><br>
 <span class="dim">Ian Mason, Sebastian Starke, Taku Komura. “Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and Local Motion Phases.” 2022. <a href="https://doi.org/10.1145/3522618">doi:10.1145/3522618</a>. CC BY 4.0. 本项目把其中 13 种风格的数据换算到上述 22 关节骨架后用于训练。</span></p>
-<p class="note">本站不提供这两个数据集的任何原始文件，也不提供处理后的训练数据。想复现的话请从它们各自的官方来源下载，<a href="reproduce.html">复现页</a>有步骤。</p>
+<p><strong>ACCAD Motion Capture Library</strong><br>
+<span class="dim">Advanced Computing Center for the Arts and Design, The Ohio State University. CC BY 3.0. 本项目取其中的跳，换算到上述 22 关节骨架后用于训练。</span></p>
+<p class="note">本站不提供这三个数据集的任何原始文件，也不提供处理后的训练数据。想复现的话请从它们各自的官方来源下载，<a href="reproduce.html">复现页</a>有步骤。</p>
 
-<div class="next"><a href="eval.html">← 评测</a><a href="reproduce.html">复现：用你自己的 AI 助手重做一遍 →</a></div>
+<div class="next"><a href="character.html">← 角色</a><a href="reproduce.html">复现：用你自己的 AI 助手重做一遍 →</a></div>
 </main>
 <footer><div class="in">
-  <span>h--d © 2026 / Always unfinished_</span>
-  <span>一个公开的学习项目。数据来自 <a href="data.html">CMU 动捕库与 100STYLE</a>。<a href="https://github.com/kk8o/h--d">源码</a> · <a href="https://github.com/kk8o/h--d/issues">讨论</a> · <a href="llms.txt">llms.txt</a></span>
+  <div><span class="brand">h--d</span> © 2026 / Always unfinished_</div>
+  <div>一个公开的学习项目 · v0.3.0（2026-12） · <a href="about.html#licenses">数据与许可</a> · <a href="https://github.com/kk8o/h--d">源码</a> · <a href="https://github.com/kk8o/h--d/issues">讨论</a> · <a href="llms.txt">llms.txt</a></div>
 </div></footer>
 <script src="charts.js?v=4d48a07868" defer></script>
+<script src="site.js?v=9880130f7d" defer></script>
 </body>
 </html>

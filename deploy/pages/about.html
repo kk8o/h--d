@@ -1,0 +1,56 @@
+<!-- 关于 | h--d 是一个公开的学习项目：一个人和一个 AI 编程助手一起，从零做一个能在浏览器里实时动起来的小运动模型。版本记录、做法、全部数据和程序库的许可与致谢。 | about -->
+<p class="eyebrow">About · 关于</p>
+<h1>关于</h1>
+
+<div class="manifesto">
+<p>我们不由所创造的事物定义，而由所探索的事物定义。</p>
+<p>在已知与未知之间，<br>在思想与存在之间，<br>在现实与可能之间。</p>
+<p>创造是为了理解，<br>实验是为了发现，<br>质疑是为了演化。</p>
+<p>没有固定的含义，<br>没有预设的终点。</p>
+<p><strong>永远未完成。</strong></p>
+</div>
+
+<h2><span class="no">01</span>这是什么</h2>
+<p>一个公开的学习项目。一个不是机器学习研究者的人，和一个 AI 编程助手一起，从零做一个能在浏览器里实时走、跑、跳的小模型：人提方向、看结果、做决定，AI 写代码、跑训练、量数字。所有的实验、包括失败的，都公开记录。</p>
+<p>几条一直没变的原则：</p>
+<ul>
+<li><strong>衔接比动作更重要。</strong>单个动作谁都能录下来播放；难的是从走到跑、从跑到跳、从跳到停之间不露痕迹。</li>
+<li><strong>像人、合理、自然。</strong>指标只用来发现退步，最后的判断靠看。</li>
+<li><strong>保持小。</strong>3.6 MB，一块笔记本显卡训，浏览器里不用任何机器学习库就能跑。</li>
+<li><strong>照实写。</strong>不成立的实验和成立的一样记，猜错的地方写出来。</li>
+</ul>
+
+<h2><span class="no">02</span>版本</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="版本记录"><table>
+<thead><tr><th>版本</th><th>时间</th><th>内容</th><th>模型</th></tr></thead><tbody>
+<tr class="hl"><th>0.3.0</th><td>2026-12</td><td>站着跳、跑着跳；程序层管位置、起跳时机和站稳；体态预设；3D 角色（VRM）；实验档案；网站重新设计</td><td>实验 029 种子 1</td></tr>
+<tr><th>0.2.0</th><td>2026-12-11</td><td>后退、侧移、原地站立；训练时把未来路线抹平</td><td>实验 002 种子 1</td></tr>
+<tr><th>0.1.0</th><td>2026-12-10</td><td>第一个公开版本：向前走和跑、转弯、停下</td><td>早期训练的最终版</td></tr>
+</tbody></table></div>
+
+<h2 id="licenses"><span class="no">03</span>许可与致谢</h2>
+<h3>源码</h3>
+<p>本项目的代码以 MIT 许可证发布：<a href="https://github.com/kk8o/h--d">github.com/kk8o/h--d</a>。</p>
+
+<h3>训练数据</h3>
+<p><strong>CMU Graphics Lab Motion Capture Database</strong><br>
+<span class="dim">The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.</span></p>
+<p><strong>The 100STYLE Dataset — Ian Mason</strong><br>
+<span class="dim">Ian Mason, Sebastian Starke, Taku Komura. “Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and Local Motion Phases.” 2022. <a href="https://doi.org/10.1145/3522618">doi:10.1145/3522618</a>. CC BY 4.0.</span></p>
+<p><strong>ACCAD Motion Capture Library</strong><br>
+<span class="dim">Advanced Computing Center for the Arts and Design, The Ohio State University. CC BY 3.0.</span></p>
+<p class="dim">三个数据集都换算到统一的 22 关节骨架后用于训练。本站不提供任何原始或处理后的数据文件。详见<a href="data.html#credit">数据</a>。</p>
+
+<h3>角色</h3>
+<p><strong>大肥鱼（鲸鱼娘·女仆）</strong><br>
+<span class="dim">原设计「溟月」© 上善无形；女仆版设计 © ZipZipPipe；CC BY-NC-SA 4.0。本站的 3D 改编版同样以 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> 提供，用 Charakuru 和 Tripo 制作，含 AI 生成的内容。</span></p>
+<p><strong>VRM1_Constraint_Twist_Sample</strong><br>
+<span class="dim">© 2022 pixiv Inc. <a href="https://vrm.dev/licenses/1.0/">VRM Public License 1.0</a>。</span></p>
+
+<h3>程序库</h3>
+<p><span class="dim"><a href="https://threejs.org/">three.js</a>（MIT，<a href="lib/three/LICENSE">许可全文</a>）· <a href="https://github.com/pixiv/three-vrm">three-vrm</a>，© pixiv Inc.（MIT，<a href="lib/three-vrm/LICENSE">许可全文</a>）。只在选了 3D 角色时才下载。</span></p>
+
+<h2><span class="no">04</span>联系</h2>
+<p>问题、想法、复现结果、认为哪里说错了：<a href="https://github.com/kk8o/h--d/issues">GitHub Issues</a>。</p>
+
+<div class="next"><a href="reproduce.html">← 复现</a><a href="./">首页 →</a></div>

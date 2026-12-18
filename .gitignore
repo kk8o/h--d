@@ -36,3 +36,6 @@ motion/viewer/jumpgoal/
 vendor-dl/
 motion/viewer/lib/
 motion/viewer/assets/
+# 网站上的 3D 角色和 three.js 库：构建时从 motion/viewer 复制，不进仓库（许可见 site/assets/vrm/LICENSE.txt）
+site/lib/
+site/assets/

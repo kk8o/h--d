@@ -22,7 +22,7 @@ const MAP = { head: ['neck', 'head'] };
 const POINTS = ['hips', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes', 'spine', 'chest', 'upperChest',
   'neck', 'head', 'leftUpperArm', 'leftLowerArm', 'leftHand', 'leftMiddleProximal', 'rightUpperArm', 'rightLowerArm', 'rightHand', 'rightMiddleProximal'];
 
-export async function makeShell(canvas, file) {
+export async function makeShell(canvas, file, onProgress) {      // onProgress(0–1)：下载进度（可选）
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.setPixelRatio(1); renderer.outputColorSpace = THREE.SRGBColorSpace;
   const scene = new THREE.Scene();
@@ -32,7 +32,7 @@ export async function makeShell(canvas, file) {
   const isVRM = /\.vrm$/i.test(file), loader = new GLTFLoader();
   let vrm = null;
   if (isVRM) { const { VRMLoaderPlugin } = await import('@pixiv/three-vrm'); loader.register(p => new VRMLoaderPlugin(p)); }
-  const gltf = await loader.loadAsync(file);
+  const gltf = await loader.loadAsync(file, e => { if (onProgress && e.total) onProgress(e.loaded / e.total); });
   const H = {};                                                                // 人形骨头名 → 节点
   let root;
   if (isVRM) {
@@ -82,10 +82,22 @@ export async function makeShell(canvas, file) {
     g.scene.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
     H.head.add(grp); hair = grp; tint();
   }
+  // 手臂外张（度）：整条手臂绕肩往身体外侧转，裙子蓬的角色手臂垂下时不再插进裙子。?armOut=度数 可指定初值，VRM 默认 15，其余 0
+  const AQ = parseFloat(new URLSearchParams(location.search).get('armOut'));
+  let armOut = Number.isFinite(AQ) ? AQ : (isVRM ? 15 : 0);
+  const restLeft = restPos.leftUpperArm.clone().sub(restPos.rightUpperArm).normalize(), qa = new THREE.Quaternion(), ax = new THREE.Vector3();
   function pose(fr) {
     const q = solver.solve(fr);
     const want = {};
     for (const nm in q) { const r = q[nm]; qw.set(r[0], r[1], r[2], r[3]); for (const b of MAP[nm] || [nm]) if (H[b]) want[b] = qw.clone().multiply(restQ[b]); }
+    if (armOut && want.hips) {                                                // 轴 = 身体"向下"叉乘"向左"（都跟着骨盆转），左臂正转、右臂反转
+      const hd = want.hips.clone().multiply(restQ.hips.clone().invert());
+      ax.set(0, -1, 0).applyQuaternion(hd).cross(restLeft.clone().applyQuaternion(hd)).normalize();
+      for (const [s, sg] of [['left', 1], ['right', -1]]) {
+        qa.setFromAxisAngle(ax, sg * armOut * Math.PI / 180);
+        for (const b of [s + 'UpperArm', s + 'LowerArm', s + 'Hand']) if (want[b]) want[b].premultiply(qa);
+      }
+    }
     for (const b of ORDER) {                                                  // 从上往下：本地旋转 = 父骨头世界旋转的逆 × 想要的世界旋转
       const B = H[b]; if (!B || !want[b]) continue; B.parent.updateWorldMatrix(true, false); B.parent.getWorldQuaternion(qp);
       B.quaternion.copy(qp.invert().multiply(want[b])); B.updateMatrixWorld(true);
@@ -129,5 +141,6 @@ export async function makeShell(canvas, file) {
     const w = canvas.clientWidth, h = canvas.clientHeight; if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false);
     pose(fr); if (vrm) vrmUpdate(fr); setCamera(cam, w, h); renderer.render(scene, camera);
   }
-  return { render, info, bone: H, restW, setHair, setHairColor, vrm };
+  function setArmOut(d) { armOut = +d || 0; }
+  return { render, info, bone: H, restW, setHair, setHairColor, vrm, setArmOut, get armOut() { return armOut; } };
 }

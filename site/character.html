@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>角色 · h--d</title>
+<meta name="description" content="模型只输出 22 个关节的位置。怎么把它变成不同身材的人、再变成带头发和裙摆的 3D 角色（VRM），以及怎么用 AI 工具从一张图做出自己的角色。">
+<link rel="canonical" href="https://h--d.com/character.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site.css?v=0e5c5f2a03">
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="site-header"><div class="in">
+  <a class="brand" href="./" aria-label="h--d 首页">h--d</a><span class="ver">v0.3.0</span>
+  <nav aria-label="主导航"><ul><li><a href="./">首页</a></li><li><a href="play.html">试一试</a></li><li><a href="experiments.html">实验</a></li><li><a href="how.html">原理</a></li><li><a href="character.html" aria-current="page">角色</a></li><li><a href="data.html">数据</a></li><li><a href="reproduce.html">复现</a></li><li><a href="about.html">关于</a></li><li><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></li></ul></nav>
+</div></header>
+<main id="main" class="page-character"><p class="eyebrow">Character · 角色</p>
+<h1>从 22 个点到一个角色</h1>
+<p class="lede">模型只说 22 个关节在哪。往外的一切——高矮胖瘦、走路的样子、头发和裙摆——都是程序在它的输出上做的，换角色不需要重新训练。这一页讲这一层是怎么做的，以及这次用到的角色是怎么做出来的。</p>
+
+<div class="pair">
+  <div><h3>VRM 示例</h3><p>pixiv 公开的 VRM 1.0 示例角色，允许再分发和修改。用来检查骨骼对齐是否正确。</p><p><a href="play.html?char=sample">用它试一试 →</a></p></div>
+  <div><h3>大肥鱼（女仆版）</h3><p>为这个项目自己做的 3D 版本。原设计「溟月」© 上善无形，女仆版设计 © ZipZipPipe，按 CC BY-NC-SA 4.0 授权；这个 3D 版本也用同样的许可。</p><p><a href="play.html?char=dafeiyu">用它试一试 →</a></p></div>
+</div>
+
+<h2><span class="no">01</span>体态：同一个模型，不同的人</h2>
+<p>模型是在统一的骨架上训的：腿长 0.86 米，身高约 1.7 米。体态层在它的输出上做三件事：</p>
+<ul>
+<li><strong>按比例缩放。</strong>孩子的身体整体缩小。缩小之后，同样的步子显得更快，所以给模型的速度要先除以缩放比例。</li>
+<li><strong>改比例。</strong>肩宽、髋宽、头的大小按预设单独调，骨头长度改了以后脚还是踩在地上。</li>
+<li><strong>改走路的样子。</strong>髋的侧倾、骨盆和肩的转动、左右晃、步宽、手臂内收，都是在模型动作上按比例放大或缩小。×1 就是模型原样。</li>
+</ul>
+<p>预设有标准、男、女、老人、孩子五种。老人的步速、步频、前倾在滑杆上也跟着换了，因为这几样模型本来就听指令。</p>
+
+<h2><span class="no">02</span>3D 角色：位置换成旋转</h2>
+<p>3D 角色的骨架（VRM）要的是“每根骨头转了多少”，模型给的是“每个关节在哪”。中间的换算是这样的：</p>
+<ol class="steps">
+  <li><h3>对方向</h3><p>每根骨头在静止姿势里指向哪、现在指向哪，用两点算出一个方向。大腿是髋到膝，小臂是肘到腕。再配一个辅助方向定它绕自己转了多少：腿用膝盖朝前的方向，手臂用手肘弯的方向，躯干用左右髋的连线。</p></li>
+  <li><h3>补缺的点</h3><p>角色骨架比模型的 22 个点多：上胸、脚尖、手指。缺的按比例插值补上。</p></li>
+  <li><h3>按角色的腿长缩放</h3><p>把整个动作按角色腿长和 0.86 米的比例缩放，所以矮的角色步子也小。脚还是由钉脚那一层踩在地上。</p></li>
+  <li><h3>交给 three-vrm</h3><p>旋转写到规范化的人形骨头上，由 three-vrm 抄到真骨头，并跑弹簧骨：头发、裙子、尾巴自己会摆。第一帧和人物瞬移时把弹簧骨复位，不然头发会甩到天上。</p></li>
+</ol>
+
+<h2><span class="no">03</span>踩过的坑</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="做角色时遇到的问题"><table>
+<thead><tr><th>现象</th><th>原因</th><th>怎么修的</th></tr></thead><tbody>
+<tr><th>跑和跳时，身后裙子里露出肤色</th><td>做模型时骨盆、臀部和大腿上部被分到了围裙那一部分，跟着裙子摆而不是跟着腿动</td><td>在 Blender 里把这几块重新分回身体；再给膝盖和尾巴加碰撞体</td></tr>
+<tr><th>站着时膝盖弯、脚尖朝下</th><td>模型停下后膝盖常弯 20 多度；高跟鞋角色静止时脚本来就朝下约 39 度，对齐时被当成“平”</td><td>程序层把身体抬到一条腿伸直、钉住的脚放平；外形层按“脚放平”对齐，而不是按角色的静止脚</td></tr>
+<tr><th>手臂插进裙子</th><td>模型的手臂贴着身体摆，角色的裙子比真人的身体宽</td><td>3D 角色默认手臂外张 15 度，面板上可调</td></tr>
+</tbody></table></div>
+
+<h2 id="making"><span class="no">04</span>自己做一个：从一张图到 VRM</h2>
+<p>大肥鱼是用 <a href="https://github.com/nanocle/Charakuru">Charakuru</a> 做的。它是一个开源可见的制作套件：在浏览器里操作一个本地应用，真正干活的是 AI 编程助手（这次是 Claude Code），它按套件里写好的步骤调用图像生成、<a href="https://www.tripo3d.ai/">Tripo</a> 的 3D 生成和 Blender。人只在每一步结束时看结果、决定重做还是继续。</p>
+<ol class="steps">
+  <li><h3>原画</h3><p>载入一张全身图，写下必须保留的特征（发色、尾巴、围裙）。</p></li>
+  <li><h3>八张图</h3><p>AI 画出头和身体的正、左、右、背四个方向。不对的地方在图上圈出来让它重画。</p></li>
+  <li><h3>3D 网格</h3><p>用 Tripo 把头和身体分别生成 3D 模型。<span class="cost">这一步花 Tripo 的积分。</span></p></li>
+  <li><h3>拼装和比例</h3><p>分割部件、展 UV、烘贴图，把头和身体拼起来，调大小和位置。</p></li>
+  <li><h3>绑骨骼</h3><p>标准人形骨骼、蒙皮权重，头发、裙子、尾巴的弹簧骨。上面那个“裙子里露肤色”就是在这一步分错了部件。</p></li>
+  <li><h3>表情</h3><p>眨眼、口型和几种表情。</p></li>
+  <li><h3>动作测试，导出 VRM 1.0</h3><p>填写作者、许可，导出。网站右下角的署名就是读这里填的信息。</p></li>
+</ol>
+<figure class="shots wide">
+  <div class="row">
+    <div><img src="img/make-1-source.webp" width="552" height="720" alt="原画：蓝色长卷发、鲸鱼尾巴的女仆装角色，T 字站姿正面" loading="lazy"><p><b>01</b> 原画</p></div>
+    <div><img src="img/make-2-images.webp" width="574" height="720" alt="AI 按原画画出的身体正面图，没有头，女仆装和尾巴" loading="lazy"><p><b>02</b> AI 画的身体正面</p></div>
+    <div><img src="img/make-3-parts.webp" width="576" height="720" alt="Tripo 生成的 3D 网格，按部件涂成不同颜色并编号" loading="lazy"><p><b>04</b> 3D 网格分成部件</p></div>
+    <div><img src="img/make-4-test.webp" width="486" height="720" alt="完成的 VRM 角色在制作应用里做走路测试" loading="lazy"><p><b>07</b> 动作测试</p></div>
+  </div>
+  <figcaption>同一个角色的四个阶段。第三张里每种颜色是一个部件：头发、裙子这些要摆的部件和身体分开，才能各自绑弹簧骨——“裙子里露肤色”就是这里把臀部和大腿上部分进了围裙。原画：「溟月」© 上善无形，女仆版 © ZipZipPipe，CC BY-NC-SA 4.0。</figcaption>
+</figure>
+<p>导出之后还在 Blender 里改过两次：收窄腰（88%）和修部件分割。每次改之前都留了备份。</p>
+
+<h2><span class="no">05</span>许可</h2>
+<ul>
+<li><strong>大肥鱼</strong>：原设定按 CC BY-NC-SA 4.0 共享，所以这个 3D 版本也是 CC BY-NC-SA 4.0：署名、非商业、相同方式共享。本站是非商业的学习项目。模型含 AI 生成的内容（图像和 Tripo 的 3D 网格），没有去掉生成工具留下的标识。</li>
+<li><strong>VRM 示例</strong>：© 2022 pixiv Inc.，VRM Public License 1.0，允许再分发和修改。</li>
+<li><strong>Charakuru</strong>：套件本身不允许再分发，所以仓库里没有它；用它做出的角色归制作者，不要求署名。</li>
+<li><strong>three.js、three-vrm</strong>：MIT。</li>
+</ul>
+<p>两个角色文件本站可以直接下载（<a href="assets/vrm/LICENSE.txt">许可说明</a>），但不放进源码仓库。</p>
+
+<div class="next"><a href="how.html">← 原理</a><a href="data.html">数据：真人动作从哪来 →</a></div>
+</main>
+<footer><div class="in">
+  <div><span class="brand">h--d</span> © 2026 / Always unfinished_</div>
+  <div>一个公开的学习项目 · v0.3.0（2026-12） · <a href="about.html#licenses">数据与许可</a> · <a href="https://github.com/kk8o/h--d">源码</a> · <a href="https://github.com/kk8o/h--d/issues">讨论</a> · <a href="llms.txt">llms.txt</a></div>
+</div></footer>
+<script src="charts.js?v=4d48a07868" defer></script>
+<script src="site.js?v=9880130f7d" defer></script>
+</body>
+</html>
