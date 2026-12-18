@@ -429,6 +429,7 @@
         for (const [j, w] of BREATH) this.W[j * 3 + 1] += br * w;
         for (const [j, w] of SWAY) { this.W[j * 3] += lx[0] * sw * w; this.W[j * 3 + 2] += lx[1] * sw * w; }
       }
+      if (this.body && this.body.epoch !== this.bodyEpoch) { this.lock.reset(); this.bodyEpoch = this.body.epoch; }      // 体态换了比例或重置过：钉脚的旧落点作废
       if (this.body) this.body.apply(this.W, this.root, this.yaw);                          // 体态层（viewer/body.js）：换身材和姿势，只改画面
       this.lock.kneeSteady = this.kneeSteady == null ? KNEE_STEADY : this.kneeSteady;      // 默认开；webcheck 设 0 与 Python 比
       if (cmd.footlock !== false) this.lock.apply(this.W, this.con);

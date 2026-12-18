@@ -23,8 +23,8 @@
 
   class Body {
     constructor(meta) { this.parents = meta.parents; this.L = meta.bone_len; this.set({}); this.reset(); }
-    set(p) { this.p = Object.assign({}, DEFAULT, p); this.s = this.p.stature * this.p.legRel; return this; }
-    reset() { this.mr = null; this.dr = null; this.lat = null; }
+    set(p) { const s0 = this.s; this.p = Object.assign({}, DEFAULT, p); this.s = this.p.stature * this.p.legRel; if (s0 != null && s0 !== this.s) this.reset(); return this; }      // 比例一变，画面位置要重新对齐
+    reset() { this.mr = null; this.dr = null; this.lat = null; this.epoch = (this.epoch || 0) + 1; }      // epoch：画面位置重置过，钉脚的旧落点要作废
     get headScale() { return this.p.head * this.p.stature; }
     get active() { const p = this.p; return Object.keys(DEFAULT).some(k => p[k] !== DEFAULT[k]); }
     // 段长倍数（缩放前，模型空间）：段的目标比例 ÷ 腿的比例

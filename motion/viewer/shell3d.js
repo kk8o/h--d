@@ -34,6 +34,19 @@ export async function makeShell(canvas, file) {
   const leg = restPos.thigh_l.distanceTo(restPos.calf_l) + restPos.calf_l.distanceTo(restPos.foot_l);
   const info = { leg, height: box.max.y - box.min.y, ankle: restPos.foot_l.y - sole };
   const qw = new THREE.Quaternion(), qp = new THREE.Quaternion();
+  // 头发：包里"Origin at 0"的版本是不带骨架的网格，坐标和角色的静止姿势一致。挂在 Head 骨头下面，
+  // 本地变换 = 静止时 Head 世界矩阵的逆，这样静止时原样重合，之后跟着头整体转动
+  const headRestInv = bone.Head.matrixWorld.clone().invert(), loader = new GLTFLoader(); let hair = null, hairTok = 0;
+  let hairColor = '#4a3426';
+  const tint = () => { if (hair) hair.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) m.color.set(hairColor); }); };      // 贴图是灰度的（原包靠着色器上色），这里用材质颜色相乘
+  function setHairColor(c) { hairColor = c; tint(); const eb = root.getObjectByName('Eyebrows'); if (eb) eb.traverse(o => { if (o.isMesh) for (const m of [].concat(o.material)) m.color.set(c); }); }
+  async function setHair(f) {
+    const my = ++hairTok; if (hair) { bone.Head.remove(hair); hair = null; } if (!f) return;
+    const g = await loader.loadAsync(f); if (my !== hairTok) return;
+    const grp = new THREE.Group(); grp.matrixAutoUpdate = false; grp.matrix.copy(headRestInv); grp.add(g.scene);
+    g.scene.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+    bone.Head.add(grp); hair = grp; tint();
+  }
   function pose(fr) {
     const q = solver.solve(fr);
     const want = {};
@@ -71,5 +84,5 @@ export async function makeShell(canvas, file) {
     const w = canvas.clientWidth, h = canvas.clientHeight; if (canvas.width !== w || canvas.height !== h) renderer.setSize(w, h, false);
     pose(fr); setCamera(cam, w, h); renderer.render(scene, camera);
   }
-  return { render, info, bone, restW };
+  return { render, info, bone, restW, setHair, setHairColor };
 }
