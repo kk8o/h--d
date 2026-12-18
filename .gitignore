@@ -33,3 +33,6 @@ motion/viewer/morejumps/
 motion/viewer/jumpselect/
 motion/viewer/runjump/
 motion/viewer/jumpgoal/
+vendor-dl/
+motion/viewer/lib/
+motion/viewer/assets/

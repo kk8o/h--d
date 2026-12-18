@@ -30,9 +30,11 @@
   <strong>h--d</strong><span>实时操控</span>
   <a href="index.html">← 回到片段查看器</a>
   <label style="margin-left:auto">体态 <select id="bodyp" style="background:#161616;color:inherit;border:1px solid #303030;font:inherit;padding:3px 6px"></select></label>
+  <label style="margin-left:12px">外壳 <select id="shellp" style="background:#161616;color:inherit;border:1px solid #303030;font:inherit;padding:3px 6px"><option value="">火柴人</option><option value="assets/ubc/Superhero_Female_FullBody.gltf">3D 女（CC0，试验）</option><option value="assets/ubc/Superhero_Male_FullBody.gltf">3D 男（CC0，试验）</option></select></label>
   <label style="margin-left:12px">模型 <select id="models" style="background:#161616;color:inherit;border:1px solid #303030;font:inherit;padding:3px 6px"></select></label>
 </header>
 <canvas id="c" tabindex="0"></canvas>
+<canvas id="c3" hidden style="position:absolute;left:0;top:46px;pointer-events:none"></canvas>
 <div id="hud">正在加载模型……</div>
 <div id="panel">
   <label>走路速度 <output id="o_walk"></output><input id="walk" type="range" min="0.4" max="2.0" step="0.05" value="1.3"></label>
@@ -91,6 +93,7 @@
   </div>
 </div>
 <div id="keys"><span id="k_free"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向键：朝镜头里的那个方向走 · 按住 <kbd>Shift</kbd> 跑 · 巡航用面板上的按钮（一直走，A/D 转向）· <kbd>F</kbd> 锁定朝向（后退、侧移）</span><span id="k_lock" hidden>朝向已锁定：<kbd>W</kbd> 前进 <kbd>S</kbd> 后退 <kbd>A</kbd> 向人物左边侧移 <kbd>D</kbd> 向右侧移 · <kbd>Q</kbd><kbd>E</kbd> 转身 · 按住 <kbd>Shift</kbd> 跑 · <kbd>F</kbd> 解除锁定</span><span id="k_jump" hidden> · 站着时按 <kbd>空格</kbd> 跳</span><span id="k_runj" hidden> · 跑的时候（按住 <kbd>Shift</kbd>，勾上“走着也能跳”时走着也行）按 <kbd>空格</kbd> 跑着跳</span> · 拖动旋转视角，滚轮缩放</div>
+<script src="pose2rot.js?v=0"></script>      <!-- 关节位置 → 骨头旋转（3D 外壳用） -->
 <script src="body.js?v=ade80ba909"></script>      <!-- 体态层：换身材和姿势（程序做，不喂回模型）。版本号同 runtime.js -->
 <script src="runtime.js?v=ff87c7364f"></script>      <!-- 带版本号：改了 runtime.js 也要改这里，否则浏览器会用缓存里的旧版本 -->
 <script>
@@ -235,14 +238,15 @@ function draw(t) {
       const L = 0.4 + c.speed * 0.3, md = c.move != null ? c.move : heading; line([fr[0], 0, fr[2]], [fr[0] + Math.sin(md) * L, 0, fr[2] + Math.cos(md) * L]); ctx.stroke(); }
     if (strafe) { ctx.strokeStyle = '#8a8a8a'; ctx.lineWidth = 2 * r; ctx.beginPath();      // 锁定的朝向
       line([fr[0], 0, fr[2]], [fr[0] + Math.sin(heading) * 0.5, 0, fr[2] + Math.cos(heading) * 0.5]); ctx.stroke(); }
-    ctx.lineCap = 'round'; ctx.lineWidth = 3 * r;
+    if (window.__shell) window.__shell(fr);                                   // 3D 外壳（shell3d.js）：画在上层的 WebGL 画布上，不画火柴人
+    else { ctx.lineCap = 'round'; ctx.lineWidth = 3 * r;
     for (const [color, s] of [['#f4f4f4', 'c'], ['#6fb6ff', 'l'], ['#ffb56f', 'r']]) {
       ctx.strokeStyle = color; ctx.beginPath();
       for (let j = 1; j < 22; j++) if (SIDE(j) === s) { const p = PARENTS[j]; line([fr[p * 3], fr[p * 3 + 1], fr[p * 3 + 2]], [fr[j * 3], fr[j * 3 + 1], fr[j * 3 + 2]]); }
       ctx.stroke();
     }
     const h = project([fr[39], fr[40], fr[41]]);
-    if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], cv.height * 0.11 * (H.body ? H.body.headScale : 1) / h[2], 0, 7); ctx.fill(); }
+    if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], cv.height * 0.11 * (H.body ? H.body.headScale : 1) / h[2], 0, 7); ctx.fill(); } }
     hud.textContent = `速度 ${(H.speed * BS()).toFixed(2)} 米/秒（指令 ${(H.sp * BS()).toFixed(2)}）${BS() !== 1 ? `\n体态 ${BP[$('bodyp').value].name} · 身高 ${(MotionBody.MODEL_H * H.body.p.stature).toFixed(2)} 米` : ''}\n步态 ${H.gait ? '跑' : '走'} · 方向 ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n每步计算 ${stepMs.toFixed(1)} 毫秒${cruise ? '\n巡航中' : ''}${strafe ? '\n朝向已锁定' : ''}\n模型 ${MODELS[MK][0]} · 路线规则 ${PLAN ? '新' : '旧'}${H.m.lead ? `\n先迈脚 ${H.lead.val > 0 ? '左' : H.lead.val < 0 ? '右' : '—'}${RULES ? '' : '（规则关）'}` : ''}${strafe && !H.m.cad_curve_dir ? '（没学过后退和侧移）' : ''}${H.m.prog ? `\n指令一变：${H.glideN === 1 ? '一次改完' : '滑过去 ' + H.glideN + ' 帧'}` : ''}${jmsg && performance.now() - jmsgT < 2000 ? `\n按空格没跳：${jmsg}` : ''}${H.m.jump ? `\n跳 ${H.jstate || (H.sp > 1e-6 ? (RUNJ() ? (H.sp >= ($('walkj').checked ? 1.0 : 2.2) ? ($('walkj').checked && H.sp < 2.2 ? '（按空格走着跳）' : '（按空格跑着跳）') : '（跑起来才能跑着跳，站定后可以站着跳）') : '（站定后才能跳）') : '—')}` : ''}`;
   }
   requestAnimationFrame(draw);
@@ -269,6 +273,22 @@ Promise.all([fetch(BASE + 'model.json', { cache: 'no-cache' }).then(r => r.json(
   if (meta.jump) { $('jumpbox').hidden = false; $('k_jump').hidden = false; $('k_runj').hidden = $('runjbox').hidden = !(meta.jump_stats && meta.jump_stats.run); jnote(); fetch(BASE + '../jumps.json').then(r => r.ok ? r.json() : null).then(j => { CLIPS = j; jnote(); }).catch(() => {}); }      // ?plan=1 打开新的路线规则（实验 013）
 }).catch(e => { hud.textContent = '模型加载失败：' + e.message + '\n先运行 python model/export_web.py'; });
 requestAnimationFrame(draw);
+</script>
+<script type="importmap">{ "imports": { "three": "./lib/three/three.module.js", "three/addons/": "./lib/three/addons/" } }</script>
+<script type="module">
+// 3D 外壳（试验，只在本地）：选了角色就加载，体态换成"按角色腿长整体缩放"（身材以角色网格为准），走路风格照旧可调
+let token = 0;
+if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) $('shellp').parentNode.hidden = true;      // three.js 和角色文件只在本地，网站上不显示
+$('shellp').onchange = async () => {
+  const f = $('shellp').value, my = ++token; window.__shell = null; $('c3').hidden = true;
+  if (!f) { applyBody(); cv.focus(); return; }
+  const { makeShell } = await import('./shell3d.js?v=2');      // 选了才加载
+  const S = await makeShell($('c3'), f); if (my !== token) return;
+  $('bodyp').value = 'std'; applyBody(); H.body.set(Object.assign({}, H.body.p, { stature: S.info.leg / 0.86 })); H.body.reset(); H.grav = 9.81 / H.body.s;
+  window.__shellInfo = S.info; window.__S = S; $('c3').hidden = false;
+  window.__shell = fr => S.render(fr, { camYaw, pitch, dist, target });
+  cv.focus();
+};
 </script>
 </body>
 </html>
