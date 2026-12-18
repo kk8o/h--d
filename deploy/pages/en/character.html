@@ -6,6 +6,7 @@
 <div class="pair">
   <div><h3>VRM sample</h3><p>A VRM 1.0 sample character published by pixiv, free to redistribute and modify. Used to check that the bones line up.</p><p><a href="../play.html?lang=en&amp;char=sample">Try it with this one →</a></p></div>
   <div><h3>大肥鱼 (Dafeiyu, maid version)</h3><p>A 3D version made for this project. Original design 「溟月」 © 上善无形, maid design © ZipZipPipe, licensed CC BY-NC-SA 4.0; this 3D version uses the same licence.</p><p><a href="../play.html?lang=en&amp;char=dafeiyu">Try it with this one →</a></p></div>
+  <div><h3>大肥鱼 (child version)</h3><p>A chibi child version of the same character, about 3.5 heads tall, made from scratch with the same steps. Same licence.</p><p><a href="../play.html?lang=en&amp;char=dafeiyu-child">Try it with this one →</a></p></div>
 </div>
 
 <h2><span class="no">01</span>Body presets: one model, different people</h2>
@@ -56,7 +57,31 @@
 </figure>
 <p>After export it was changed twice more in Blender: a narrower waist (88%) and the part-split fix. A backup was kept before each change.</p>
 
-<h2><span class="no">05</span>Licences</h2>
+<h2 id="child"><span class="no">05</span>The child version: the same steps again</h2>
+<p>大肥鱼 also has a chibi child version, about 3.5 heads tall. It is not the maid version scaled down. It starts again from the maid version's three-view sheet: AI first redrew the sheet as a chibi, then the seven steps above were done again, with newly generated head and body meshes and textures.</p>
+<figure class="shots wide">
+  <div class="row duo">
+    <div><img src="../img/child-1-sheet.webp" width="1400" height="564" alt="Child version sheet: a chibi maid with long curly blue hair and a whale tail, front, side and back views" loading="lazy"><p><b>01</b> Sheet (AI redrew the maid version as a chibi)</p></div>
+    <div><img src="../img/child-2-final.webp" width="444" height="720" alt="The finished child version 3D character, three-quarter view, T pose" loading="lazy"><p><b>07</b> Finished</p></div>
+  </div>
+  <figcaption>The sheet is an adaptation: original design 「溟月」 © 上善无形, maid design © ZipZipPipe, CC BY-NC-SA 4.0. The finished picture was rendered in Blender, so the lighting is not quite what the Try it page shows.</figcaption>
+</figure>
+<ul>
+<li><strong>Shared with the maid version:</strong> the pipeline settings (quad mesh, about 20,000 faces), how spring bones and expressions are made, the tool for dragging the head into place, and two later fixes: skirts swing around the hips, and the ears swing.</li>
+<li><strong>Result:</strong> 54 standard bones, 27 spring chains (hair, ahoge, bow ribbons, cuffs, skirt, apron, tail, ears), 36 expressions, about 84,000 triangles. Tripo generated meshes twice, once for the head and once for the body.</li>
+<li><strong>Size:</strong> the character in the file is not scaled down to a real child (top of the head at about 1.9 m); the page scales the motion to its leg length of about 0.73 m. On the Try it page it starts with the “child (about 7)” body preset and a 0.40 m running jump.</li>
+</ul>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Problems met making the child version"><table>
+<thead><tr><th>What we saw</th><th>Cause</th><th>Fix</th></tr></thead><tbody>
+<tr><th>Chin below the collar, as if there were no neck</th><td>A chibi head is big to begin with, and resizing moved it down further</td><td>A tool that stretches the neck while the head is dragged; a person placed the head by hand</td></tr>
+<tr><th>A red line down each side of the thighs</th><td>Tripo drew a line, not in the references, along the seam between the front and back textures</td><td>Asking Tripo to redo the lower-body texture kept the line and made the skin redder, so it was not used; the line was painted over with nearby skin colour</td></tr>
+<tr><th>Two dark arcs under the eyes</th><td>Tripo made the curled hair tips by the cheeks into two small mesh pieces</td><td>Deleted those two pieces (64 vertices)</td></tr>
+<tr><th>Blue showing inside the open mouth</th><td>The top of the body's neck reached into the head, right behind the mouth</td><td>Moved the inner mouth wall forward to cover it</td></tr>
+<tr><th>Skirt flung behind her as soon as she runs</th><td>The skirt and apron springs had no centre and swung in world space</td><td>Centre set to the hips; the maid version got the same fix</td></tr>
+</tbody></table></div>
+<p>Not done yet: the neck is still short, so the chin sits on the collar frill; a faint colour difference remains where the red line was; the fringe hides most of the eyebrows, so their expressions are hard to see; with very high knees the skirt chains may clip between them.</p>
+
+<h2><span class="no">06</span>Licences</h2>
 <ul>
 <li><strong>大肥鱼 (maid and child versions)</strong>: the original design is shared under CC BY-NC-SA 4.0, so this 3D version is CC BY-NC-SA 4.0 too: attribution, non-commercial, share-alike. This site is a non-commercial learning project. The model contains AI-generated content (images and Tripo 3D meshes); the generators' marks were not removed.</li>
 <li><strong>VRM sample</strong>: © 2022 pixiv Inc., VRM Public License 1.0, redistribution and modification allowed.</li>
