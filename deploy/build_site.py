@@ -44,11 +44,11 @@ for (rel,) in LIB:
     s, d = os.path.join(SRC, rel), os.path.join(DST, rel)
     os.makedirs(os.path.dirname(d), exist_ok=True)
     if not os.path.exists(d) or os.path.getsize(d) != os.path.getsize(s) or open(d, "rb").read() != open(s, "rb").read(): shutil.copyfile(s, d)
-write(os.path.join(DST, "assets", "vrm", "LICENSE.txt"), """sample.vrm
+write(os.path.join(DST, "assets", "vrm", "LICENSE.txt"), """sample.<version>.vrm
   VRM1_Constraint_Twist_Sample, (c) 2022 pixiv Inc.
   VRM Public License 1.0 (https://vrm.dev/licenses/1.0/): redistribution and modification allowed, credit unnecessary.
 
-dafeiyu.vrm
+dafeiyu.<version>.vrm
   大肥鱼（鲸鱼娘·女仆）
   Original character design "溟月" (c) 上善无形; maid outfit design (c) ZipZipPipe. Licensed CC BY-NC-SA 4.0.
   This 3D adaptation is also offered under CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/).
@@ -61,13 +61,17 @@ meshes, bones, expressions and spring bones are unchanged.
 
 # 角色文件用瘦身版（贴图 2048、WebP，见 deploy/shrink_vrm.py）；原文件比瘦身版新时重新生成
 sys.path.insert(0, os.path.join(ROOT, "deploy")); from shrink_vrm import shrink
-VMB = {}
+# 文件名带内容哈希（服务器给一年的缓存），并放一份预先压好的 .gz（nginx gzip_static 直接发，7.6 MB 的大肥鱼传 3.3 MB）
+import gzip
+VMB, VFILE = {}, {}
+for old in glob.glob(os.path.join(DST, "assets", "vrm", "*.vrm*")): os.remove(old)
 for name in ("sample", "dafeiyu"):
     s0, s1 = os.path.join(SRC, "assets", "vrm", name + ".vrm"), os.path.join(SRC, "assets", "vrm", "web", name + ".vrm")
     if not os.path.exists(s1) or os.path.getmtime(s1) < os.path.getmtime(s0): shrink(s0, s1)
-    d = os.path.join(DST, "assets", "vrm", name + ".vrm")
-    if not os.path.exists(d) or open(d, "rb").read() != open(s1, "rb").read(): shutil.copyfile(s1, d)
-    VMB[name] = f"{os.path.getsize(s1) / 1e6:.1f}"
+    data = open(s1, "rb").read(); fn = f"{name}.{h(data)}.vrm"; d = os.path.join(DST, "assets", "vrm", fn)
+    open(d, "wb").write(data)
+    with open(d + ".gz", "wb") as g: g.write(gzip.compress(data, 9, mtime=0))
+    VMB[name], VFILE[name] = f"{len(data) / 1e6:.1f}", "assets/vrm/" + fn
 
 # ---- 页面里的图（角色页的制作过程） ----
 os.makedirs(os.path.join(DST, "img"), exist_ok=True)
@@ -76,7 +80,7 @@ for f in glob.glob(os.path.join(ROOT, "deploy", "img", "*.webp")): shutil.copyfi
 # ---- 全屏操控页：填版本号 ----
 ver = lambda s: h(s.encode())
 play = read(os.path.join(ROOT, "deploy", "play.html"))
-for name, mb in VMB.items(): play = play.replace(f"__MB_{name}__", mb)
+for name, mb in VMB.items(): play = play.replace(f"__MB_{name}__", mb).replace(f"__VRM_{name}__", VFILE[name])
 for k, f in (("__V_RUNTIME__", "runtime.js"), ("__V_BODY__", "body.js"), ("__V_POSE2ROT__", "pose2rot.js"), ("__V_SHELL__", "shell3d.js")): play = play.replace(k, ver(js[f]))
 write(os.path.join(DST, "play.html"), play)
 
