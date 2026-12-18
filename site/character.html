@@ -9,7 +9,7 @@
 <link rel="alternate" hreflang="zh-CN" href="https://h--d.com/character.html">
 <link rel="alternate" hreflang="en" href="https://h--d.com/en/character.html">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="site.css?v=ea5f325c52">
+<link rel="stylesheet" href="site.css?v=c375b8b33f">
 </head>
 <body>
 <a class="skip" href="#main">跳到正文</a>
@@ -24,6 +24,7 @@
 <div class="pair">
   <div><h3>VRM 示例</h3><p>pixiv 公开的 VRM 1.0 示例角色，允许再分发和修改。用来检查骨骼对齐是否正确。</p><p><a href="play.html?char=sample">用它试一试 →</a></p></div>
   <div><h3>大肥鱼（女仆版）</h3><p>为这个项目自己做的 3D 版本。原设计「溟月」© 上善无形，女仆版设计 © ZipZipPipe，按 CC BY-NC-SA 4.0 授权；这个 3D 版本也用同样的许可。</p><p><a href="play.html?char=dafeiyu">用它试一试 →</a></p></div>
+  <div><h3>大肥鱼（小童版）</h3><p>同一个角色的 Q 版小童，约 3.5 头身，用同一套流程从头做了一遍。许可同上。</p><p><a href="play.html?char=dafeiyu-child">用它试一试 →</a></p></div>
 </div>
 
 <h2><span class="no">01</span>体态：同一个模型，不同的人</h2>
@@ -74,7 +75,31 @@
 </figure>
 <p>导出之后还在 Blender 里改过两次：收窄腰（88%）和修部件分割。每次改之前都留了备份。</p>
 
-<h2><span class="no">05</span>许可</h2>
+<h2 id="child"><span class="no">05</span>小童版：同一套流程再走一遍</h2>
+<p>大肥鱼还有一个 Q 版小童，约 3.5 头身。它不是把女仆版缩小，而是从女仆版的三视图重新出发：AI 先把设定图改成 Q 版，再按上面七步重新做了一遍，头和身体的网格、贴图都是新生成的。</p>
+<figure class="shots wide">
+  <div class="row duo">
+    <div><img src="img/child-1-sheet.webp" width="1400" height="564" alt="小童版设定图：蓝色长卷发、鲸鱼尾巴的 Q 版女仆，正面、侧面、背面三视图" loading="lazy"><p><b>01</b> 设定图（AI 依女仆版改成 Q 版）</p></div>
+    <div><img src="img/child-2-final.webp" width="444" height="720" alt="完成的小童版 3D 角色，斜侧面，T 字站姿" loading="lazy"><p><b>07</b> 成品</p></div>
+  </div>
+  <figcaption>设定图是改编图，原设计「溟月」© 上善无形，女仆版设计 © ZipZipPipe，CC BY-NC-SA 4.0。成品图在 Blender 里渲染，光照和试一试页里的不完全一样。</figcaption>
+</figure>
+<ul>
+<li><strong>和女仆版共用的：</strong>流程设置（四边形网格、约 2 万面）、弹簧骨和表情的做法、拖动摆放头部的工具，以及后面两处修法：裙摆以髋部为中心、耳朵能摆。</li>
+<li><strong>成品：</strong>54 根标准人形骨骼，27 条弹簧链（头发、呆毛、领结飘带、袖口、裙摆、围裙、尾巴、耳朵），36 个表情，约 8.4 万个三角面。Tripo 生成网格两次，头和身体各一次。</li>
+<li><strong>大小：</strong>文件里的角色没有缩到真实小孩的大小（头顶约 1.9 米），网页按它约 0.73 米的腿长缩放动作。试一试页选它时默认套“孩子（约 7 岁）”体态，跑着跳默认 0.40 米。</li>
+</ul>
+<div class="table-wrap" tabindex="0" role="region" aria-label="做小童版时遇到的问题"><table>
+<thead><tr><th>现象</th><th>原因</th><th>怎么修的</th></tr></thead><tbody>
+<tr><th>下巴比领口还低，像没有脖子</th><td>Q 版的头本来就大，调比例时又往下移了</td><td>做了一个拖头时脖子跟着伸长的工具，头的位置由人手摆</td></tr>
+<tr><th>大腿两侧各有一条红线</th><td>Tripo 贴图时在正、背两张贴图的接缝处画了一条参考图里没有的线</td><td>让 Tripo 重画下半身贴图，线还在、皮肤更红，没用；改成用旁边的肤色把线盖掉</td></tr>
+<tr><th>眼睛下面两道黑弧</th><td>Tripo 把脸颊边的卷发梢做成了两小片网格</td><td>删掉这两片（64 个顶点）</td></tr>
+<tr><th>张嘴时嘴里露出蓝色</th><td>身体的脖子顶端伸进了头里，正好在嘴后面</td><td>把口腔内壁往前移，挡住它</td></tr>
+<tr><th>一跑起来裙子就被甩到身后</th><td>裙摆和围裙的弹簧没设中心，按世界坐标摆</td><td>中心设成髋部；女仆版也照这样改了</td></tr>
+</tbody></table></div>
+<p>还没做好的：脖子仍偏短，下巴落在领口的荷叶边上；红线处还有一点很淡的色差；眉毛大多被刘海挡住，表情变化不太看得出；腿抬得很高时裙摆链之间可能穿模。</p>
+
+<h2><span class="no">06</span>许可</h2>
 <ul>
 <li><strong>大肥鱼（女仆版和小童版）</strong>：原设定按 CC BY-NC-SA 4.0 共享，所以这个 3D 版本也是 CC BY-NC-SA 4.0：署名、非商业、相同方式共享。本站是非商业的学习项目。模型含 AI 生成的内容（图像和 Tripo 的 3D 网格），没有去掉生成工具留下的标识。</li>
 <li><strong>VRM 示例</strong>：© 2022 pixiv Inc.，VRM Public License 1.0，允许再分发和修改。</li>
