@@ -30,11 +30,12 @@
   <strong>h--d</strong><span>实时操控</span>
   <a href="index.html">← 回到片段查看器</a>
   <label style="margin-left:auto">体态 <select id="bodyp" style="background:#161616;color:inherit;border:1px solid #303030;font:inherit;padding:3px 6px"></select></label>
-  <label style="margin-left:12px">外壳 <select id="shellp" style="background:#161616;color:inherit;border:1px solid #303030;font:inherit;padding:3px 6px"><option value="">火柴人</option><option value="assets/ubc/Superhero_Female_FullBody.gltf">3D 女（CC0，试验）</option><option value="assets/ubc/Superhero_Male_FullBody.gltf">3D 男（CC0，试验）</option><option value="assets/vrm/sample.vrm">VRM 示例（pixiv，试验）</option></select></label>
+  <label style="margin-left:12px">外壳 <select id="shellp" style="background:#161616;color:inherit;border:1px solid #303030;font:inherit;padding:3px 6px"><option value="">火柴人</option><option value="assets/ubc/Superhero_Female_FullBody.gltf">3D 女（CC0，试验）</option><option value="assets/ubc/Superhero_Male_FullBody.gltf">3D 男（CC0，试验）</option><option value="assets/vrm/sample.vrm">VRM 示例（本地）</option><option value="assets/vrm/deepseek-chan.vrm">VRM 鲸鱼娘（本地）</option></select></label>
   <label id="hairl" hidden style="margin-left:12px">发型 <select id="hairp" style="background:#161616;color:inherit;border:1px solid #303030;font:inherit;padding:3px 6px"><option value="">无</option><option value="Hair_Long">长发</option><option value="Hair_Buns">发髻</option><option value="Hair_SimpleParted">分头</option><option value="Hair_BuzzedFemale">短发（女）</option><option value="Hair_Buzzed">寸头</option><option value="Hair_Beard">胡子</option></select> <input id="hairc" type="color" value="#4a3426" title="发色" style="width:28px;height:22px;padding:0;border:1px solid #303030;background:none;vertical-align:middle"></label>
   <label style="margin-left:12px">模型 <select id="models" style="background:#161616;color:inherit;border:1px solid #303030;font:inherit;padding:3px 6px"></select></label>
 </header>
 <canvas id="c" tabindex="0"></canvas>
+<div id="credit" hidden style="position:absolute;right:12px;bottom:8px;font-size:11px;color:#8a8a8a;pointer-events:none;max-width:60vw;text-align:right"></div>
 <canvas id="c3" hidden style="position:absolute;left:0;top:46px;pointer-events:none"></canvas>
 <div id="hud">正在加载模型……</div>
 <div id="panel">
@@ -285,11 +286,14 @@ $('hairp').onchange = async () => { await setHair(); cv.focus(); };
 $('hairc').oninput = () => { if (window.__S) window.__S.setHairColor($('hairc').value); };
 $('shellp').onchange = async () => {
   const f = $('shellp').value, my = ++token; window.__shell = null; $('c3').hidden = true;
+  $('credit').hidden = true;
   if (!f) { $('hairl').hidden = true; applyBody(); cv.focus(); return; }
   const { makeShell } = await import('./shell3d.js?v=6');      // 选了才加载
   const S = await makeShell($('c3'), f); if (my !== token) return;
   $('bodyp').value = 'std'; applyBody(); H.body.set(Object.assign({}, H.body.p, { stature: S.info.leg / 0.86 })); H.body.reset(); H.grav = 9.81 / H.body.s;
   window.__shellInfo = S.info; window.__S = S; $('c3').hidden = false;
+  const M = S.info.meta;                                                       // VRM 要求署名的：把作者和许可写在角落
+  if (M && M.creditNotation === 'required') { $('credit').textContent = `角色：${M.name}（${(M.copyrightInformation || (M.authors || []).join(', '))}）`; $('credit').hidden = false; }
   $('hairp').value = /Female/.test(f) ? 'Hair_Long' : 'Hair_SimpleParted'; $('hairl').hidden = S.info.kind === 'vrm';      // VRM 自带头发（弹簧骨） await setHair(); S.setHairColor($('hairc').value);
   window.__shell = fr => S.render(fr, { camYaw, pitch, dist, target });
   cv.focus();
