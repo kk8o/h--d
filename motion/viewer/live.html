@@ -30,7 +30,7 @@
   <strong>h--d</strong><span>实时操控</span>
   <a href="index.html">← 回到片段查看器</a>
   <label style="margin-left:auto">体态 <select id="bodyp" style="background:#161616;color:inherit;border:1px solid #303030;font:inherit;padding:3px 6px"></select></label>
-  <label style="margin-left:12px">外壳 <select id="shellp" style="background:#161616;color:inherit;border:1px solid #303030;font:inherit;padding:3px 6px"><option value="">火柴人</option><option value="assets/ubc/Superhero_Female_FullBody.gltf">3D 女（CC0，试验）</option><option value="assets/ubc/Superhero_Male_FullBody.gltf">3D 男（CC0，试验）</option></select></label>
+  <label style="margin-left:12px">外壳 <select id="shellp" style="background:#161616;color:inherit;border:1px solid #303030;font:inherit;padding:3px 6px"><option value="">火柴人</option><option value="assets/ubc/Superhero_Female_FullBody.gltf">3D 女（CC0，试验）</option><option value="assets/ubc/Superhero_Male_FullBody.gltf">3D 男（CC0，试验）</option><option value="assets/vrm/sample.vrm">VRM 示例（pixiv，试验）</option></select></label>
   <label id="hairl" hidden style="margin-left:12px">发型 <select id="hairp" style="background:#161616;color:inherit;border:1px solid #303030;font:inherit;padding:3px 6px"><option value="">无</option><option value="Hair_Long">长发</option><option value="Hair_Buns">发髻</option><option value="Hair_SimpleParted">分头</option><option value="Hair_BuzzedFemale">短发（女）</option><option value="Hair_Buzzed">寸头</option><option value="Hair_Beard">胡子</option></select> <input id="hairc" type="color" value="#4a3426" title="发色" style="width:28px;height:22px;padding:0;border:1px solid #303030;background:none;vertical-align:middle"></label>
   <label style="margin-left:12px">模型 <select id="models" style="background:#161616;color:inherit;border:1px solid #303030;font:inherit;padding:3px 6px"></select></label>
 </header>
@@ -275,7 +275,7 @@ Promise.all([fetch(BASE + 'model.json', { cache: 'no-cache' }).then(r => r.json(
 }).catch(e => { hud.textContent = '模型加载失败：' + e.message + '\n先运行 python model/export_web.py'; });
 requestAnimationFrame(draw);
 </script>
-<script type="importmap">{ "imports": { "three": "./lib/three/three.module.js", "three/addons/": "./lib/three/addons/" } }</script>
+<script type="importmap">{ "imports": { "three": "./lib/three/three.module.js", "three/addons/": "./lib/three/addons/", "@pixiv/three-vrm": "./lib/three-vrm/three-vrm.module.min.js" } }</script>
 <script type="module">
 // 3D 外壳（试验，只在本地）：选了角色就加载，体态换成"按角色腿长整体缩放"（身材以角色网格为准），走路风格照旧可调
 let token = 0;
@@ -286,11 +286,11 @@ $('hairc').oninput = () => { if (window.__S) window.__S.setHairColor($('hairc').
 $('shellp').onchange = async () => {
   const f = $('shellp').value, my = ++token; window.__shell = null; $('c3').hidden = true;
   if (!f) { $('hairl').hidden = true; applyBody(); cv.focus(); return; }
-  const { makeShell } = await import('./shell3d.js?v=4');      // 选了才加载
+  const { makeShell } = await import('./shell3d.js?v=6');      // 选了才加载
   const S = await makeShell($('c3'), f); if (my !== token) return;
   $('bodyp').value = 'std'; applyBody(); H.body.set(Object.assign({}, H.body.p, { stature: S.info.leg / 0.86 })); H.body.reset(); H.grav = 9.81 / H.body.s;
   window.__shellInfo = S.info; window.__S = S; $('c3').hidden = false;
-  $('hairp').value = /Female/.test(f) ? 'Hair_Long' : 'Hair_SimpleParted'; $('hairl').hidden = false; await setHair(); S.setHairColor($('hairc').value);
+  $('hairp').value = /Female/.test(f) ? 'Hair_Long' : 'Hair_SimpleParted'; $('hairl').hidden = S.info.kind === 'vrm';      // VRM 自带头发（弹簧骨） await setHair(); S.setHairColor($('hairc').value);
   window.__shell = fr => S.render(fr, { camYaw, pitch, dist, target });
   cv.focus();
 };
