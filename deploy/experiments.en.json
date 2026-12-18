@@ -1,0 +1,328 @@
+[
+ {
+  "no": "001",
+  "title": "Add backward, sideways and standing-still data",
+  "date": "2026-12-10",
+  "question": "If we add backward, sideways and standing-still data to training, does the original walking and running get worse, are the new motions learned, and does the reaction to being pushed improve on its own?",
+  "change": "Data only: from 2.0 hours (forward only) to 3.1 hours (adding backward, sideways and standing still)",
+  "result": "部分成立",
+  "finding": "The original walking and running did not get worse (all six measures within the allowed range; walking foot sliding even slightly better). But sideways walking was not learned: foot sliding 0.30–0.40 m/s, and no seed passed all four new scenarios. The reaction to a push did not improve either (mean foot sliding 0.277 vs 0.279, a difference under 1%).",
+  "online": "Not put on the live site directly; this data was carried over into experiment 002",
+  "tags": [
+   "data",
+   "walk/run"
+  ]
+ },
+ {
+  "no": "002",
+  "title": "Smooth out the future path during training",
+  "date": "2026-12-10",
+  "question": "Was sideways walking not learned because the future path in training carries a step-by-step stop-and-go rhythm, while the path given during control is constant-speed?",
+  "change": "During training, the future path is taken from a more strongly smoothed path (15 frames, previously 6 frames)",
+  "result": "部分成立",
+  "finding": "Mean sideways-walking foot sliding fell from 0.345 to 0.149 (57% lower), feet spread to 0.49–0.71 m, other motions did not regress, and by the corrected threshold 2 of 3 seeds passed all four new scenarios. Sideways running was only slightly better (mean 0.229 vs 0.255) and did not reach the registered threshold.",
+  "online": "Put live: seed 1 became the model on the live site",
+  "tags": [
+   "walk/run",
+   "control"
+  ]
+ },
+ {
+  "no": "010",
+  "title": "Measure how human-like stopping is",
+  "date": "2026-12-11",
+  "question": "When the key is released while walking or running, does the model stop like a real person (time, distance, number of steps)?",
+  "change": "No training, evaluation only",
+  "result": "部分成立",
+  "finding": "All three seeds stopped in all 30 trials, and stopping distance matched humans (walking 0.45–0.49 m, humans 0.46). But stopping took too long (walking 1.47–1.73 s, human median 1.10); for seed 1 on the live site, walking and slow walking exceeded the human 75th percentile, while seeds 0 and 2 passed everything.",
+  "online": "",
+  "tags": [
+   "walk/run",
+   "start/stop"
+  ]
+ },
+ {
+  "no": "011",
+  "title": "Measure preparatory motion before starting",
+  "date": "2026-12-11",
+  "question": "When the model goes from standing to walking or running, does it make a preparatory motion before the first step, as real people do?",
+  "change": "No training, evaluation only",
+  "result": "部分成立",
+  "finding": "There is essentially no preparatory motion: before lifting a foot, people shift their weight 3–4 cm toward the supporting foot, while the model reaches at most 40% of that (seed 2 not at all). At the start it leans forward too much (8–14° more; humans about 4°), and slow walking accelerates too fast (0.2 s; even the fastest 10% of humans take 0.29 s). It does start, its speed is accurate, and the size of its dip resembles humans.",
+  "online": "",
+  "tags": [
+   "walk/run",
+   "start/stop"
+  ]
+ },
+ {
+  "no": "012",
+  "title": "Change the path-generation rules during control",
+  "date": "2026-12-11",
+  "question": "If we make acceleration, deceleration and the future path during control more human-like, do starting and stopping become more human-like?",
+  "change": "Only the runtime rules that generate the future path change (about 1.1 s to reach speed, gentler deceleration, future path reflects the plan earlier); no training",
+  "result": "部分成立",
+  "finding": "Stopping improved clearly: walking stop time for all three seeds dropped from 1.5–1.7 s to 0.7 s. But excessive forward lean at the start was fixed only on seed 1, the seed used for tuning; constant-speed running speed tracking fell by 2% on two seeds (0.96→0.94), and only seed 1 passed everything.",
+  "online": "Not put live (the browser script was not changed)",
+  "tags": [
+   "control",
+   "start/stop"
+  ]
+ },
+ {
+  "no": "013",
+  "title": "Fix path rules and compare on all scenarios",
+  "date": "2026-12-11",
+  "question": "Are the corrected path rules (now covering turning and direction changes) better or worse than the old rules across all scenarios?",
+  "change": "Runtime path rules only: the past path now uses the plan, and turning and direction changes are added; no training",
+  "result": "部分成立",
+  "finding": "Constant-speed running no longer slows down, stopping takes 0.6 s, and all three seeds complete turns and direction changes. But seed 0's forward lean at the start increased by 1.0°, and seed 2's foot sliding when switching from forward to sideways walking rose from 0.16 to 0.27; only seed 1 passed everything.",
+  "online": "Later became the new default rules for evaluation (the experiment 014 record calls them the rules now used on the live site)",
+  "tags": [
+   "control",
+   "walk/run"
+  ]
+ },
+ {
+  "no": "014",
+  "title": "Train on the model's own past path",
+  "date": "2026-12-11",
+  "question": "If the \"path walked so far\" in training is replaced by the path the model itself produced, does the sideways weight shift at start appear?",
+  "change": "During training, the past 3 path points are replaced by a path built by accumulating the model's own outputs",
+  "result": "不成立",
+  "finding": "The sideways shift did not appear; for seeds 0 and 1 it got smaller (e.g. walking 1.7→0.7 cm), and none of the three seeds reached the threshold. Foot sliding also increased somewhat (e.g. constant-speed running 0.40→0.47), and none of the three seeds passed all other measures. Not adopted.",
+  "online": "Not used",
+  "tags": [
+   "walk/run",
+   "start/stop"
+  ]
+ },
+ {
+  "no": "015",
+  "title": "Tell the model which foot steps first",
+  "date": "2026-12-11",
+  "question": "If we add an input saying \"which foot steps first\" and remove the left-right information from the start-up part of the path, does the sideways weight shift at start appear?",
+  "change": "During training, add a \"which foot first\" input and also remove the left-right component of the future path during start-up (both added together)",
+  "result": "不成立",
+  "finding": "The sideways shift reached the threshold only on seed 0; the model always stepped with the left foot (so the specified foot was right only half the time), and running-related foot sliding got worse on seeds 0 and 1. Afterwards we found that which foot steps first is mainly decided by the starting gait phase; when the two agree, the sideways shift is 2.4–4.5 cm.",
+  "online": "Not adopted; but its seed 2 later became a candidate for the live site in experiment 019",
+  "tags": [
+   "walk/run",
+   "start/stop"
+  ]
+ },
+ {
+  "no": "016",
+  "title": "Align the starting state with the chosen foot",
+  "date": "2026-12-13",
+  "question": "If the initial stance and gait phase at the start match the specified foot, do the sideways shift and the stepping foot line up?",
+  "change": "Evaluation only: when the right foot is specified, start from a left-right mirrored initial state; no training",
+  "result": "成立",
+  "finding": "For walking and slow walking, all three seeds reached the threshold for sideways weight shift at start (median 3.6–5.1 cm; human median 5.2) and stepped with the specified foot (10 out of 10). But starting to run was wrong: wrong foot and negative sideways shift. We inferred afterwards that there is too little \"run straight from standing\" data (only 10 instances).",
+  "online": "The live site is unchanged",
+  "tags": [
+   "walk/run",
+   "start/stop"
+  ]
+ },
+ {
+  "no": "017",
+  "title": "Pick the first foot from gait phase at rest",
+  "date": "2026-12-13",
+  "question": "If, when standing, the first foot is chosen automatically from the current gait phase, is the sideways shift right when walking, stopping and walking again?",
+  "change": "Add one runtime rule: when standing, the first foot is chosen from the gait phase (130–280° gives the right foot, anything else the left); no training",
+  "result": "成立",
+  "finding": "On the second start in \"walk or slow walk, stop, walk again\", all three seeds reached the threshold for sideways shift (median 3.3–5.4 cm), stepped with the foot the rule chose (9–10 out of 10 in each cell), and could stand still and start.",
+  "online": "The live site is unchanged",
+  "tags": [
+   "start/stop",
+   "control"
+  ]
+ },
+ {
+  "no": "018",
+  "title": "Start a run as a walk, then switch",
+  "date": "2026-12-13",
+  "question": "When starting a run from standing, if we start as a walk and switch to running at 0.91 m/s, does that fix stepping with the wrong foot when starting to run?",
+  "change": "Add one runtime rule: when a run command arrives while standing, treat it as a 1.3 m/s walk first, then switch to running once speed reaches 0.91; no training",
+  "result": "成立",
+  "finding": "All three seeds stepped with the correct foot when starting to run (10 out of 10), with sideways shift of 3.7–5.1 cm; foot sliding and time to reach speed in the first 4 s were comparable to the control. The cost is being 0.5–0.65 s slower in the middle phase, covering about half a meter less in 4 s.",
+  "online": "The live site is unchanged",
+  "tags": [
+   "start/stop",
+   "control"
+  ]
+ },
+ {
+  "no": "019",
+  "title": "Full retest with both rules on",
+  "date": "2026-12-13",
+  "question": "With both runtime rules added to experiment 015's seed 2, does nothing get worse on any evaluation measure, and can it be a candidate for the live site?",
+  "change": "Both runtime rules turned on together; all evaluation measures rerun; no training",
+  "result": "成立",
+  "finding": "Seed 2's sideways weight shift at start is 5.1–5.2 cm for all three gaits (control −0.5 to 0.1; human median 5.2), and none of the other registered measures got worse, so it can be a candidate for the live site. But seeds 0 and 1 still fail on running-related foot sliding, showing that this training method does not reliably produce a good model.",
+  "online": "Candidate for the live site, only in the local preview; the live model is unchanged",
+  "tags": [
+   "start/stop",
+   "walk/run",
+   "control"
+  ]
+ },
+ {
+  "no": "020",
+  "title": "Three ways to do a standing jump",
+  "date": "2026-12-14",
+  "question": "For a standing jump, which of three approaches works: playing a human clip directly, the model handling takeoff and landing with a parabola in flight, or the model doing everything?",
+  "change": "Add 56 standing jumps to the data and four jump inputs",
+  "result": "不成立",
+  "finding": "None of the three works. Playing the human clip directly fails only on the \"lowest foot\" measure; with the model doing everything, flight does not obey gravity (falling acceleration 8.4–12.7); with the parabola, the model did not tuck its feet, which is worse. After adding jumps, walking and running got worse and the sideways weight shift at start got smaller, so this network cannot replace the current model.",
+  "online": "The live site is unchanged",
+  "tags": [
+   "jumping",
+   "data"
+  ]
+ },
+ {
+  "no": "021",
+  "title": "Why walking and running got worse with jumps",
+  "date": "2026-12-14",
+  "question": "Is the decline in walking and running after adding jumps caused by the jump data or by the luck of a different seed? If by jumping, is it through changing the error scale?",
+  "change": "Two groups, each changing one thing: one without jump clips, one with the error scale computed from walking and running data only",
+  "result": "部分成立",
+  "finding": "No definite cause found: even with no jump data at all, 1 of 3 seeds lost the sideways weight shift at start and 2 exceeded the threshold on walking/running measures, only one seed different from using jumps. Changing the error scale gave nearly the same result as not using jumps. What was established is that these measures swing this much just by changing the seed, so the decline in experiment 020 cannot be blamed on jumping.",
+  "online": "The live site is unchanged",
+  "tags": [
+   "jumping",
+   "walk/run",
+   "data"
+  ]
+ },
+ {
+  "no": "022",
+  "title": "Let the program set horizontal position",
+  "date": "2026-12-15",
+  "question": "If the character's horizontal position is set by the program from the commands, and the model only handles the pose relative to it, do walking and running still work?",
+  "change": "During training, the pose is made relative to a strongly smoothed path given by the program; at runtime the horizontal position is computed by the program",
+  "result": "不成立",
+  "finding": "Foot sliding is no worse than the current approach (2 measures exceeded, right at the threshold), and the body stays within bounds. But motion is more abrupt: 12 measures exceeded across 15 scenarios. The cause: when the command changes, the program's position jumps by 8.4 cm, the model barely responds in the next frame, and the body moves about 7 cm in one frame. As pre-registered, not ported to the browser.",
+  "online": "Not put live (later added to the local preview)",
+  "tags": [
+   "control",
+   "walk/run"
+  ]
+ },
+ {
+  "no": "023",
+  "title": "Smooth command changes over 5 frames",
+  "date": "2026-12-15",
+  "question": "If the reference point glides over 5 frames when a command changes, does that remove the jolt in unseen scenarios?",
+  "change": "Runtime only: when a command changes, the reference point glides over 5 frames; no training",
+  "result": "成立",
+  "finding": "All three criteria hold on the new scenarios: foot sliding 2 measures exceeded (right at the threshold), acceleration peaks 1 exceeded, body within bounds 3/3; the same model with the change applied all at once still exceeds 12 measures. The cost is slightly more foot sliding at start, and running-related scenarios have very little margin.",
+  "online": "The local preview uses this method by default; the live site is unchanged",
+  "tags": [
+   "control",
+   "walk/run"
+  ]
+ },
+ {
+  "no": "024",
+  "title": "Program-set position plus standing jump",
+  "date": "2026-12-15",
+  "question": "With standing jumps added on top of \"position set by the program\", does walking and running still work, and does jump distance follow the command?",
+  "change": "On top of experiment 022's approach, add jump data and four jump inputs",
+  "result": "不成立",
+  "finding": "Walking and running got worse (foot sliding 4 measures exceeded, acceleration peaks 5, almost all in running scenarios). All four jump cells fail, and the crouch before an in-place jump is only about 0.10 m. But jump distance now follows the command (1.04–1.08 m) and every jump leaves the ground, better than experiment 020.",
+  "online": "The live site is unchanged",
+  "tags": [
+   "jumping",
+   "control"
+  ]
+ },
+ {
+  "no": "025",
+  "title": "Program gives pelvis height path for jumps",
+  "date": "2026-12-16",
+  "question": "If the program gives the whole up-and-down path of the pelvis during a jump and tells the model, can the jump pass the thresholds?",
+  "change": "The four jump progress inputs are replaced by ten pelvis height path points given by the program",
+  "result": "未完成",
+  "finding": "No results in the record.",
+  "online": "",
+  "tags": [
+   "jumping",
+   "control"
+  ]
+ },
+ {
+  "no": "026",
+  "title": "Program gives key poses, model fills in",
+  "date": "2026-12-16",
+  "question": "Given only a few key poses from human jumps, can a model that has never seen a jump fill in a human-like, physically plausible jump? Is pulling it toward them only at runtime enough?",
+  "change": "During training, add a \"next key pose\" input (the data contains no jumps)",
+  "result": "未完成",
+  "finding": "No results in the record.",
+  "online": "",
+  "tags": [
+   "jumping",
+   "control"
+  ]
+ },
+ {
+  "no": "027",
+  "title": "Switch to data with corrected head direction",
+  "date": "2026-12-16",
+  "question": "If we switch to data with corrected head direction and a few previously missed jumps added back, with everything else the same, does the model get better or worse?",
+  "change": "Data only: correct each person's head direction, remove one anomalous person, loosen the jump filtering",
+  "result": "不成立",
+  "finding": "Head forward tilt fails (0/3): for walking, fast walking and jumping it dropped into 7–19°, but for running it dropped to 2.5–7° (humans about 13.6°). Walking/running foot sliding exceeded 5 measures (experiment 024: 4), so by the rules it is worse than experiment 024; but acceleration peaks exceeded dropped from 5 measures to 1.",
+  "online": "The live site is unchanged",
+  "tags": [
+   "data",
+   "walk/run",
+   "jumping"
+  ]
+ },
+ {
+  "no": "028",
+  "title": "Freeze walk/run model, add a jump branch",
+  "date": "2026-12-17",
+  "question": "With the walk/run model left untouched, can a small extra network that acts only during jumps learn to jump well?",
+  "change": "Freeze experiment 022's walk/run model and add a small jump branch that corrects the output only from the key press until 0.5 s after landing",
+  "result": "不成立",
+  "finding": "When jump is not pressed, it is exactly the same as the original model. But all four jump cells fail, there are violent movements at the transitions (3–8 times the threshold where the branch switches off), and in-place jumps succeed only 5/30 (experiment 024: 30/30). Afterwards we found that in 54 of 60 key presses the peak fell at the branch's on/off point, showing that this kind of hard switch does not work.",
+  "online": "Not used",
+  "tags": [
+   "jumping",
+   "control"
+  ]
+ },
+ {
+  "no": "029",
+  "title": "Running jump over an obstacle",
+  "date": "2026-12-17",
+  "question": "With only 10 human recordings, the program timing the takeoff and the model doing the motion, can a running one-foot takeoff over an obstacle work?",
+  "change": "Add 10 running one-foot takeoffs to the data; takeoff timing is scheduled by the program from the gait phase",
+  "result": "不成立",
+  "finding": "The running jump itself passed the thresholds on all three seeds: all 10 took off from one foot, and the feet cleared 0.46–0.61 m (humans 0.59). But walking and running got worse, with foot sliding and acceleration peaks each exceeding 4 measures, all related to running, so as pre-registered this attempt did not succeed. Afterwards we found that there is only about 54 seconds of fast-running data, and the running style is very unstable across seeds.",
+  "online": "Seed 1 is used on the live demo page (per the experiment 030 record)",
+  "tags": [
+   "jumping",
+   "walk/run",
+   "data"
+  ]
+ },
+ {
+  "no": "030",
+  "title": "Oversample fast running to restore flight",
+  "date": "2026-12-18",
+  "question": "If the sampling weight of fast-running clips (2.4–3.2 m/s) is raised and the model fine-tuned, can it fill the gap at 2.6–2.9 m/s where there is almost no flight (both feet off the ground)?",
+  "change": "Only the sampling weight of fast-running training clips is multiplied by 12; fine-tune for 3000 steps from experiment 029 seed 1",
+  "result": "不成立",
+  "finding": "The gap was not filled: in the weighted groups the lowest flight share at 2.5–3.1 m/s is still only 0–3% (humans about 39%), and at 3.0 m/s it actually fell from about 45% to 11–28%. The control group trained 3000 more steps also showed no change; the evidence points to too little fast-running data in the first place.",
+  "online": "Not replaced; the live demo page keeps using the original experiment 029 seed 1 model and avoids this speed range",
+  "tags": [
+   "walk/run",
+   "data"
+  ]
+ }
+]

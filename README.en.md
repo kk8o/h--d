@@ -4,11 +4,11 @@
 
 An open learning project: train a small neural network (GRU, 3.59 million parameters, 3.6 MB after 8-bit quantization) on about three hours of public motion capture data (plus 52 jumps), on one laptop GPU, so that it walks, runs, steps backward and sideways, and jumps on command, then run it live in the browser in plain JavaScript. Since 0.3, position, jump timing and standing still are handled by code and the model only does the body; a 3D character (VRM) can be put on top.
 
-[![Live demo recording: a stick figure walks, turns right, runs, turns left, slows down and stops; the current speed is shown top left](docs/demo.gif)](https://h--d.com/play.html)
+[![Live demo recording: a stick figure walks, turns right, runs, turns left, slows down and stops; the current speed is shown top left](docs/demo.gif)](https://h--d.com/play.html?lang=en)
 
-The recording above is from the [live demo page](https://h--d.com/play.html) (Chinese only for now in 0.3): walk, turn right, break into a run, turn left, slow down, stop, about 10 seconds. There is no pre-recorded animation. Every frame is computed by the neural network in the browser. Click the image to control it yourself. (The speed label in the recording is in Chinese: 走 = walk, 跑 = run, 站 = stand.)
+The recording above is from the [live demo page](https://h--d.com/play.html?lang=en): walk, turn right, break into a run, turn left, slow down, stop, about 10 seconds. There is no pre-recorded animation. Every frame is computed by the neural network in the browser. Click the image to control it yourself. (The speed label in the recording is in Chinese: 走 = walk, 跑 = run, 站 = stand.)
 
-Website: <https://h--d.com> — the 0.3 site is in Chinese; the English pages at <https://h--d.com/en/> still describe 0.2 and will be updated.
+Website: <https://h--d.com/en/> — demo, how it works, an archive of every experiment (including the ones that did not hold), how the character was made, data processing, and instructions for having your own AI coding agent rebuild it.
 
 ## Layout
 

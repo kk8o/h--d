@@ -1,0 +1,56 @@
+<!-- About | h--d is an open learning project: one person and an AI coding agent building, from scratch, a small motion model that moves live in the browser. Versions, principles, and the licences and credits for all data and libraries. | about -->
+<p class="eyebrow">About</p>
+<h1>About</h1>
+
+<div class="manifesto">
+<p>We are not defined by what we build.<br>We are defined by what we explore.</p>
+<p>Between the known and the unknown,<br>between thought and existence,<br>between what is and what could be.</p>
+<p>We build to understand.<br>We experiment to discover.<br>We question to evolve.</p>
+<p>No fixed meaning.<br>No predetermined destination.</p>
+<p><strong>Always unfinished.</strong></p>
+</div>
+
+<h2><span class="no">01</span>What this is</h2>
+<p>An open learning project. Someone who is not a machine learning researcher and an AI coding agent build, from scratch, a small model that walks, runs and jumps live in the browser: the person sets the direction, looks at results and makes the calls; the AI writes the code, runs training and measures. Every experiment, including the failures, is published.</p>
+<p>A few principles that have not changed:</p>
+<ul>
+<li><strong>Transitions matter more than the moves.</strong> Anyone can record a single move and play it back; the hard part is going from walk to run, run to jump, jump to stop without a seam.</li>
+<li><strong>Human, sensible, natural.</strong> Metrics are for catching regressions; the final judgement is by eye.</li>
+<li><strong>Keep it small.</strong> 3.6 MB, trained on one laptop GPU, running in the browser with no machine learning library.</li>
+<li><strong>Write it as it is.</strong> Experiments that did not hold are recorded like the ones that did, and wrong guesses are written down.</li>
+</ul>
+
+<h2><span class="no">02</span>Versions</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Versions"><table>
+<thead><tr><th>Version</th><th>Date</th><th>What changed</th><th>Model</th></tr></thead><tbody>
+<tr class="hl"><th>0.3.0</th><td>2026-12</td><td>Standing and running jumps; a code layer for position, takeoff timing and standing; body presets; 3D characters (VRM); experiment archive; site redesign</td><td>Experiment 029, seed 1</td></tr>
+<tr><th>0.2.0</th><td>2026-12-11</td><td>Backward, sideways, standing in place; future route smoothed during training</td><td>Experiment 002, seed 1</td></tr>
+<tr><th>0.1.0</th><td>2026-12-10</td><td>First public version: walking and running forward, turning, stopping</td><td>Final model of the early training runs</td></tr>
+</tbody></table></div>
+
+<h2 id="licenses"><span class="no">03</span>Licences and credits</h2>
+<h3>Source</h3>
+<p>The code is released under the MIT licence: <a href="https://github.com/kk8o/h--d">github.com/kk8o/h--d</a>.</p>
+
+<h3>Training data</h3>
+<p><strong>CMU Graphics Lab Motion Capture Database</strong><br>
+<span class="dim">The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.</span></p>
+<p><strong>The 100STYLE Dataset — Ian Mason</strong><br>
+<span class="dim">Ian Mason, Sebastian Starke, Taku Komura. “Real-Time Style Modelling of Human Locomotion via Feature-Wise Transformations and Local Motion Phases.” 2022. <a href="https://doi.org/10.1145/3522618">doi:10.1145/3522618</a>. CC BY 4.0.</span></p>
+<p><strong>ACCAD Motion Capture Library</strong><br>
+<span class="dim">Advanced Computing Center for the Arts and Design, The Ohio State University. CC BY 3.0.</span></p>
+<p class="dim">All three datasets were converted onto one 22-joint skeleton for training. This site provides no original or processed data files. See <a href="data.html#credit">Data</a>.</p>
+
+<h3>Characters</h3>
+<p><strong>大肥鱼 (whale girl, maid version)</strong><br>
+<span class="dim">Original design 「溟月」 © 上善无形; maid design © ZipZipPipe; CC BY-NC-SA 4.0. The 3D adaptation on this site is offered under the same <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a>, made with Charakuru and Tripo, and contains AI-generated content.</span></p>
+<p><strong>VRM1_Constraint_Twist_Sample</strong><br>
+<span class="dim">© 2022 pixiv Inc. <a href="https://vrm.dev/licenses/1.0/">VRM Public License 1.0</a>.</span></p>
+
+<h3>Libraries</h3>
+<p><span class="dim"><a href="https://threejs.org/">three.js</a> (MIT, <a href="../lib/three/LICENSE">full text</a>) · <a href="https://github.com/pixiv/three-vrm">three-vrm</a>, © pixiv Inc. (MIT, <a href="../lib/three-vrm/LICENSE">full text</a>). Downloaded only when a 3D character is chosen.</span></p>
+
+<h2><span class="no">04</span>Contact</h2>
+<p>Questions, ideas, reproduction results, anything you think is wrong: <a href="https://github.com/kk8o/h--d/issues">GitHub Issues</a>.</p>
+
+<div class="next"><a href="reproduce.html">← Reproduce</a><a href="./">Home →</a></div>

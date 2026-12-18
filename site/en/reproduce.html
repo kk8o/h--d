@@ -3,19 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>h--d · Reproduce / for AI</title>
+<title>Reproduce · h--d</title>
 <meta name="description" content="Rebuild this project from scratch with your own AI coding agent: prompts you can paste as they are, a staged approach, the hardware and data you need, and a full spec written for an AI to read.">
+<link rel="canonical" href="https://h--d.com/en/reproduce.html">
 <link rel="alternate" hreflang="zh-CN" href="https://h--d.com/reproduce.html">
 <link rel="alternate" hreflang="en" href="https://h--d.com/en/reproduce.html">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../site.css?v=2485743b3f">
+<link rel="stylesheet" href="../site.css?v=ea5f325c52">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header class="site-header"><div class="in">
-  <a class="brand" href="./">h--d</a>
-  <nav aria-label="Main"><ul><li><a href="./">Home</a></li><li><a href="../play.html?lang=en">Try it</a></li><li><a href="how.html">How it works</a></li><li><a href="training.html">Training log</a></li><li><a href="eval.html">Evaluation</a></li><li><a href="data.html">Data</a></li><li><a href="reproduce.html" aria-current="page">Reproduce / for AI</a></li><li><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></li><li><a class="lang" href="../reproduce.html" lang="zh-CN" hreflang="zh-CN">中文</a></li></ul></nav>
+  <a class="brand" href="./" aria-label="h--d home">h--d</a><span class="ver">v0.3.0</span>
+  <nav aria-label="Main"><ul><li><a href="./">Home</a></li><li><a href="../play.html?lang=en">Try it</a></li><li><a href="experiments.html">Experiments</a></li><li><a href="how.html">How it works</a></li><li><a href="character.html">Character</a></li><li><a href="data.html">Data</a></li><li><a href="reproduce.html" aria-current="page">Reproduce</a></li><li><a href="about.html">About</a></li><li><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></li><li><a class="lang" href="../reproduce.html" lang="zh-CN" hreflang="zh-CN">中文</a></li></ul></nav>
 </div></header>
-<main><p class="eyebrow">Reproduce / for AI</p>
+<main id="main" class="page-reproduce"><p class="eyebrow">Reproduce</p>
 <h1>Have your AI agent build it again</h1>
 <p class="lede">This project was made from start to finish by one person working with one AI coding agent: the person set the direction, looked at the results and made the decisions; the AI wrote the code, ran the training and measured the numbers. So it can be rebuilt the same way. This page gives the prompts and a full spec written for an AI to read.</p>
 <p class="note"><strong>The source code is on <a href="https://github.com/kk8o/h--d">GitHub</a>.</strong> You can read it, or run it. But the approach this page recommends is still to have an AI write its own code from the spec: you will learn more than by running someone else's code, and you are more likely to notice where this site got something wrong. The raw datasets and the trained intermediate artifacts are not in the repository.</p>
@@ -91,28 +93,32 @@ My first question is:</code></pre></div>
 <tr><th><a href="llms.txt">llms.txt</a></th><td>Site index that tells an AI what each page is</td></tr>
 </tbody></table></div>
 
+<p class="note"><strong>The spec currently covers 0.2 (walking, running, backward and sideways).</strong> The 0.3 jumps, code layer and standing are not in reproduce.md yet; how they were done, and the numbers, are in the repository's <a href="https://github.com/kk8o/h--d/tree/main/motion/experiments">experiment records</a> (020–030, in Chinese), each saying what changed, how it was measured and what came out. Summaries are on the <a href="experiments.html">Experiments</a> page.</p>
+
 <h2><span class="no">05</span>A few lessons from running experiments with an AI</h2>
 <p>These are not part of the spec. They are practices that kept paying off in the original project. Some of them are already written into the prompts.</p>
 <ul>
 <li><strong>Look for a cheap check first.</strong> When cadence was suspected as the cause, we did not retrain right away. We forced a different cadence on the existing model and took a look, and in five minutes knew the guess held. The three guesses about standing drift were also all ruled out without retraining.</li>
+<li><strong>Register first, then train.</strong> Before training, write down the question, the one thing that changes, how it is measured and what counts as passing, and commit it. Do not move the line once results are in. That way “did not hold” really means it did not hold, and most of the <a href="experiments.html">experiment archive</a> is like that.</li>
 <li><strong>Change one thing at a time.</strong> Change two things together and when it gets better you do not know which to thank, and when it gets worse you do not know which to blame.</li>
 <li><strong>Measure the noise before talking about progress.</strong> Train the same setup three times, and the difference between the results is the size of "luck". Any improvement smaller than that difference does not count.</li>
 <li><strong>Measure real data with the same ruler.</strong> Several times we thought the model had a defect, then measured the real data and found that real people do the same.</li>
 <li><strong>Keep separate records of what rules fix and what the model learned.</strong> Foot locking and the stand lock make the picture look much better, but that is not the model's ability.</li>
-<li><strong>Have the AI report failures.</strong> The numbers it measured, where it fell short, the judgements it got wrong earlier: have it say all of these plainly. The "wrong guesses" table in <a href="training.html#mistakes">Training</a> came about this way.</li>
+<li><strong>Have the AI report failures.</strong> The numbers it measured, where it fell short, the judgements it got wrong earlier: have it say all of these plainly. The "wrong guesses" table in <a href="training.html#mistakes">early training log</a> came about this way.</li>
 <li><strong>You have to look for yourself.</strong> Metrics are designed to catch regressions. With something like the picture being upside down, every metric is normal.</li>
 </ul>
 
 <h2><span class="no">06</span>If you get different results</h2>
-<p>That is probably more interesting than getting the same ones. Most of the conclusions here come from a single training run, and the spec was put together afterwards from the code and the records, so it may have gaps or mistakes. The <a href="training.html#open">unsolved problems</a> are all still open too.</p>
+<p>That is probably more interesting than getting the same ones. Most of the conclusions here come from a single training run, and the spec was put together afterwards from the code and the records, so it may have gaps or mistakes. The <a href="experiments.html">unsolved problems</a> are all still open too.</p>
 <p>You are welcome to post to <a href="https://github.com/kk8o/h--d/issues">GitHub Issues</a>: the numbers you measured when reproducing, places where the spec is unclear, judgements on the pages that you think are wrong. All of these are welcome.</p>
 
 <div class="next"><a href="data.html">← Data</a><a href="../play.html?lang=en">Try it →</a></div>
 </main>
 <footer><div class="in">
-  <span>h--d © 2026 / Always unfinished_</span>
-  <span>An open learning project. Data from the <a href="data.html">CMU mocap database and 100STYLE</a>. <a href="https://github.com/kk8o/h--d">Source</a> · <a href="https://github.com/kk8o/h--d/issues">Discuss</a> · <a href="llms.txt">llms.txt</a></span>
+  <div><span class="brand">h--d</span> © 2026 / Always unfinished_</div>
+  <div>An open learning project · v0.3.0 (2026-12) · <a href="about.html#licenses">Data and licenses</a> · <a href="https://github.com/kk8o/h--d">Source</a> · <a href="https://github.com/kk8o/h--d/issues">Discuss</a> · <a href="llms.txt">llms.txt</a></div>
 </div></footer>
 <script src="../charts.js?v=4d48a07868" defer></script>
+<script src="../site.js?v=e122b0721b" defer></script>
 </body>
 </html>

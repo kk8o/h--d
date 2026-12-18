@@ -1,0 +1,28 @@
+<!-- Experiments | Every experiment in this project: one change at a time, the question and pass lines registered before training, results written up as they came out, failures kept. | experiments -->
+<p class="eyebrow">Archive · Experiments</p>
+<h1>Experiments</h1>
+<p class="lede">Each entry is one complete experiment. Before training, the question was written down, along with the one thing that changes, how it is measured and what counts as passing, and committed; only then did training start. Results were added afterwards as they came out, without moving the lines.</p>
+
+<div class="pair">
+  <div><h3>Why do it this way</h3><p>The same setup with a different random seed can give very different results (see experiment 021). Without lines fixed in advance it is easy to find a “nice” reading after seeing the numbers. So each experiment runs 3 seeds, and a group passes only if 2 of them pass.</p></div>
+  <div><h3>How to read it</h3><p><span class="tag ok">Held</span> passed the registered lines; <span class="tag part">Partly held</span> some items or seeds passed, some did not; <span class="tag no">Did not hold</span> did not pass; <span class="tag wait">Unfinished</span> registered but not run to the end. Things noticed only afterwards are marked “a lead only” in the records.</p></div>
+</div>
+
+<h2><span class="no">01</span>Archive</h2>
+<!--EXPERIMENTS-->
+<p class="small dim">The full records are in Chinese.</p>
+
+<h2><span class="no">02</span>Versions</h2>
+<ol class="timeline">
+  <li><h3><span class="code">v0.3.0</span>Jumping, a code layer, body presets, 3D characters</h3><p>The live model is now seed 1 of experiment 029: it can jump from standing and take off from one foot while running. Route, takeoff timing and standing are handled by code. Body presets and VRM characters were added.</p>
+    <dl><dt>The cost</dt><dd>As registered, experiment 029 failed on walking and running: in running scenarios there is more foot sliding and more acceleration peaks than with the walk-and-run-only model. At 2.6–2.9 m/s it barely leaves the ground, and code skips that range (experiment 030 tried to fix it and could not).</dd></dl></li>
+  <li><h3><span class="code">v0.2.0</span>Backward and sideways</h3><p>The live model became seed 1 of experiment 002: smoothing the future route during training cut sidestep foot sliding by more than half.</p></li>
+  <li><h3><span class="code">v0.1.0</span>Walking and running</h3><p>The first public version: walks and runs forward, turns and stops. The nearly fifty training runs before it are in the <a href="training.html">early training log</a>, and the evaluation numbers in <a href="eval.html">the 0.1–0.2 evaluation</a>.</p></li>
+</ol>
+
+<h2><span class="no">03</span>Not finished</h2>
+<ul>
+<li><b>025, code gives the pelvis height route during a jump; 026, code gives key poses and the model fills in between</b>: both registered; the first training run of 025 hit a GPU error, and both were set aside.</li>
+<li><b>Flight in fast running</b>: needs more fast-running mocap under an acceptable licence; more tuning of training will not fill it (experiment 030).</li>
+<li><b>Jumping up onto something</b>: no jump in the data lands higher than it took off.</li>
+</ul>

@@ -12,15 +12,18 @@ If you are an AI agent helping a user understand or reproduce this project, read
 ## Pages for human readers
 
 - [Home page and live demo](https://h--d.com/en/)
-- [How it works](https://h--d.com/en/how.html): inputs and outputs, network architecture, training method, foot locking and the stand lock
-- [Training](https://h--d.com/en/training.html): every experiment in chronological order, with the problem, the guess, the change and the result; the wrong guesses; the unsolved problems
-- [Evaluation](https://h--d.com/en/eval.html): the evaluation suite, comparison with real data, the cost of making the model smaller, the limits of the numbers
-- [Data](https://h--d.com/en/data.html): the CMU motion capture database and 100STYLE, the steps for selection and skeleton unification, licenses and acknowledgements
+- [Experiments](https://h--d.com/en/experiments.html): archive of every experiment (001–030): question, change, result, whether it went live; version history
+- [How it works](https://h--d.com/en/how.html): inputs and outputs (179-dim input since 0.3), network architecture, training method, the code layer (position, jump timing, standing), foot locking
+- [Character](https://h--d.com/en/character.html): body presets, turning joint positions into VRM bone rotations, how the character was made
+- [Early training log](https://h--d.com/en/training.html): for 0.1–0.2, every experiment in chronological order, with the problem, the guess, the change and the result; the wrong guesses; the unsolved problems
+- [Early evaluation](https://h--d.com/en/eval.html): the 0.1–0.2 evaluation suite, comparison with real data, the cost of making the model smaller, the limits of the numbers
+- [Data](https://h--d.com/en/data.html): the CMU motion capture database, 100STYLE and ACCAD (jumps), the steps for selection and skeleton unification, licenses and acknowledgements
 - [Reproduce](https://h--d.com/en/reproduce.html): prompts you can paste straight to an AI agent
+- [About](https://h--d.com/en/about.html): manifesto, versions, all licences and credits
 
 ## Notes
 
 - The source code is at https://github.com/kk8o/h--d (MIT license; discussion at https://github.com/kk8o/h--d/issues ; training code in motion/, the website in site/ and deploy/). The raw datasets and the processed training data are not in the repository; please get the raw data from the official sources of the CMU motion capture database and 100STYLE, and comply with their licenses.
 - Most numbers on the site come from a single random seed; the pages mark which ones were verified with multiple seeds.
-- The body of the reproduction guide (reproduce.md) describes the first version, which only walks and runs forward; backward and sideways movement is in its section 10, and the pre-registered experiment documents (in Chinese) are at https://github.com/kk8o/h--d/tree/main/motion/experiments .
+- The body of the reproduction guide (reproduce.md) describes the first version, which only walks and runs forward; backward and sideways movement is in its section 10; the 0.3 jumps and code layer are not in it yet. The pre-registered experiment documents (in Chinese) are at https://github.com/kk8o/h--d/tree/main/motion/experiments .
 - This is an experiment in progress, and its conclusions may be overturned by later experiments.

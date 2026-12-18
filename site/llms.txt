@@ -14,15 +14,18 @@ English version: https://h--d.com/en/llms.txt
 ## 给人读的页面
 
 - [首页与实时演示](https://h--d.com/)
-- [原理](https://h--d.com/how.html): 输入输出、网络结构、训练方法、钉脚与站定锁
-- [训练过程](https://h--d.com/training.html): 按时间顺序的每次实验，问题、猜想、改动、结果；猜错的地方；未解决的问题
-- [评测](https://h--d.com/eval.html): 评测套件、与真实数据的对比、模型压小的代价、数字的局限
-- [数据](https://h--d.com/data.html): CMU 动捕库与 100STYLE，筛选与统一骨架的步骤，许可与致谢
+- [实验](https://h--d.com/experiments.html): 全部实验（001–030）的档案：问题、改动、结果、是否上线；版本记录
+- [原理](https://h--d.com/how.html): 输入输出（0.3 起 179 维输入）、网络结构、训练方法、程序层（位置、起跳时机、站稳）、钉脚
+- [角色](https://h--d.com/character.html): 体态预设、关节位置换成 VRM 骨头旋转、角色制作流程
+- [早期训练记录](https://h--d.com/training.html): 0.1–0.2 按时间顺序的每次实验，问题、猜想、改动、结果；猜错的地方；未解决的问题
+- [早期评测](https://h--d.com/eval.html): 0.1–0.2 的评测套件、与真实数据的对比、模型压小的代价、数字的局限
+- [数据](https://h--d.com/data.html): CMU 动捕库、100STYLE 与 ACCAD（跳），筛选与统一骨架的步骤，许可与致谢
 - [复现](https://h--d.com/reproduce.html): 可以直接粘贴给 AI 助手的提示词
+- [关于](https://h--d.com/about.html): 宣言、版本、全部许可与致谢
 
 ## 注意
 
 - 源码在 https://github.com/kk8o/h--d （MIT 许可证；讨论在 https://github.com/kk8o/h--d/issues ；训练代码在 motion/，网站在 site/ 和 deploy/）。原始数据集和处理后的训练数据不在仓库里；原始数据请从 CMU 动捕库和 100STYLE 的官方来源获取，并遵守它们的许可。
 - 站点上的数字多数来自单个随机种子，页面里标明了哪些做过多种子验证。
-- 复现说明（reproduce.md）的主体描述的是只会向前走和跑的第一版；后退和侧移的做法在它的第 10 节，预先登记的实验文档在 https://github.com/kk8o/h--d/tree/main/motion/experiments 。
+- 复现说明（reproduce.md）的主体描述的是只会向前走和跑的第一版；后退和侧移的做法在它的第 10 节；0.3 的跳和程序层还没写进去。预先登记的实验文档在 https://github.com/kk8o/h--d/tree/main/motion/experiments 。
 - 这是进行中的实验，结论可能被后续实验推翻。

@@ -1,54 +1,69 @@
-<!-- h--d | A public learning project: a small neural network trained on three hours of motion capture data to walk, run, step backward and sidestep, running live in the browser. Here you'll find the demo, how it works, the full training process, the evaluation numbers, and instructions for having your AI assistant redo it. | index -->
-<p class="eyebrow">Between two states. · A learning project in progress</p>
-<h1>Teaching a small neural network to walk</h1>
-<p class="lede">The stick figure below has no pre-recorded animation. Every frame is computed on the spot, in your browser, by a 3.6 MB neural network: you say which way to go and how fast, and it decides where all 22 joints of the body will be the next moment.</p>
+<!-- h--d | An open learning project: a 3.6 MB neural network trained on a few hours of real motion capture, generating walking, running, backward and sideways steps and jumps live in the browser, with optional 3D characters. The demo, how it works, every experiment including the failures, and how to reproduce it. | index -->
+<section class="hero">
+  <div>
+    <p class="eyebrow">Between two states. · A learning project · v__VERSION__</p>
+    <h1>Teaching a small neural network to walk, run<span class="dash">--</span>and jump</h1>
+    <p class="lede">The figure on the right has no pre-recorded animation. Every frame is computed on the spot, in your browser, by a 3.6 MB network: you say where to go, how fast and whether to jump, and it decides where all 22 joints go next.</p>
+    <div class="cta"><a class="btn" href="__PLAY__">Full screen →</a><a class="btn ghost" href="__PLAY__&amp;char=dafeiyu">Try a 3D character</a><a class="btn ghost" href="experiments.html">All experiments</a></div>
+  </div>
+  <div class="demo dots">
+    <iframe src="../play.html?embed&amp;lang=en" title="Live demo: control the figure's walking, running and jumping with the keyboard or buttons" loading="lazy"></iframe>
+    <div class="bar"><span>Click the picture first. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · hold <kbd>Shift</kbd> to run · <kbd>Space</kbd> jump · drag to turn the view</span></div>
+  </div>
+</section>
 
-<div class="demo">
-  <iframe src="../play.html?embed&lang=en" title="Live demo: control the stick figure's walking and running with the keyboard or buttons" loading="lazy"></iframe>
-  <div class="bar"><span>Click the view first, then press <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, hold <kbd>Shift</kbd> to run, <kbd>Space</kbd> to go forward automatically, <kbd>F</kbd> to lock the facing so it can step backward and sideways. Drag to rotate the view.</span><span><a href="../play.html?lang=en">Open full screen →</a> · <a href="../clips.html?lang=en">Watch fixed clips →</a></span></div>
+<div class="release">
+  <div class="v">v__VERSION__</div>
+  <ul>
+    <li>It jumps: from standing, and over obstacles while running</li>
+    <li>Position, timing and standing go to code; the model does the body</li>
+    <li>Body presets: man, woman, older person, child, no retraining</li>
+    <li>3D characters: the skeleton drives a VRM, hair and skirt swing</li>
+    <li>A character made from one picture, with the full process</li>
+    <li>An experiment archive: 23 experiments, successes and failures</li>
+  </ul>
 </div>
 
 <div class="stats">
   <div class="stat"><div class="v">3.6 MB</div><div class="l">model size, 3.59 million parameters</div></div>
-  <div class="stat"><div class="v">3 hours</div><div class="l">of motion capture data from real people, used for training</div></div>
-  <div class="stat"><div class="v">1</div><div class="l">laptop GPU, about two hours per training run</div></div>
-  <div class="stat"><div class="v">3–9 ms</div><div class="l">to compute one frame in the browser, with no libraries</div></div>
+  <div class="stat"><div class="v">~3 hours</div><div class="l">of walking and running mocap, plus 52 jumps</div></div>
+  <div class="stat"><div class="v">1</div><div class="l">laptop GPU, about two hours per model</div></div>
+  <div class="stat"><div class="v">3–9 ms</div><div class="l">per frame in the browser, no ML library</div></div>
 </div>
 
-<h2><span class="no">01</span>What this is, and what it isn't</h2>
-<p>This is a learning project started from scratch, made by one person and an AI coding assistant working together. The goal is modest: to understand what is actually hard about “getting a neural network to learn to walk”, and to write the process down as it happened.</p>
-<p>It is not a paper and claims no new method; the network architecture is the kind that has been around for thirty years. It is not a product either. It is a lab record with all the numbers and all the detours, written for people who want to understand the same thing.</p>
-<p>It is still far from finished. The feet slide when it runs sideways, it cannot move diagonally, at very slow walking speeds the arms barely swing and the little swing there is falls out of step with the legs, and when standing it needs a rule to keep it from drifting away. All of this is written up on these pages.</p>
+<h2><span class="no">01</span>Three layers: the model only does the body</h2>
+<p>The biggest change in this version is not a bigger model but a clearer division of work. Anything with a “right answer”, such as where the character is, when to take off, how to stand steady after stopping, goes to code. Only “how should the body move to look natural” is left for the network to learn.</p>
+<div class="layers">
+  <div><h3>Control</h3><p class="who">code</p><ul><li>Turns key presses into a route and a speed</li><li>Waits for the right step before a jump</li><li>Pins feet on contact; after stopping, straightens a leg and lays the feet flat</li></ul></div>
+  <div class="model"><h3>Body</h3><p class="who">neural network (GRU 2 × 512)</p><ul><li>Reads the route and its own pose a moment ago</li><li>Writes where the 22 joints are next frame</li><li>No switching between clips for walk, run, turn, start, stop, jump</li></ul></div>
+  <div><h3>Look</h3><p class="who">code</p><ul><li>Body presets: height, proportions, walking style</li><li>3D characters: joint positions become bone rotations</li><li>Changing the look needs no retraining</li></ul></div>
+</div>
+<p><a href="how.html">How it works →</a></p>
 
 <h2><span class="no">02</span>Where to start</h2>
 <div class="cards">
-<a class="card" href="how.html"><p class="k">How it works</p><h3>How it gets walking</h3><p>What goes in, what comes out, what the network looks like, and why it has to “practice feeding on its own output”. One diagram and a few tables.</p></a>
-<a class="card" href="training.html"><p class="k">Training</p><h3>What was tried along the way</h3><p>Close to fifty training runs, in order: what problem showed up, what the guess was, what was changed, what the numbers became. Including experiments that didn't help and guesses that were wrong.</p></a>
-<a class="card" href="eval.html"><p class="k">Evaluation</p><h3>How it was measured, and what came out</h3><p>The same commands, the same yardstick, compared against data from real people. What exactly is lost when the model is made smaller. The limits of these numbers.</p></a>
-<a class="card" href="data.html"><p class="k">Data</p><h3>Three hours of real people moving</h3><p>Two public datasets, how they were filtered, and how they were mapped onto the same skeleton. The data decides what it can't do.</p></a>
-<a class="card" href="reproduce.html"><p class="k">Reproduce / for AI</p><h3>Have your AI assistant redo it</h3><p>Prompts you can paste directly, and a full spec written for an AI to read. The source code is on GitHub too.</p></a>
-<a class="card" href="../play.html?lang=en"><p class="k">Try it</p><h3>Full-screen control</h3><p>Walk, run, step backward, sidestep, plus a few knobs: speed, forward lean, arm swing, cadence. Try turning the cadence all the way down.</p></a>
+<a class="card" href="__PLAY__"><p class="k">Try it</p><h3>Full-screen control</h3><p>Walk, run, back up, sidestep, standing jump, running jump. Change the body, or put on a VRM character.</p></a>
+<a class="card" href="experiments.html"><p class="k">Experiments</p><h3>An archive of 23 experiments</h3><p>One change at a time, pass lines registered before training. More failed than succeeded; all are kept.</p></a>
+<a class="card" href="how.html"><p class="k">How it works</p><h3>How it gets moving</h3><p>Inputs and outputs, the network, why it has to practise “feeding on its own output”, and what the code layer does.</p></a>
+<a class="card" href="character.html"><p class="k">Character</p><h3>From skeleton to VRM</h3><p>How 22 points drive a character with hair and a skirt, and how to make one yourself.</p></a>
+<a class="card" href="data.html"><p class="k">Data</p><h3>Where the motion comes from</h3><p>Three public datasets, how they were filtered and unified. The data decides what it cannot do.</p></a>
+<a class="card" href="reproduce.html"><p class="k">Reproduce</p><h3>Have your AI agent build it again</h3><p>Prompts you can paste, and a full spec written for an AI to read.</p></a>
 </div>
 
-<h2><span class="no">03</span>Three things learned</h2>
-<h3>When one command can be carried out in several ways, the network averages them, and an averaged motion is not a motion</h3>
-<p>The same 1.5 m/s can be a fast walk or a slow jog; the same slow walking speed can be long strides or shuffling steps. The data has both, the network can't be right about both, so it outputs something in between that looks like neither. The fix is the same every time: turn “which one is it” into an explicit input. This happened three times in this project, and each time it was first investigated as some other problem before being recognized. <a href="how.html">→ How it works 05</a></p>
-<h3>Predicting one step accurately does not mean it can keep walking by itself</h3>
-<p>If you only train it to “predict the next frame while looking at the correct answer”, the error can be very low, but as soon as it has to continue from its own output, it falls apart within seconds. It has to practice facing its own imperfections during training. <a href="how.html">→ How it works 06</a></p>
-<h3>When results differ from run to run, don't blame the training first</h3>
-<p>Train three times with the same settings and the body's forward lean can differ by 7 degrees. The cause is not the training, it is the data: real people differ from each other by that much, and the network doesn't know whom it should resemble. <a href="training.html">→ Training 03</a></p>
+<h2><span class="no">03</span>A few things learned</h2>
+<h3>When one command can be done several ways, the network averages them, and an average motion is not a motion</h3>
+<p>At 1.5 m/s you can walk fast or jog slowly. The data has both, so the network outputs an in-between that looks like neither. The fix was the same every time: turn “which one” into an explicit input. <a href="how.html#average">→ How it works</a></p>
+<h3>Don't make the network learn what has a right answer</h3>
+<p>Let the network decide where the character is and it slowly drifts; let it decide when to take off and a few times in ten it jumps off the wrong foot. Handed to code, both became exact, and the network only has to make the body look natural. <a href="experiments.html">→ Experiments 022, 023, 029</a></p>
+<h3>Where data is thin, no amount of training fills the gap</h3>
+<p>At 2.6–2.9 m/s it barely leaves the ground. More training and reweighting were both tried, with no effect: there are only about 54 seconds of real running at those speeds. Code now skips that speed range, and the page says so. <a href="experiments.html">→ Experiment 030</a></p>
 
-<h2><span class="no">04</span>Questions still open</h2>
+<h2><span class="no">04</span>Open problems</h2>
 <ul>
-<li>The feet still slide when running sideways. Forward running is close to real people in this version, but it differs by a factor of two between seeds, and the reason is unclear.</li>
-<li>At very slow walking speeds (0.6 m/s and below) the arms barely swing, and the little swing there is does not line up with the legs, in two seeds out of three.</li>
-<li>What happens when it is pushed. It was tried once with no visible change, but that test did not tell the model about the push.</li>
-<li>Whether it can learn the rhythm of walking by itself, without being told the beat.</li>
-<li>When the model is squeezed under 1 MB, only one of two things can be kept: the detail of slow walking, or standing steadily.</li>
-<li>What “one step” looks like in this network's internal state.</li>
+<li>At 2.6–2.9 m/s it is almost never airborne (real people: about 39% of frames); this needs more fast-running mocap under an acceptable licence.</li>
+<li>After adding jumps, running has more foot sliding and jerkier motion than the walk-and-run-only model (experiment 029 failed this check as registered).</li>
+<li>No jumping up onto something yet: there is no such data.</li>
+<li>Feet slide when running sideways; it cannot walk diagonally.</li>
+<li>After stopping, a leg sometimes stays bent by more than 20°.</li>
 </ul>
-<p><a href="training.html#open">All unsolved problems →</a></p>
-<p>If you have an idea, got a result from trying something, or think something here is wrong, say so in <a href="https://github.com/kk8o/h--d/issues">GitHub Issues</a>. The source code is at <a href="https://github.com/kk8o/h--d">github.com/kk8o/h--d</a>, under the MIT license.</p>
-
-<h2><span class="no">05</span>Credits</h2>
-<p class="dim">The training data comes from the CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu, created with funding from NSF EIA-0196217) and The 100STYLE Dataset (Ian Mason; Mason, Starke, Komura 2022; CC BY 4.0). See the <a href="data.html#credit">data page</a> for details.</p>
+<p>Ideas, or think something here is wrong? Say so in <a href="https://github.com/kk8o/h--d/issues">GitHub Issues</a>. The source is at <a href="https://github.com/kk8o/h--d">github.com/kk8o/h--d</a>, MIT licence. The pages were written in Chinese first; these are translations.</p>

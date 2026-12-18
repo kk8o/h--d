@@ -1,6 +1,6 @@
-<!-- h--d · How it works | The inputs, outputs, network structure and training method of this motion model: a recurrent neural network that predicts the next full-body pose every 1/30 of a second, then uses its own output as the next step's input. | how -->
+<!-- How it works | The inputs, outputs, network structure and training method of this motion model: a recurrent neural network that predicts the next full-body pose every 1/30 of a second, then uses its own output as the next step's input. | how -->
 <p class="eyebrow">How it works</p>
-<h1>How it gets walking</h1>
+<h1>How it gets moving</h1>
 <p class="lede">Every 1/30 of a second, a small neural network reads “where to go” and “what the body looks like now”, and writes “what the body looks like in the next frame”. Then it takes the frame it just wrote as the input for the next step, and so on in a loop. There are no animation clips, no state machine and no physics engine.</p>
 
 <figure class="diagram wide" aria-label="Data flow for each step of the model">
@@ -10,7 +10,7 @@
   <text x="24" y="44">Your command</text>
   <text class="d" x="24" y="66">Path: past 0.5 s + next 1 s</text>
   <text class="d" x="24" y="84">Walk / run</text>
-  <text class="d" x="24" y="102">Posture: lean, arms · cadence</text>
+  <text class="d" x="24" y="102">Posture: lean, arms · cadence · jump</text>
   <text x="24" y="174">The body right now</text>
   <text class="d" x="24" y="196">22 joints: pos + vel · phase</text>
   <text x="352" y="100">Recurrent network</text>
@@ -28,7 +28,7 @@
   <g stroke="#a0a0a0" fill="none" marker-end="url(#ar)"><path d="M240,72 L330,100"/><path d="M240,182 L330,146"/><path d="M500,120 L590,120"/><path d="M720,214 L720,244"/>
   <path d="M640,214 L640,232 L290,232 L290,196 L240,196" stroke-dasharray="none"/></g>
   <text class="d" x="300" y="224">Pose feeds back: next step uses its own output</text>
-  <text class="d" x="24" y="240">174 numbers in total</text>
+  <text class="d" x="24" y="240">179 numbers in total</text>
 </svg>
 </figure>
 
@@ -36,7 +36,7 @@
 <p>This is a <strong>kinematic</strong> model: it states directly where each joint will be in the next frame, and does not compute forces, mass or collisions. The upside is simplicity. It trains in two hours on one laptop GPU, and each step takes only a few milliseconds in the browser. The cost is that it knows no physics: the feet can slide on the ground, the body can take poses a real person cannot, and it cannot be pushed over. All of these costs show up later on.</p>
 <p>It is also not “playing back animation”. The training data is three hours of motion capture of real people, but at run time not a single frame of the original data is in the browser, only the network's weights.</p>
 
-<h2><span class="no">02</span>Input: 174 numbers</h2>
+<h2><span class="no">02</span>Input: 179 numbers</h2>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Parts of the input"><table>
 <thead><tr><th>Part</th><th class="num">Count</th><th>Contents</th><th>Why it is needed</th></tr></thead>
 <tbody>
@@ -45,6 +45,8 @@
 <tr><th>Walk / run</th><td class="num">1</td><td>0 is walk, 1 is run</td><td rowspan="3">These three cannot be guessed from speed alone; see below</td></tr>
 <tr><th>Posture</th><td class="num">2</td><td>How far the torso leans forward, how wide the arms swing</td></tr>
 <tr><th>Cadence</th><td class="num">1</td><td>Steps per second</td></tr>
+<tr><th>Lead foot</th><td class="num">1</td><td>When starting off: +1 left, −1 right, otherwise 0</td><td>Before the first step the weight shifts onto the standing foot; code picks the foot from the step rhythm and tells the model (experiments 015–019)</td></tr>
+<tr><th>Jump</th><td class="num">4</td><td>Progress through the prep, flight and landing (0–1 each), plus how long this jump is in the air</td><td>When to take off and how high is set by code; the model only decides how the body crouches, tucks and lands (experiments 020, 024, 029)</td></tr>
 <tr><th>Phase</th><td class="num">2</td><td>Where in the step cycle it is, written as a sine and a cosine</td><td>Gives the network a steady beat, so the two legs do not slowly drift out of sync</td></tr>
 </tbody></table></div>
 <p>All positions are converted into coordinates where the body is the origin and the body's heading is straight ahead. That way walking east and walking north look like the same thing to the network, and it does not have to learn the same data twice.</p>
@@ -62,13 +64,13 @@
 </tbody></table></div>
 
 <h2><span class="no">04</span>The network itself is ordinary</h2>
-<pre>Input 174 → dense 512 + ELU
+<pre>Input 179 → dense 512 + ELU
           → GRU 512 (layer 1) → GRU 512 (layer 2)
           → append the 2 phase numbers → dense 512 + ELU → dense 164 → output</pre>
 <p>A GRU is a recurrent network with memory: at each step, besides looking at the current input, it carries its own “internal state” on to the next step. The phase is fed in a second time at the end because experiments showed it gets washed out on the way up from the bottom layer.</p>
 <p>There is nothing new in the structure. Almost everything that actually matters in this project is in “what to feed it” and “how to train it”.</p>
 
-<h2><span class="no">05</span>The most important lesson: when one command can be carried out in several ways, turn the choice into an input</h2>
+<h2 id="average"><span class="no">05</span>The most important lesson: when one command can be carried out in several ways, turn the choice into an input</h2>
 <p>The training goal is to make the output as close to the real data as possible. If the same input matches several different correct answers in the data, the network cannot get them all right, so it outputs their average. And the average of several motions is usually not a sensible motion.</p>
 <div class="table-wrap" tabindex="0" role="region" aria-label="The same kind of problem, three times"><table>
 <thead><tr><th>Symptom</th><th>Cause</th><th>Input added</th></tr></thead>
@@ -100,7 +102,20 @@
 <tr><th>Validation</th><td>6% of the clips take no part in training and are used only to test it</td></tr>
 </tbody></table></div>
 
-<h2><span class="no">07</span>Two patches after the output</h2>
+<h2 id="program"><span class="no">07</span>The code layer: don't make it learn what has a right answer</h2>
+<p>Up to 0.2, where the character was came from the model itself: each frame it output how far the body moved, and adding that up gave the position. The position slowly drifted, and after a command changed it took a while to follow. From 0.3, code owns all of this:</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="What the code layer does"><table>
+<thead><tr><th>Task</th><th>What code does</th><th>What the model still does</th></tr></thead>
+<tbody>
+<tr><th>Where the character is</th><td>Computes a route from the commanded speed and turning; the body centre follows it. When the command changes, the route is blended over 5 frames (experiments 022, 023)</td><td>How the body steps and sways along the route</td></tr>
+<tr><th>Standing jump</th><td>After the key press, 0.4 s of prep, then “flight progress” over the flight time</td><td>Crouch, push off, tuck, cushion the landing</td></tr>
+<tr><th>Running jump</th><td>Does not jump at once: from the cadence of the last few steps it works out which frame the right push-off foot lands on and waits for it (in real data, takeoff always falls in a narrow part of the step cycle). Jump height becomes flight time: rising h metres takes √(8h/g) seconds</td><td>One-foot push-off, tucking the legs over the obstacle, two-foot landing</td></tr>
+<tr><th>Which foot goes first</th><td>Decided from the step rhythm while standing, then given to the model</td><td>Shift the weight first, then lift the foot</td></tr>
+<tr><th>The fast-run gap</th><td>At 2.6–2.9 m/s the model barely leaves the ground (experiments 029, 030); code skips that speed range</td><td>—</td></tr>
+</tbody></table></div>
+<p>The split follows one rule: <strong>things with a definite, computable answer, like position and timing, go to code; “does it look human”, which can only be learned from data, goes to the model.</strong> Give the first kind to a network and it learns it imprecisely; give the second kind to rules and it comes out stiff.</p>
+
+<h2><span class="no">08</span>Patches after the output</h2>
 <h3>Foot locking</h3>
 <p>A kinematic model does not know the ground has friction. The feet the network outputs still slide more than ten centimeters per second while “in contact”, which looks like walking on ice. I tried adding a penalty during training, and it did not help (see <a href="training.html">Training log</a>). In the end it is fixed after the output:</p>
 <ol>
@@ -108,13 +123,16 @@
 <li>Once the foot is locked, the knee's position is recomputed with geometry (given the hip, the foot and the two leg segment lengths, the knee's position is determined).</li>
 <li>If the leg cannot reach the locked position even when fully straight, the whole body is lowered a little, by at most 3 cm.</li>
 </ol>
+<h3>Standing still</h3>
+<p>Half a second after it stops, code slowly pulls the body back to a standard standing pose and adds breathing and a slight sway. 0.3 adds two more things: after stopping, the model often left the knees bent by over 20°, so now the body is lifted until one leg is straight (knee about 10°), and if the other leg is still bent its hip alone is lifted; and while standing, the pinned feet ease flat instead of pointing toes down.</p>
 <figure data-chart="skate" class="wide"></figure>
 <h3>Stand lock</h3>
 <p>When the commanded speed is zero and both feet are in contact, the body's displacement is simply set to zero. This is a safety catch: early models would slowly drift away while standing. Most of that was later fixed in training (<a href="eval.html#stand">Evaluation</a> has the numbers), but the lock is still there.</p>
-<p class="note"><strong>Neither of these two steps is “learned”.</strong> They are rules that patch the gaps left by a model that knows no physics. The evaluation reports numbers before and after patching separately, so the rules' work is not credited to the model.</p>
+<p class="note"><strong>None of these steps is “learned”.</strong> They are rules that patch the gaps left by a model that knows no physics. The evaluation reports numbers before and after patching separately, so the rules' work is not credited to the model.</p>
 
-<h2><span class="no">08</span>Running in the browser</h2>
-<p>The network's forward pass is just a few “matrix times vector” operations plus a few element-wise functions, and needs no machine learning library. The runtime is a single JavaScript file of a little over two hundred lines with no dependencies, taking 3–9 milliseconds per step. Given the same input, it matches the Python code used for training frame by frame (within 2 millimeters over 20 seconds).</p>
+<h2><span class="no">09</span>Running in the browser</h2>
+<p>The network's forward pass is just a few “matrix times vector” operations plus a few element-wise functions, and needs no machine learning library. The network itself takes a little over two hundred lines of JavaScript with no dependencies, taking 3–9 milliseconds per step. Given the same input, it matches the Python code used for training frame by frame (within 2 millimeters over 20 seconds).</p>
 <p>The weights were originally 32-bit floats, 14.4 MB in total. Compressing each weight matrix row by row into 8-bit integers brings that to 3.6 MB, with no measurable change in any evaluation metric. Compressing further starts to cost something; see <a href="eval.html#size">Evaluation</a>.</p>
 
-<div class="next"><a href="./">← Home</a><a href="training.html">Training log: what was tried along the way →</a></div>
+<p>One layer further out is the look: body presets and 3D characters, see <a href="character.html">Character</a>.</p>
+<div class="next"><a href="experiments.html">← Experiments</a><a href="character.html">Character: from skeleton to VRM →</a></div>

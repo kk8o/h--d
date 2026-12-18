@@ -6,6 +6,6 @@
     const b = e.target.closest('button'); if (!b) return;
     for (const o of box.querySelectorAll('button')) o.setAttribute('aria-pressed', o === b);
     const t = b.dataset.tag;
-    for (const li of items) li.hidden = !!t && !li.dataset.tags.split(' ').includes(t);
+    for (const li of items) li.hidden = !!t && !li.dataset.tags.split('|').includes(t);
   });
 })();

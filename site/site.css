@@ -211,3 +211,4 @@ footer .brand { color: var(--fg); font-weight: 700; letter-spacing: 0.06em; }
 .shots .row p { margin: 0; padding: 0.4rem 0.7rem; background: var(--bg); color: var(--dim); font-size: 0.8125rem; }
 .shots .row p b { color: var(--faint); font-weight: 400; margin-right: 0.4em; }
 @media (max-width: 40rem) { .shots .row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+html[lang=en] .hero h1 { font-size: clamp(1.7rem, 1rem + 2.4vw, 2.6rem); }

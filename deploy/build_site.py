@@ -6,7 +6,7 @@
   · deploy/experiments.json 生成"实验"页的档案列表（替换 experiments.html 里的 <!--EXPERIMENTS-->）
   · 模型来自 motion/viewer/e029/s1（实验 029 种子 1，带标准站姿）
   · 3D 角色：three.js、three-vrm（MIT，带许可文件）和两个 VRM（pixiv 示例、自制大肥鱼）
-对外的文件里不出现项目名。英文版这一轮没有重写：site/en/ 保持原样，等中文版定稿再译。
+对外的文件里不出现项目名。英文版在 deploy/pages/en/，生成到 site/en/。
 """
 import glob, hashlib, html, json, os, re, shutil
 
@@ -66,74 +66,93 @@ play = read(os.path.join(ROOT, "deploy", "play.html"))
 for k, f in (("__V_RUNTIME__", "runtime.js"), ("__V_BODY__", "body.js"), ("__V_POSE2ROT__", "pose2rot.js"), ("__V_SHELL__", "shell3d.js")): play = play.replace(k, ver(js[f]))
 write(os.path.join(DST, "play.html"), play)
 
-# ---- 实验档案 ----
-EXP = json.load(open(os.path.join(ROOT, "deploy", "experiments.json"), encoding="utf-8"))
+# ---- 实验档案（中文 experiments.json，英文 experiments.en.json，结构相同） ----
 MD = {os.path.basename(p)[:3]: os.path.basename(p) for p in glob.glob(os.path.join(ROOT, "motion", "experiments", "*.md"))}
 CLS = {"成立": "ok", "不成立": "no", "部分成立": "part", "可行性通过": "part", "只报告": "", "未完成": "wait"}
-def exp_list():
+RES_EN = {"成立": "Held", "不成立": "Did not hold", "部分成立": "Partly held", "可行性通过": "Feasible", "只报告": "Report only", "未完成": "Unfinished"}
+def exp_list(lang):
+    EXP = json.load(open(os.path.join(ROOT, "deploy", "experiments.json" if lang == "zh" else "experiments.en.json"), encoding="utf-8"))
+    zh = lang == "zh"
+    T = (dict(all="全部", grp="按主题筛选", q="问题", c="改了什么", f="结果", o="用在哪", rec="完整记录 ↗", sep="、")
+         if zh else dict(all="All", grp="Filter by topic", q="Question", c="What changed", f="Result", o="Where it is used", rec="Full record (Chinese) ↗", sep=", "))
     tags = []
     for e in EXP:
         for t in e["tags"]:
             if t not in tags: tags.append(t)
-    out = ['<div class="filters" role="group" aria-label="按主题筛选"><button aria-pressed="true" data-tag="">全部</button>'
+    out = [f'<div class="filters" role="group" aria-label="{T["grp"]}"><button aria-pressed="true" data-tag="">{T["all"]}</button>'
            + "".join(f'<button aria-pressed="false" data-tag="{html.escape(t)}">{html.escape(t)}</button>' for t in tags) + "</div>", '<ol class="archive">']
     for e in reversed(EXP):
         no, md = e["no"], MD.get(e["no"])
-        link = f' <a href="{REPO}/blob/main/motion/experiments/{md}">完整记录 ↗</a>' if md else ""
-        rows = "".join(f"<dt>{k}</dt><dd>{html.escape(v)}</dd>" for k, v in (("问题", e["question"]), ("改了什么", e["change"]), ("结果", e["finding"]), ("用在哪", e["online"])) if v)
-        out.append(f'<li data-tags="{html.escape(" ".join(e["tags"]))}"><details><summary><span class="no">{no}</span><span class="t">{html.escape(e["title"])}</span>'
-                   f'<span class="tag {CLS.get(e["result"], "")}">{html.escape(e["result"])}</span><span class="d">{e["date"][5:]}</span></summary>'
-                   f'<dl>{rows}</dl><p class="small">{"、".join(e["tags"])}{link}</p></details></li>')
+        link = f' <a href="{REPO}/blob/main/motion/experiments/{md}">{T["rec"]}</a>' if md else ""
+        rows = "".join(f"<dt>{k}</dt><dd>{html.escape(v)}</dd>" for k, v in ((T["q"], e["question"]), (T["c"], e["change"]), (T["f"], e["finding"]), (T["o"], e["online"])) if v)
+        res = e["result"] if zh else RES_EN.get(e["result"], e["result"])
+        out.append(f'<li data-tags="{html.escape("|".join(e["tags"]))}"><details><summary><span class="no">{no}</span><span class="t">{html.escape(e["title"])}</span>'
+                   f'<span class="tag {CLS.get(e["result"], "")}">{html.escape(res)}</span><span class="d">{e["date"][5:]}</span></summary>'
+                   f'<dl>{rows}</dl><p class="small">{T["sep"].join(e["tags"])}{link}</p></details></li>')
     out.append("</ol>")
     n = {k: sum(1 for e in EXP if e["result"] == k) for k in CLS}
-    summary = f'<p class="small dim">共 {len(EXP)} 条：成立 {n["成立"]}、部分成立 {n["部分成立"]}、不成立 {n["不成立"]}、未完成 {n["未完成"]}。003–009 是一条偏离主线的探索（被推一把的反应），不在这里。</p>'
+    summary = (f'<p class="small dim">共 {len(EXP)} 条：成立 {n["成立"]}、部分成立 {n["部分成立"]}、不成立 {n["不成立"]}、未完成 {n["未完成"]}。003–009 是一条偏离主线的探索（被推一把的反应），不在这里。</p>' if zh else
+               f'<p class="small dim">{len(EXP)} entries: {n["成立"]} held, {n["部分成立"]} partly held, {n["不成立"]} did not hold, {n["未完成"]} unfinished. 003–009 were a side exploration (reacting to a push) and are not listed.</p>')
     return summary + "\n" + "\n".join(out)
 
-# ---- 各页：套页头页脚 ----
-NAV = [("index", "首页", "./"), ("play", "试一试", "play.html"), ("experiments", "实验", "experiments.html"), ("how", "原理", "how.html"),
-       ("character", "角色", "character.html"), ("data", "数据", "data.html"), ("reproduce", "复现", "reproduce.html"), ("about", "关于", "about.html")]
+# ---- 各页：套页头页脚。deploy/pages/*.html → site/，deploy/pages/en/*.html → site/en/（样式、脚本、模型共用） ----
 ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E"
 fv = lambda f: h(open(os.path.join(DST, f), "rb").read())
+LANGS = {
+    "zh": dict(html="zh-CN", sub="", up="", nav=["首页", "试一试", "实验", "原理", "角色", "数据", "复现", "关于"], play="play.html", navlabel="主导航",
+               other="EN", other_lang="en", skip="跳到正文", home="h--d 首页",
+               foot=f'一个公开的学习项目 · v{VERSION}（{VDATE}） · <a href="about.html#licenses">数据与许可</a> · <a href="{REPO}">源码</a> · <a href="{REPO}/issues">讨论</a> · <a href="llms.txt">llms.txt</a>'),
+    "en": dict(html="en", sub="en", up="../", nav=["Home", "Try it", "Experiments", "How it works", "Character", "Data", "Reproduce", "About"], play="../play.html?lang=en", navlabel="Main",
+               other="中文", other_lang="zh-CN", skip="Skip to content", home="h--d home",
+               foot=f'An open learning project · v{VERSION} ({VDATE}) · <a href="about.html#licenses">Data and licenses</a> · <a href="{REPO}">Source</a> · <a href="{REPO}/issues">Discuss</a> · <a href="llms.txt">llms.txt</a>'),
+}
+KEYS = [("index", "./"), ("play", None), ("experiments", "experiments.html"), ("how", "how.html"), ("character", "character.html"), ("data", "data.html"), ("reproduce", "reproduce.html"), ("about", "about.html")]
 PAGES = os.path.join(ROOT, "deploy", "pages")
-for f in sorted(os.listdir(PAGES)):
-    if f.endswith((".txt", ".md")): shutil.copyfile(os.path.join(PAGES, f), os.path.join(DST, f))
-    if not f.endswith(".html"): continue
-    src = read(os.path.join(PAGES, f))
-    head, body = src.split("-->", 1); title, desc, key = [x.strip() for x in head.replace("<!--", "").split("|")]
-    body = body.replace("<!--EXPERIMENTS-->", exp_list() if f == "experiments.html" else "").replace("__VERSION__", VERSION)
-    cur = ' aria-current="page"'
-    nav = "".join(f'<li><a href="{u}"{cur if k == key else ""}>{t}</a></li>' for k, t, u in NAV)
-    page = "" if f == "index.html" else f
-    full_title = title if f == "index.html" else f"{title} · h--d"
-    out = f"""<!doctype html>
-<html lang="zh-CN">
+for lang, L in LANGS.items():
+    src_dir, out_dir, up = os.path.join(PAGES, L["sub"]), os.path.join(DST, L["sub"]), L["up"]
+    for f in sorted(os.listdir(src_dir)):
+        if f.endswith((".txt", ".md")): shutil.copyfile(os.path.join(src_dir, f), os.path.join(out_dir, f))
+        if not f.endswith(".html"): continue
+        src = read(os.path.join(src_dir, f))
+        head, body = src.split("-->", 1); title, desc, key = [x.strip() for x in head.replace("<!--", "").split("|")]
+        body = body.replace("<!--EXPERIMENTS-->", exp_list(lang) if f == "experiments.html" else "").replace("__VERSION__", VERSION).replace("__PLAY__", L["play"]).replace("__UP__", up)
+        cur = ' aria-current="page"'
+        nav = "".join(f'<li><a href="{u if u else L["play"]}"{cur if k == key else ""}>{t}</a></li>' for (k, u), t in zip(KEYS, L["nav"]))
+        page = "" if f == "index.html" else f
+        url = {"zh": SITE + page, "en": SITE + "en/" + page}
+        other = ("en/" if lang == "zh" else "../") + page or ("en/" if lang == "zh" else "../")
+        full_title = title if f == "index.html" else f"{title} · h--d"
+        out = f"""<!doctype html>
+<html lang="{L['html']}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{full_title}</title>
 <meta name="description" content="{desc}">
-<link rel="canonical" href="{SITE + page}">
+<link rel="canonical" href="{url[lang]}">
+<link rel="alternate" hreflang="zh-CN" href="{url['zh']}">
+<link rel="alternate" hreflang="en" href="{url['en']}">
 <link rel="icon" href="{ICON}">
-<link rel="stylesheet" href="site.css?v={fv('site.css')}">
+<link rel="stylesheet" href="{up}site.css?v={fv('site.css')}">
 </head>
 <body>
-<a class="skip" href="#main">跳到正文</a>
+<a class="skip" href="#main">{L['skip']}</a>
 <header class="site-header"><div class="in">
-  <a class="brand" href="./" aria-label="h--d 首页">h--d</a><span class="ver">v{VERSION}</span>
-  <nav aria-label="主导航"><ul>{nav}<li><a href="{REPO}" rel="noopener">GitHub ↗</a></li></ul></nav>
+  <a class="brand" href="./" aria-label="{L['home']}">h--d</a><span class="ver">v{VERSION}</span>
+  <nav aria-label="{L['navlabel']}"><ul>{nav}<li><a href="{REPO}" rel="noopener">GitHub ↗</a></li><li><a class="lang" href="{other}" lang="{L['other_lang']}" hreflang="{L['other_lang']}">{L['other']}</a></li></ul></nav>
 </div></header>
 <main id="main" class="page-{key}">{body.strip()}
 </main>
 <footer><div class="in">
   <div><span class="brand">h--d</span> © 2026 / Always unfinished_</div>
-  <div>一个公开的学习项目 · v{VERSION}（{VDATE}） · <a href="about.html#licenses">数据与许可</a> · <a href="{REPO}">源码</a> · <a href="{REPO}/issues">讨论</a> · <a href="llms.txt">llms.txt</a></div>
+  <div>{L['foot']}</div>
 </div></footer>
-<script src="charts.js?v={fv('charts.js')}" defer></script>
-<script src="site.js?v={fv('site.js')}" defer></script>
+<script src="{up}charts.js?v={fv('charts.js')}" defer></script>
+<script src="{up}site.js?v={fv('site.js')}" defer></script>
 </body>
 </html>
 """
-    write(os.path.join(DST, f), out)
+        write(os.path.join(out_dir, f), out)
 
 # ---- 检查：自己写的文本里不出现项目名。lib/ 和 assets/ 是第三方库和角色文件（VRM 规范里"人形骨架"的英文词与之相同），不查；
 # shell3d.js 里这个词只允许作为 three-vrm 的接口名出现 ----
@@ -141,7 +160,7 @@ bad = []
 for d, _, fs in os.walk(DST):
     for f in fs:
         p = os.path.join(d, f); rel = os.path.relpath(p, DST).replace("\\", "/")
-        if rel.startswith(("lib/", "assets/", "en/")) or not f.endswith((".html", ".js", ".json", ".md", ".txt", ".css")): continue
+        if rel.startswith(("lib/", "assets/")) or not f.endswith((".html", ".js", ".json", ".md", ".txt", ".css")): continue
         s = read(p)
         if rel == "shell3d.js": s = s.replace("vrm.h" + "umanoid", "")
         if "umanoid" in s: bad.append(rel)

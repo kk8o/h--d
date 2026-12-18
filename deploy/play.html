@@ -39,6 +39,7 @@
   #panel .note { color: var(--faint); font-size: 11px; margin-top: 6px; }
   #shellrow { display: flex; flex-direction: column; gap: 4px; }
   #help { position: fixed; left: 16px; bottom: 12px; right: 16px; color: var(--dim); z-index: 1; }
+  @media (max-width: 1100px) { #credit { bottom: 58px !important; } }
   #credit { position: fixed; right: 12px; bottom: 34px; max-width: min(60vw, 560px); text-align: right; font-size: 11px; color: #8a8a8a; z-index: 1; }
   kbd { border: 1px solid #404040; padding: 0 5px; color: var(--fg); }
   #touch { position: fixed; left: 0; right: 0; bottom: 44px; display: none; justify-content: center; gap: 6px; z-index: 2; }
@@ -138,6 +139,35 @@
   角色和程序库的许可见 <a href="about.html#licenses">关于 · 许可</a>。</p>
   <form method="dialog"><button>关闭</button></form>
 </dialog>
+<script>
+// 英文模式（?lang=en）：页面文字按对照表替换，脚本里的文字用 L(中文, 英文)
+const EN = new URLSearchParams(location.search).get('lang') === 'en', L = (zh, en) => EN ? en : zh;
+if (EN) {
+  document.documentElement.lang = 'en'; document.title = 'Try it · h--d';
+  const D = { 'v0.3.0 · 试一试': 'v0.3.0 · try it', '首页': 'Home', '实验': 'Experiments', '角色': 'Character', '说明': 'About this', '正在下载模型': 'Downloading the model',
+    '操控面板': 'Controls', '火柴人（不用额外下载）': 'Stick figure (no extra download)', 'VRM 示例 · pixiv（10.8 MB）': 'VRM sample · pixiv (10.8 MB)', '大肥鱼 · 自制（26 MB）': 'Dafeiyu · made here (26 MB)',
+    '体态': 'Body', '手臂外张': 'Arms out', '走路速度': 'Walking speed', '跑步速度': 'Running speed', '锁定朝向': 'Lock facing', '巡航': 'Cruise', '恢复默认': 'Defaults', '重置': 'Reset',
+    '跳': 'Jump', '跑着跳的高度': 'Running jump height', '走着也能跳（试验）': 'Allow jumping from a walk (experimental)', '站着跳：向前距离': 'Standing jump: forward distance',
+    '跑的时候按跳（键盘是空格）是跑着跳：程序等到合适的那一步才让它离地。站定时按跳是站着跳。跳的高度换算成腾空时长交给模型；训练数据只覆盖质心升高 0.20–0.49 米。': 'Press jump (Space on a keyboard) while running for a running jump: code waits for the right step before takeoff. Press it while standing for a standing jump. The height is turned into a flight time for the model; the training data only covers the centre of mass rising 0.20–0.49 m.',
+    '身体与风格': 'Body and style', '躯干前倾': 'Torso lean', '摆臂幅度': 'Arm swing', '步频': 'Cadence', '髋部侧倾': 'Hip tilt', '骨盆转动': 'Pelvis rotation', '肩部转动': 'Shoulder rotation', '骨盆左右晃': 'Pelvis sway', '手臂内收': 'Arms in', '步宽': 'Step width',
+    '这些都是程序加在模型动作上的，不用重新训练。×1 = 模型原样。': 'All of these are applied by code on top of the model\'s motion, no retraining. ×1 = the model as it is.',
+    '后退与侧移': 'Backward and sideways', '后退速度': 'Backward speed', '侧移速度': 'Sideways speed', '按': 'Press', '或“锁定朝向”后，': 'or “Lock facing”, then', '后退、': 'back,', '侧移，': 'sidestep,', '转身。': 'turn.',
+    '左转': 'Left', '右转': 'Right', '左移': 'Left', '前': 'Fwd', '后': 'Back', '右移': 'Right', '锁向': 'Lock', '跑': 'Run', '走': 'Go',
+    '朝画面里的方向走 · 按住': 'walk in screen directions · hold', '跑 ·': 'run ·', '空格': 'Space', '跳 ·': 'jump ·', '锁定朝向 ·': 'lock facing ·', '朝向已锁定：': 'Facing locked:', '侧移 ·': 'sidestep ·', '转身 ·': 'turn ·', '解除 ·': 'unlock ·',
+    '拖动旋转视角': 'Drag to turn the view', '，滚轮缩放': ', wheel to zoom', '· 没有预先录好的动画，每一帧都是当场算出来的': '· no pre-recorded animation, every frame is computed live',
+    '这是什么': 'What this is', '一个 359 万参数的循环神经网络，在你的浏览器里每秒算 30 帧。每一步它读入“往哪走、多快、要不要跳”和自己上一刻的姿态，输出全身 22 个关节下一刻的位置。走、跑、后退、侧移、转身、停下、跳之间没有切换动画。': 'A recurrent neural network with 3.59 million parameters, running 30 frames a second in your browser. Each step it reads “where to go, how fast, whether to jump” and its own pose a moment ago, and outputs where all 22 joints go next. There are no clips being switched between walking, running, backing up, sidestepping, turning, stopping and jumping.',
+    '分三层': 'Three layers', '你的指令先交给程序：它定路线、走多远、什么时候起跳、站定后怎么站稳。模型只负责身体怎么动。体态（男女老少）和 3D 角色是最外一层，也是程序做的，不需要重新训练。': 'Your commands go to code first: it sets the route, how far to go, when to take off, and how to stand steady after stopping. The model only decides how the body moves. Body presets and 3D characters are the outer layer, also done by code, with no retraining.',
+    '原理 →': 'How it works →', '还不完善': 'Not finished', '跑速 2.6–2.9 米/秒时几乎不腾空，所以这段速度由程序跳过；侧着跑脚会滑；不会斜着走；“登上高处”的跳还没有。': 'At 2.6–2.9 m/s it barely leaves the ground, so code skips that speed range; feet slide when running sideways; it cannot walk diagonally; no jumping up onto something yet.',
+    '全部实验 →': 'All experiments →', '致谢': 'Credits', '角色和程序库的许可见': 'Licences for the characters and libraries:', '关于 · 许可': 'About · licences', '关闭': 'Close',
+    '模型原样': 'Model as is', '成年男性': 'Man', '成年女性': 'Woman', '老人（约 75 岁）': 'Older person (about 75)', '孩子（约 7 岁）': 'Child (about 7)' };
+  window.__EN_D = D;
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n;
+  while ((n = w.nextNode())) { if (n.parentNode.closest('script')) continue; const t = n.nodeValue.trim(); if (D[t]) n.nodeValue = n.nodeValue.replace(t, D[t]); }
+  document.getElementById('c').setAttribute('aria-label', 'Motion generated live');
+  const LINK = { './': 'en/', 'experiments.html': 'en/experiments.html', 'character.html': 'en/character.html', 'how.html': 'en/how.html', 'about.html#licenses': 'en/about.html#licenses' };
+  for (const a of document.querySelectorAll('a[href]')) { const h = a.getAttribute('href'); if (LINK[h]) a.setAttribute('href', LINK[h]); }
+}
+</script>
 <script src="pose2rot.js?v=__V_POSE2ROT__"></script>
 <script src="body.js?v=__V_BODY__"></script>
 <script src="runtime.js?v=__V_RUNTIME__"></script>
@@ -147,16 +177,17 @@ const cv = $('c'), ctx = cv.getContext('2d'), hud = $('hud');
 const PARENTS = [-1,0,1,2,3,0,5,6,7,0,9,10,11,12,11,14,15,16,11,18,19,20];
 const SIDE = j => (j >= 1 && j <= 4) || (j >= 14 && j <= 17) ? 'l' : ((j >= 5 && j <= 8) || j >= 18 ? 'r' : 'c');
 const FPS = 30;
-const TOUCH = matchMedia('(pointer: coarse)').matches, JUMPKEY = TOUCH ? '按「跳」' : '按空格';
+const TOUCH = matchMedia('(pointer: coarse)').matches, JUMPKEY = TOUCH ? L('按「跳」', 'press Jump: ') : L('按空格', 'press Space: ');
 let H = null, prev = null, curr = null, acc = 0, last = 0, trail = [], stepMs = 0;
 let camYaw = 0.6, pitch = 0.3, dist = 6, target = [0, 0.9, 0];
 let heading = 0, cruise = false, strafe = false, touchRun = false;
 const keys = new Set();
 const tfOf = h => Math.sqrt(8 * h / 9.81);      // 质心升高 h 米需要的腾空秒数（起落同高）
-const sliders = { walk: v => v.toFixed(2) + ' 米/秒', run: v => v.toFixed(1) + ' 米/秒', lean: v => v.toFixed(1) + ' 度', swing: v => v.toFixed(0) + ' 厘米',
-  back: v => v.toFixed(2) + ' 米/秒', strafe: v => v.toFixed(2) + ' 米/秒', cad: v => (v === 1 ? '自动' : '自动 × ' + v.toFixed(2)),
-  jd: v => (v < 0.3 ? '原地 ' : '') + v.toFixed(2) + ' 米', rjh: v => `${v.toFixed(2)} 米${tfOf(v) < 0.4 || tfOf(v) > 0.63 ? '（数据外）' : ''}`,
-  s_tilt: v => '× ' + v.toFixed(2), s_rot: v => '× ' + v.toFixed(2), s_sh: v => '× ' + v.toFixed(2), s_sway: v => '× ' + v.toFixed(2), s_arm: v => v.toFixed(0) + ' 度', s_stw: v => (v > 0 ? '+' : '') + v.toFixed(0) + ' 厘米' };
+const MS = L(' 米/秒', ' m/s'), DEG = L(' 度', '°'), CM = L(' 厘米', ' cm'), M_ = L(' 米', ' m');
+const sliders = { walk: v => v.toFixed(2) + MS, run: v => v.toFixed(1) + MS, lean: v => v.toFixed(1) + DEG, swing: v => v.toFixed(0) + CM,
+  back: v => v.toFixed(2) + MS, strafe: v => v.toFixed(2) + MS, cad: v => (v === 1 ? L('自动', 'auto') : L('自动 × ', 'auto × ') + v.toFixed(2)),
+  jd: v => (v < 0.3 ? L('原地 ', 'in place ') : '') + v.toFixed(2) + M_, rjh: v => `${v.toFixed(2)}${M_}${tfOf(v) < 0.4 || tfOf(v) > 0.63 ? L('（数据外）', ' (outside data)') : ''}`,
+  s_tilt: v => '× ' + v.toFixed(2), s_rot: v => '× ' + v.toFixed(2), s_sh: v => '× ' + v.toFixed(2), s_sway: v => '× ' + v.toFixed(2), s_arm: v => v.toFixed(0) + DEG, s_stw: v => (v > 0 ? '+' : '') + v.toFixed(0) + CM };
 const val = id => +$(id).value;
 function showSliders() { for (const id in sliders) $('o_' + id).textContent = sliders[id](val(id)); }
 const STYLE = [['s_tilt', 'hipTilt', 1], ['s_rot', 'pelvisRot', 1], ['s_sh', 'shoulderRot', 1], ['s_sway', 'sway', 1], ['s_arm', 'armIn', 1], ['s_stw', 'stepW', 0.01]];
@@ -165,7 +196,7 @@ for (const [id] of STYLE) $(id).addEventListener('input', applyStyle);
 for (const id in sliders) { $(id).addEventListener('input', showSliders); $(id).onchange = () => cv.focus(); }
 showSliders();
 const press = (b, v) => b.setAttribute('aria-pressed', v);
-function setCruise(v) { cruise = v; press($('cruise'), v); press($('t_go'), v); $('t_go').textContent = v ? '停' : '走'; if (v) setLock(false); }
+function setCruise(v) { cruise = v; press($('cruise'), v); press($('t_go'), v); $('t_go').textContent = v ? L('停', 'Stop') : L('走', 'Go'); if (v) setLock(false); }
 function setLock(v) { strafe = v; document.body.classList.toggle('lock', v); press($('strafeb'), v); press($('t_lock'), v); if (v && cruise) setCruise(false); keys.clear(); }
 $('cruise').onclick = () => { setCruise(!cruise); cv.focus(); };
 $('strafeb').onclick = () => { setLock(!strafe); cv.focus(); };
@@ -186,8 +217,10 @@ if (document.body.classList.contains('embed') || matchMedia('(max-width: 820px),
 // 跳：移动中按空格是跑着跳（程序按步伐等到合适的那一步才离地），站定时是站着跳
 let jmsg = '', jmsgT = 0;
 const jumpNo = why => { jmsg = why; jmsgT = performance.now(); };
-function doJump() { if (!H || !H.m.jump) return; if (H.jmp || H.can || H.jreq) return jumpNo('上一跳还没结束');
-  if (H.sp > 1e-6) { const mn = $('walkj').checked ? 1.0 : 2.2; if (!H.jump({ run: true, tf: tfOf(val('rjh')), air: 'model', minSp: mn })) jumpNo(`速度 ${(H.sp * BS()).toFixed(1)} 米/秒，${mn < 2 ? '走快一点' : '跑起来'}才能跳；或者停下来站着跳`); return; }
+const trJ = s => !EN || !s ? s : s.replace(/（还有 (\d+) 帧离地）/, ' ($1 frames to takeoff)').replace('等起跳的那一步', 'waiting for the takeoff step').replace('垫步', 'hop step')
+  .replace('播放真人片段', 'playing a real clip').replace('预备', 'prep').replace('腾空', 'in the air').replace('落地', 'landing').replace('站稳', 'settling');
+function doJump() { if (!H || !H.m.jump) return; if (H.jmp || H.can || H.jreq) return jumpNo(L('上一跳还没结束', 'The last jump has not finished'));
+  if (H.sp > 1e-6) { const mn = $('walkj').checked ? 1.0 : 2.2; if (!H.jump({ run: true, tf: tfOf(val('rjh')), air: 'model', minSp: mn })) jumpNo(L(`速度 ${(H.sp * BS()).toFixed(1)} 米/秒，${mn < 2 ? '走快一点' : '跑起来'}才能跳；或者停下来站着跳`, `Speed ${(H.sp * BS()).toFixed(1)} m/s: ${mn < 2 ? 'walk faster' : 'run'} to jump, or stop for a standing jump`)); return; }
   H.jump({ air: 'model', d: val('jd'), tf: 0.4, tp: 0.8 }); }
 
 const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
@@ -234,7 +267,7 @@ function command() {
 
 // 体态：预设在 body.js；预设的走跑速度、前倾、摆臂、跳的高度放到滑杆上
 const BP = MotionBody.PRESETS, BS = () => (H && H.body ? H.body.s : 1);
-for (const k in BP) $('bodyp').add(new Option(BP[k].name, k));
+for (const k in BP) $('bodyp').add(new Option(EN ? window.__EN_D[BP[k].name] || BP[k].name : BP[k].name, k));
 $('bodyp').value = 'std';
 let shellLeg = 0;      // 套了 3D 角色时按角色腿长整体缩放
 function applyBody() {
@@ -291,8 +324,9 @@ function draw(t) {
       const h = project([fr[39], fr[40], fr[41]]);
       if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], cv.height * 0.11 * (H.body ? H.body.headScale : 1) / h[2], 0, 7); ctx.fill(); }
     }
-    const js = H.jstate || (H.sp > 1e-6 ? (H.sp * BS() >= ($('walkj').checked ? 1.0 : 2.2) ? JUMPKEY + '跑着跳' : '跑起来才能跑着跳') : JUMPKEY + '站着跳');
-    hud.textContent = `速度 ${(H.speed * BS()).toFixed(2)} 米/秒\n${H.gait ? '跑' : '走'} · ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n跳：${js}${jmsg && performance.now() - jmsgT < 2000 ? '\n' + jmsg : ''}\n每帧计算 ${stepMs.toFixed(1)} 毫秒`;
+    const js = trJ(H.jstate) || (H.sp > 1e-6 ? (H.sp * BS() >= ($('walkj').checked ? 1.0 : 2.2) ? JUMPKEY + L('跑着跳', 'running jump') : L('跑起来才能跑着跳', 'run to do a running jump')) : JUMPKEY + L('站着跳', 'standing jump'));
+    hud.textContent = EN ? `speed ${(H.speed * BS()).toFixed(2)} m/s\n${H.gait ? 'run' : 'walk'} · ${['forward', 'backward', 'sideways'][H.dc]} · cadence ${H.cad.toFixed(2)} steps/s\njump: ${js}${jmsg && performance.now() - jmsgT < 2000 ? '\n' + jmsg : ''}\ncompute ${stepMs.toFixed(1)} ms/frame`
+      : `速度 ${(H.speed * BS()).toFixed(2)} 米/秒\n${H.gait ? '跑' : '走'} · ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n跳：${js}${jmsg && performance.now() - jmsgT < 2000 ? '\n' + jmsg : ''}\n每帧计算 ${stepMs.toFixed(1)} 毫秒`;
   }
   requestAnimationFrame(draw);
 }
@@ -305,32 +339,32 @@ async function loadBin(url, total, onProgress) {
 }
 fetch('model.json', { cache: 'no-cache' }).then(r => r.json()).then(async meta => {
   const mb = meta.bin_bytes / 1e6;
-  const buf = await loadBin(meta.bin, meta.bin_bytes, p => { $('bar').firstElementChild.style.width = (p * 100).toFixed(0) + '%'; $('loadtxt').textContent = `正在下载模型 ${(p * mb).toFixed(1)} / ${mb.toFixed(1)} MB`; });
+  const buf = await loadBin(meta.bin, meta.bin_bytes, p => { $('bar').firstElementChild.style.width = (p * 100).toFixed(0) + '%'; $('loadtxt').textContent = `${L('正在下载模型', 'Downloading the model')} ${(p * mb).toFixed(1)} / ${mb.toFixed(1)} MB`; });
   H = new MotionRT.Model(meta, buf); H.plan = MotionRT.PLAN_NEW; H.glideN = 5; window.__H = H;
   applyBody(); start(); $('load').hidden = true; cv.focus();
-}).catch(e => { $('loadtxt').textContent = `模型加载失败（${e.message}），请刷新重试`; });
+}).catch(e => { $('loadtxt').textContent = L(`模型加载失败（${e.message}），请刷新重试`, `Could not load the model (${e.message}). Please reload.`); });
 requestAnimationFrame(draw);
 </script>
 <script type="importmap">{ "imports": { "three": "./lib/three/three.module.js", "three/addons/": "./lib/three/addons/", "@pixiv/three-vrm": "./lib/three-vrm/three-vrm.module.min.js" } }</script>
 <script type="module">
 // 3D 角色：选了才下载 three.js 和角色文件；体态换成"按角色腿长整体缩放"，走路风格照旧可调
 let token = 0;
-$('armout').oninput = () => { $('o_arm').textContent = $('armout').value + ' 度'; if (window.__S) window.__S.setArmOut($('armout').value); };
+$('armout').oninput = () => { $('o_arm').textContent = $('armout').value + L(' 度', '°'); if (window.__S) window.__S.setArmOut($('armout').value); };
 async function setShell(f) {
   const my = ++token; window.__shell = null; $('c3').hidden = true; $('credit').hidden = true; $('arml').hidden = true;
   if (!f) { shellLeg = 0; applyBody(); cv.focus(); return; }
   const opt = $('shellp').selectedOptions[0];
-  $('load').hidden = false; $('bar').firstElementChild.style.width = '0'; $('loadtxt').textContent = `正在下载角色（约 ${opt.dataset.mb} MB）`;
+  $('load').hidden = false; $('bar').firstElementChild.style.width = '0'; $('loadtxt').textContent = L(`正在下载角色（约 ${opt.dataset.mb} MB）`, `Downloading the character (about ${opt.dataset.mb} MB)`);
   try {
     const { makeShell } = await import('./shell3d.js?v=__V_SHELL__');
     const S = await makeShell($('c3'), f, p => { $('bar').firstElementChild.style.width = (p * 100).toFixed(0) + '%'; }); if (my !== token) return;
     shellLeg = S.info.leg; applyBody();
     window.__S = S; $('c3').hidden = false;
     const M = S.info.meta;
-    if (M) { $('credit').textContent = `角色：${M.name} · ${M.copyrightInformation || (M.authors || []).join(', ')}`; $('credit').hidden = false; }
-    $('armout').value = S.armOut; $('o_arm').textContent = S.armOut + ' 度'; $('arml').hidden = false;
+    if (M) { $('credit').textContent = `${L('角色：', 'Character: ')}${M.name} · ${M.copyrightInformation || (M.authors || []).join(', ')}`; $('credit').hidden = false; }
+    $('armout').value = S.armOut; $('o_arm').textContent = S.armOut + L(' 度', '°'); $('arml').hidden = false;
     window.__shell = fr => S.render(fr, { camYaw, pitch, dist, target });
-  } catch (e) { $('loadtxt').textContent = `角色加载失败（${e.message}）`; return; }
+  } catch (e) { $('loadtxt').textContent = L(`角色加载失败（${e.message}）`, `Could not load the character (${e.message})`); return; }
   $('load').hidden = true; cv.focus();
 }
 $('shellp').onchange = () => setShell($('shellp').value);

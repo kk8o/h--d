@@ -1,0 +1,68 @@
+<!-- Character | The model only outputs where 22 joints are. How that becomes people of different builds, then a 3D character (VRM) with hair and a swinging skirt, and how the character here was made from one picture with AI tools. | character -->
+<p class="eyebrow">Character</p>
+<h1>From 22 points to a character</h1>
+<p class="lede">The model only says where 22 joints are. Everything further out, height and build, walking style, hair and skirt, is done by code on top of its output, and changing the character needs no retraining. This page explains how that layer works and how the character used here was made.</p>
+
+<div class="pair">
+  <div><h3>VRM sample</h3><p>A VRM 1.0 sample character published by pixiv, free to redistribute and modify. Used to check that the bones line up.</p><p><a href="../play.html?lang=en&amp;char=sample">Try it with this one →</a></p></div>
+  <div><h3>大肥鱼 (Dafeiyu, maid version)</h3><p>A 3D version made for this project. Original design 「溟月」 © 上善无形, maid design © ZipZipPipe, licensed CC BY-NC-SA 4.0; this 3D version uses the same licence.</p><p><a href="../play.html?lang=en&amp;char=dafeiyu">Try it with this one →</a></p></div>
+</div>
+
+<h2><span class="no">01</span>Body presets: one model, different people</h2>
+<p>The model was trained on one standard skeleton: leg length 0.86 m, height about 1.7 m. The body layer does three things on top of its output:</p>
+<ul>
+<li><strong>Scale.</strong> A child's body is scaled down as a whole. Scaled down, the same steps look faster, so the speed given to the model is first divided by the scale.</li>
+<li><strong>Proportions.</strong> Shoulder width, hip width and head size are set per preset; after bone lengths change, the feet still land on the ground.</li>
+<li><strong>Walking style.</strong> Hip tilt, pelvis and shoulder rotation, side-to-side sway, step width and arm tuck are scaled up or down from the model's own motion. ×1 is the model as it is.</li>
+</ul>
+<p>There are five presets: standard, man, woman, older person, child. For the older person, walking speed, cadence and lean on the sliders change too, because the model already follows those commands.</p>
+
+<h2><span class="no">02</span>3D characters: positions become rotations</h2>
+<p>A 3D character's skeleton (VRM) wants “how much each bone turned”; the model gives “where each joint is”. The conversion goes like this:</p>
+<ol class="steps">
+  <li><h3>Match directions</h3><p>For each bone, where it points in the rest pose and where it points now, each from two points: the thigh is hip to knee, the forearm elbow to wrist. A second direction fixes how far it twists about itself: the knee's forward direction for legs, the elbow bend for arms, the line between the hips for the torso.</p></li>
+  <li><h3>Fill in missing points</h3><p>The character's skeleton has more than the model's 22 points: upper chest, toes, fingers. The missing ones are interpolated in proportion.</p></li>
+  <li><h3>Scale to the character's legs</h3><p>The whole motion is scaled by the ratio of the character's leg length to 0.86 m, so a shorter character takes shorter steps. Feet are still pinned to the ground by the foot-locking layer.</p></li>
+  <li><h3>Hand it to three-vrm</h3><p>Rotations are written to the normalized bones of the VRM skeleton; three-vrm copies them to the real bones and runs the spring bones, so hair, skirt and tail swing on their own. On the first frame, and when the character teleports, the spring bones are reset, or the hair would fly into the sky.</p></li>
+</ol>
+
+<h2><span class="no">03</span>Pitfalls</h2>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Problems met while making the character"><table>
+<thead><tr><th>What showed</th><th>Cause</th><th>Fix</th></tr></thead><tbody>
+<tr><th>Skin showing inside the back of the skirt when running and jumping</th><td>When the model was made, the pelvis, buttocks and upper thighs were split into the apron part, so they swung with the skirt instead of following the legs</td><td>Re-split those parts back into the body in Blender; add colliders for the knees and the tail</td></tr>
+<tr><th>Bent knees and toes pointing down when standing</th><td>After stopping, the model often leaves the knees bent by over 20°; a character in heels already has its rest foot pointing down about 39°, which got treated as “flat”</td><td>The code layer lifts the body until one leg is straight and lays the pinned feet flat; the look layer aligns to “foot flat” rather than the character's rest foot</td></tr>
+<tr><th>Arms going into the skirt</th><td>The model swings its arms close to the body, and the character's skirt is wider than a real body</td><td>3D characters spread the arms out 15° by default, adjustable in the panel</td></tr>
+</tbody></table></div>
+
+<h2 id="making"><span class="no">04</span>Make your own: from one picture to VRM</h2>
+<p>大肥鱼 was made with <a href="https://github.com/nanocle/Charakuru">Charakuru</a>, a source-available kit: you work in a local app in the browser, while the actual work is done by an AI coding agent (Claude Code, this time), which follows the kit's written steps to drive image generation, <a href="https://www.tripo3d.ai/">Tripo</a> 3D generation and Blender. The person only looks at the result at the end of each step and decides whether to redo it or move on.</p>
+<ol class="steps">
+  <li><h3>Original picture</h3><p>Load one full-body picture and write down what must be kept (hair colour, tail, apron).</p></li>
+  <li><h3>Eight pictures</h3><p>The AI draws front, left, right and back views of the head and the body. Circle anything wrong on the picture and have it redrawn.</p></li>
+  <li><h3>3D meshes</h3><p>Tripo generates 3D models of the head and the body separately. <span class="cost">This step spends Tripo credits.</span></p></li>
+  <li><h3>Assembly and proportions</h3><p>Split parts, unwrap UVs, bake textures, join head and body, adjust size and position.</p></li>
+  <li><h3>Rigging</h3><p>A standard VRM skeleton, skin weights, spring bones for hair, skirt and tail. The “skin inside the skirt” above came from parts split wrongly at this step.</p></li>
+  <li><h3>Expressions</h3><p>Blinks, mouth shapes and a few expressions.</p></li>
+  <li><h3>Motion test, export VRM 1.0</h3><p>Fill in author and licence, then export. The credit line in the corner of the demo reads this information.</p></li>
+</ol>
+<figure class="shots wide">
+  <div class="row">
+    <div><img src="../img/make-1-source.webp" width="552" height="720" alt="Original picture: a maid-outfit character with long curly blue hair and a whale tail, front view in a T pose" loading="lazy"><p><b>01</b> Original picture</p></div>
+    <div><img src="../img/make-2-images.webp" width="574" height="720" alt="Front view of the body drawn by the AI from the original, without the head, showing the maid outfit and tail" loading="lazy"><p><b>02</b> Body front, drawn by AI</p></div>
+    <div><img src="../img/make-3-parts.webp" width="576" height="720" alt="3D mesh generated by Tripo, painted a different colour per part and numbered" loading="lazy"><p><b>04</b> 3D mesh split into parts</p></div>
+    <div><img src="../img/make-4-test.webp" width="486" height="720" alt="The finished VRM character in a walking test inside the making app" loading="lazy"><p><b>07</b> Motion test</p></div>
+  </div>
+  <figcaption>Four stages of the same character. In the third, each colour is one part: parts that swing, like hair and skirt, are separated from the body so each can get its own spring bones, and “skin inside the skirt” came from the buttocks and upper thighs being put into the apron here. Original picture: 「溟月」 © 上善无形, maid version © ZipZipPipe, CC BY-NC-SA 4.0.</figcaption>
+</figure>
+<p>After export it was changed twice more in Blender: a narrower waist (88%) and the part-split fix. A backup was kept before each change.</p>
+
+<h2><span class="no">05</span>Licences</h2>
+<ul>
+<li><strong>大肥鱼</strong>: the original design is shared under CC BY-NC-SA 4.0, so this 3D version is CC BY-NC-SA 4.0 too: attribution, non-commercial, share-alike. This site is a non-commercial learning project. The model contains AI-generated content (images and Tripo 3D meshes); the generators' marks were not removed.</li>
+<li><strong>VRM sample</strong>: © 2022 pixiv Inc., VRM Public License 1.0, redistribution and modification allowed.</li>
+<li><strong>Charakuru</strong>: the kit itself may not be redistributed, so it is not in the repository; characters made with it belong to their maker, no attribution required.</li>
+<li><strong>three.js, three-vrm</strong>: MIT.</li>
+</ul>
+<p>Both character files can be downloaded from this site (<a href="../assets/vrm/LICENSE.txt">licence notes</a>), but they are not in the source repository.</p>
+
+<div class="next"><a href="how.html">← How it works</a><a href="data.html">Data: where the motion comes from →</a></div>

@@ -3,20 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>h--d · Training log</title>
+<title>Early record · Training log · h--d</title>
 <meta name="description" content="From the first model that could walk to the current version: what went wrong at each step, what the guess was, what got changed and how it turned out, including the experiments that didn't help and the calls that were wrong and later corrected.">
+<link rel="canonical" href="https://h--d.com/en/training.html">
 <link rel="alternate" hreflang="zh-CN" href="https://h--d.com/training.html">
 <link rel="alternate" hreflang="en" href="https://h--d.com/en/training.html">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../site.css?v=2485743b3f">
+<link rel="stylesheet" href="../site.css?v=ea5f325c52">
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 <header class="site-header"><div class="in">
-  <a class="brand" href="./">h--d</a>
-  <nav aria-label="Main"><ul><li><a href="./">Home</a></li><li><a href="../play.html?lang=en">Try it</a></li><li><a href="how.html">How it works</a></li><li><a href="training.html" aria-current="page">Training log</a></li><li><a href="eval.html">Evaluation</a></li><li><a href="data.html">Data</a></li><li><a href="reproduce.html">Reproduce / for AI</a></li><li><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></li><li><a class="lang" href="../training.html" lang="zh-CN" hreflang="zh-CN">中文</a></li></ul></nav>
+  <a class="brand" href="./" aria-label="h--d home">h--d</a><span class="ver">v0.3.0</span>
+  <nav aria-label="Main"><ul><li><a href="./">Home</a></li><li><a href="../play.html?lang=en">Try it</a></li><li><a href="experiments.html" aria-current="page">Experiments</a></li><li><a href="how.html">How it works</a></li><li><a href="character.html">Character</a></li><li><a href="data.html">Data</a></li><li><a href="reproduce.html">Reproduce</a></li><li><a href="about.html">About</a></li><li><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></li><li><a class="lang" href="../training.html" lang="zh-CN" hreflang="zh-CN">中文</a></li></ul></nav>
 </div></header>
-<main><p class="eyebrow">Training log</p>
+<main id="main" class="page-experiments"><p class="eyebrow">Training log</p>
 <h1>Everything tried along the way</h1>
+<p class="note"><strong>This is the record for 0.1–0.2.</strong> It describes the walk-and-run-only model (0.2 ran seed 1 of experiment 002), and the numbers have not been updated for 0.3. For 0.3 see the <a href="experiments.html">experiment archive</a>.</p>
 <p class="lede">Getting from zero to the first live version took about two days and close to forty training runs. Adding backward steps and sidesteps later took two pre-registered experiments and nine more runs. Each step is written down below, in order: what problem showed up, what the guess was, what got changed, and what the numbers became. The experiments that didn't help and the wrong guesses are all here too.</p>
 <p class="note">How to read this: the "result" in each entry is the number measured at the time, with its unit next to it. Entries tagged <span class="tag ok">kept</span> went into the current model, <span class="tag no">dropped</span> did not, and <span class="tag part">partly</span> means half of it stayed.</p>
 
@@ -189,9 +192,10 @@
 <div class="next"><a href="how.html">← How it works</a><a href="eval.html">Evaluation: how it was measured, and what came out →</a></div>
 </main>
 <footer><div class="in">
-  <span>h--d © 2026 / Always unfinished_</span>
-  <span>An open learning project. Data from the <a href="data.html">CMU mocap database and 100STYLE</a>. <a href="https://github.com/kk8o/h--d">Source</a> · <a href="https://github.com/kk8o/h--d/issues">Discuss</a> · <a href="llms.txt">llms.txt</a></span>
+  <div><span class="brand">h--d</span> © 2026 / Always unfinished_</div>
+  <div>An open learning project · v0.3.0 (2026-12) · <a href="about.html#licenses">Data and licenses</a> · <a href="https://github.com/kk8o/h--d">Source</a> · <a href="https://github.com/kk8o/h--d/issues">Discuss</a> · <a href="llms.txt">llms.txt</a></div>
 </div></footer>
 <script src="../charts.js?v=4d48a07868" defer></script>
+<script src="../site.js?v=e122b0721b" defer></script>
 </body>
 </html>
