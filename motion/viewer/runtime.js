@@ -192,6 +192,14 @@
   const JUMP_REC = 15, JUMP_TAIL = 45, GRAV = 9.81, BLEND = 6;
   // 实验 029：跑动中起跳。按键时按步伐周期安排离地帧（与 model/eval001.py 的 rollout 中 RUN 一段对应），离地前 RUN_PREP 帧开始给跳的四列；位置照常由计划定
   const RUN_PREP = 12;
+  // 起跳时机由程序优化（jumpTiming = 'cad'，默认）：按键时找最早的离地帧，使步伐周期在那一帧正好走到离地相位，所需步频在当前的 CAD_LO–CAD_HI 倍之内；
+  // 之后每帧按"剩下的相位 ÷ 剩下的帧数"调步频（垫步）。'step' = 原做法（不调步频，等到合适的那一步，与 Python 的 rollout 相同）
+  const CAD_LO = 0.85, CAD_HI = 1.2;
+  // 站立由程序接管（idleTake，默认开；模型带 meta.rest 才生效）：站定 IDLE_WAIT 帧后，喂回模型的姿态每帧向标准站姿靠一点（软限制），
+  // 画面上另加呼吸和重心的轻微晃动（只加在画面上，不喂回模型）；一有移动指令或要跳就立即停止
+  const IDLE_WAIT = 15, IDLE_RAMP = 45, IDLE_PULL = 0.08;
+  const BREATH = [[9, .5], [10, 1], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 1], [18, 1], [19, 1], [20, 1], [21, 1]];
+  const SWAY = [[0, .6], [1, .5], [5, .5], [2, .25], [6, .25], [9, .8], [10, 1], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 1], [18, 1], [19, 1], [20, 1], [21, 1]];
   // 质心（只用来做"质心按抛物线"）：22 个关节连成 16 段，每段质量放在两端点的中点，比例取自 de Leva (1996)
   const SEGS = [[0, 9, .142], [9, 11, .155], [11, 12, .16], [12, 13, .069],
     [1, 2, .1416], [2, 3, .0433], [3, 4, .0137], [14, 15, .0271], [15, 16, .0162], [16, 17, .0061],
@@ -217,7 +225,7 @@
       this.root = [last[0], last[1]]; this.yaw = last[2]; this.yaw0 = this.yaw;
       this.sp = speed; this.planner = null; this.fut = null; this.gait = 0; this.cad = 0; this.speed = 0; this.vel = [0, 0]; this.dc = 0;
       this.i = 0; this.base = null; this.jpost = null; this.jmp = null; this.jreq = null; this.can = null; this.shift = [0, 0]; this.jstate = '';
-      this.lead = { foot: 1, on: speed <= 1e-6, val: 0 }; this.wf = true; this.dph = [];        // 只有带"先迈脚"输入的模型（meta.lead）用；this.rules = false 关掉两条规则（固定给左脚、不先走）
+      this.lead = { foot: 1, on: speed <= 1e-6, val: 0 }; this.wf = true; this.dph = []; this.idleK = 0; this.idleW = 0; this.idleT = 0;        // 只有带"先迈脚"输入的模型（meta.lead）用；this.rules = false 关掉两条规则（固定给左脚、不先走）
     }
     // dc 方向类：0 向前、1 后退、2 侧向。没有这个方向的曲线（旧模型，或数据太少）就退回向前的曲线
     cadOf(v, g, dc = 0) {
@@ -250,9 +258,9 @@
         const o = this.jreq, js = m.jump_stats || {}; this.jreq = null;
         if (o.run) {                                                                // 步伐周期（模 π）走到训练数据离地时的中位值的那一刻，且离现在至少 RUN_PREP 帧；步频用最近 8 帧的平均
           const rs = js.run, d8 = this.dph.slice(-8), rate = Math.max(d8.length ? d8.reduce((u, v) => u + v, 0) / d8.length : 0.1, 1e-3);
-          let fr = ((((rs.phase - this.phase) % Math.PI) + Math.PI) % Math.PI) / rate;
-          while (fr < RUN_PREP) fr += Math.PI / rate;
-          const a = fi + pyRound(fr); this.jmp = { run: true, o: a - RUN_PREP, a, b: a + pyRound((o.tf || rs.tf) * fps), th: cmd.heading, air: o.air || 'model', ya: null };
+          const dl = (((rs.phase - this.phase) % Math.PI) + Math.PI) % Math.PI; let a = null, ph = null;
+          if (this.jumpTiming !== 'step') for (let D = RUN_PREP; D <= 45 && a == null; D++) for (let k = 0; k < 4; k++) { const r = (dl + k * Math.PI) / D / rate; if (r >= CAD_LO && r <= CAD_HI) { a = fi + D; ph = this.phase + dl + k * Math.PI; break; } }
+          if (a == null) { let fr = dl / rate; while (fr < RUN_PREP) fr += Math.PI / rate; a = fi + pyRound(fr); } this.jmp = { run: true, o: a - RUN_PREP, a, b: a + pyRound((o.tf || rs.tf) * fps), th: cmd.heading, air: o.air || 'model', ya: null, ph, press: fi };
         } else if (o.air === 'canned') this.can = { seg: o.clip.frames, k: 0, th: cmd.heading };
         else {
           const a = fi + Math.round((o.tp || js.tp) * fps), b = a + Math.round((o.tf || js.tf) * fps), d = o.d || 0;
@@ -330,7 +338,11 @@
       for (const q of past.concat(fut)) for (const v of q) x[k++] = v;
       for (let i = 0; i < DP; i++) x[k++] = this.pose[i];
       const gait = cmd.gait != null ? (sp > 1e-6 ? (wfa ? 0 : cmd.gait) : 0) : (sp > 2.2 ? 1 : 0);
-      const cad = cmd.cadence != null ? cmd.cadence : this.cadOf(sp, gait, dc) * (cmd.cadScale || 1);
+      let cad = cmd.cadence != null ? cmd.cadence : this.cadOf(sp, gait, dc) * (cmd.cadScale || 1);
+      if (J && J.run && J.ph != null && fi < J.a && this.dph.length) {             // 垫步：把剩下的相位在剩下的帧数里走完
+        const rate = this.dph.reduce((u, v) => u + v, 0) / this.dph.length, need = (J.ph - this.phase) / (J.a - fi);
+        cad *= clamp(need / Math.max(rate, 1e-3), 0.8, 1.25);
+      }
       x[k++] = gait;
       x[k++] = ((cmd.lean != null ? cmd.lean : 2.0) - m.style_mean[0]) / m.style_std[0];
       x[k++] = ((cmd.swing != null ? cmd.swing : 25.0) - m.style_mean[1]) / m.style_std[1];
@@ -382,10 +394,21 @@
           for (let j = 0; j < NJ; j++) { pose[j * 3 + 1] += dy; pose[NJ * 3 + j * 3 + 1] += dvy; }
         }
       }
+      if (this.idleTake !== false && m.rest) {                                     // 站立由程序接管：软限制，向标准站姿靠
+        const settle = !J && !this.can && !this.jreq && want <= 1e-6 && sp <= 1e-6 && Math.min(...this.con) > 0.5;
+        this.idleK = settle ? this.idleK + 1 : 0;
+        this.idleW = settle && this.idleK > IDLE_WAIT ? Math.min(1, this.idleW + 1 / IDLE_RAMP) : 0;
+        if (this.idleW > 0) { const R = m.rest, bt = IDLE_PULL * this.idleW; for (let i = 0; i < NJ * 3; i++) { pose[i] += (R[i] - pose[i]) * bt; pose[NJ * 3 + i] *= 1 - bt; } this.idleT++; } else this.idleT = 0;
+      }
       this.pose = Float64Array.from(pose);
       for (let j = 0; j < NJ; j++) {
         const q = toWorld(pose[j * 3], pose[j * 3 + 2], this.yaw);
         this.W[j * 3] = q[0] + this.root[0]; this.W[j * 3 + 1] = pose[j * 3 + 1]; this.W[j * 3 + 2] = q[1] + this.root[1];
+      }
+      if (this.idleW > 0) {                                                       // 呼吸（约 4.2 秒一次，上身起伏 4 毫米）和重心左右晃（约 7.3 秒一次，8 毫米）：只在画面上
+        const t = this.idleT / fps, br = 0.004 * Math.sin(2 * Math.PI * t / 4.2) * this.idleW, sw = 0.008 * Math.sin(2 * Math.PI * t / 7.3) * this.idleW, lx = toWorld(1, 0, this.yaw);
+        for (const [j, w] of BREATH) this.W[j * 3 + 1] += br * w;
+        for (const [j, w] of SWAY) { this.W[j * 3] += lx[0] * sw * w; this.W[j * 3 + 2] += lx[1] * sw * w; }
       }
       if (cmd.footlock !== false) this.lock.apply(this.W, this.con);
       this.gait = gait; this.cad = cad; this.dc = dc;
@@ -407,7 +430,7 @@
         this.jstate = '播放真人片段';
         if (++C.k >= n) { SH[0] += C.end[0]; SH[1] += C.end[1]; this.can = null; }
       } else if (J && J.run) {
-        this.jstate = fi < J.o ? `等起跳的那一步（还有 ${J.a - fi} 帧离地）` : fi < J.a ? '预备' : fi < J.b ? '腾空' : '落地';
+        this.jstate = fi < J.o ? `${J.ph != null ? '垫步' : '等起跳的那一步'}（还有 ${J.a - fi} 帧离地）` : fi < J.a ? '预备' : fi < J.b ? '腾空' : '落地';
         if (fi >= J.b + JUMP_REC) this.jmp = null;
       } else if (J) {
         this.jstate = fi < J.a ? '预备' : fi < J.b ? '腾空' : fi <= J.b + JUMP_REC ? '落地' : '站稳';
