@@ -1,11 +1,11 @@
 // 给导出的模型加"标准站姿"（model.json 的 rest），供 viewer/runtime.js 的"站立由程序接管"用。
 // 做法：从起始状态让模型站 6 秒（不接管），取第 2–6 秒里两脚间距最接近 STANCE、动得最少的一帧（局部坐标的关节位置，速度置 0），
 // 再由程序把腿摆正：两脚踝左右对称、间距 STANCE，前后在髋的正下方附近（保持原来的平均前后位置），膝盖弯 KNEE 度、朝前，
-// 骨盆和上身整体升降到这个腿长对应的高度。
+// 骨盆和上身整体升降到这个腿长对应的高度；两只脚放平（原来脚的俯仰照抄模型，一只脚尖朝下 38 度、另一只 14 度）。
 // 旧做法取站满 30 秒的姿势：模型站久了两脚会越分越开（种子 1 到 65 厘米），程序往这个姿势拉，钉脚又按住脚，膝盖就弯下去了。
 // 用法: node model/restpose.js <导出目录> ...
 const fs = require('fs'), path = require('path'), RT = require(path.join(__dirname, '..', 'viewer', 'runtime.js'));
-const STANCE = 0.20, KNEE = 10;
+const STANCE = 0.20, KNEE = 10, FOOT_DROP = 0.061 - 0.0175;
 const sub = (a, b) => a.map((v, i) => v - b[i]), add = (a, b) => a.map((v, i) => v + b[i]), mul = (a, s) => a.map(v => v * s);
 const len = a => Math.hypot(...a), norm = a => mul(a, 1 / len(a)), dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
 for (const dir of process.argv.slice(2)) {
@@ -35,7 +35,8 @@ for (const dir of process.argv.slice(2)) {
     const foot = sub(P(t), P(a)), hp = P(h), d = sub(tgt[i], hp), dist = len(d), dh = norm(d), [l1, l2] = L[i];
     const x = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), y = Math.sqrt(Math.max(l1 * l1 - x * x, 0));
     let fw = [0, 0, 1]; fw = norm(sub(fw, mul(dh, dot(fw, dh))));
-    put(k, add(add(hp, mul(dh, x)), mul(fw, y))); put(a, tgt[i]); put(t, add(tgt[i], [0, foot[1], Math.hypot(foot[0], foot[2])]));      // 脚尖朝正前
+    put(k, add(add(hp, mul(dh, x)), mul(fw, y))); put(a, tgt[i]); const fl = len(foot), dr = Math.min(FOOT_DROP, fl * 0.9);
+    put(t, add(tgt[i], [0, -dr, Math.sqrt(fl * fl - dr * dr)]));      // 脚尖朝正前、脚放平（两脚一样：脚尖比脚踝低 FOOT_DROP，即运行时的脚踝高减脚尖高）
   });
   const rest = r.map(v => Math.round(v * 1e6) / 1e6).concat(new Array(H.pose.length - n).fill(0));
   meta.rest = rest; fs.writeFileSync(f, JSON.stringify(meta));

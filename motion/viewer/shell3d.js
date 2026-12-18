@@ -55,7 +55,15 @@ export async function makeShell(canvas, file) {
     if (!restPos[s + 'Toes']) { const f = restPos[s + 'Foot']; restPos[s + 'Toes'] = new THREE.Vector3(f.x, 0, f.z + 0.12); }
     if (!restPos[s + 'MiddleProximal']) { const h = restPos[s + 'Hand'], l = restPos[s + 'LowerArm']; restPos[s + 'MiddleProximal'] = h.clone().add(h.clone().sub(l).multiplyScalar(0.35)); }
   }
-  const restW = new Float64Array(66); POINTS.forEach((n, j) => { const p = restPos[n]; restW.set([p.x, p.y, p.z], j * 3); });
+  // 脚的俯仰按"放平"对齐：角色静止时的脚（脚踝 → 脚尖骨）俯仰各不相同（高跟鞋的 VRM 约朝下 39 度），我们的骨架脚放平时约朝下 20.6 度
+  // （脚踝高 0.061、脚尖高 0.0175、脚长 0.124）。求解时把角色的"静止脚"当成朝下 20.6 度，这样我们的脚放平时角色的脚也是它自己的静止样子，不会翘脚尖
+  const FLAT = Math.asin((0.061 - 0.0175) / 0.1236);
+  const solveRest = {}; for (const n in restPos) solveRest[n] = restPos[n];
+  for (const s of ['left', 'right']) {
+    const f = restPos[s + 'Foot'], t = restPos[s + 'Toes'], h = new THREE.Vector3(t.x - f.x, 0, t.z - f.z).normalize(), l = f.distanceTo(t);
+    solveRest[s + 'Toes'] = f.clone().addScaledVector(h, l * Math.cos(FLAT)).add(new THREE.Vector3(0, -l * Math.sin(FLAT), 0));
+  }
+  const restW = new Float64Array(66); POINTS.forEach((n, j) => { const p = solveRest[n]; restW.set([p.x, p.y, p.z], j * 3); });
   const solver = new MotionPose2Rot.Pose2Rot(restW);
   const box = new THREE.Box3().setFromObject(root), sole = box.min.y;
   const leg = restPos.leftUpperLeg.distanceTo(restPos.leftLowerLeg) + restPos.leftLowerLeg.distanceTo(restPos.leftFoot);

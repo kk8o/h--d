@@ -74,10 +74,10 @@
 
   // 钉脚（实时版）：模型说脚着地时把脚钉住，脚够不到地面时把身体放低一点，再重新摆腿。与 model/footlock.py 同一思路，但只用过去的信息。
   const LEGS = [[1, 2, 3, 4, 0, 1], [5, 6, 7, 8, 2, 3]];
-  const ANK_H = 0.061, TOE_H = 0.0175, STAND_KNEE = 15, STAND_RISE = 0.05;
+  const ANK_H = 0.061, TOE_H = 0.0175, STAND_KNEE = 10, STAND_RISE = 0.07, STAND_TILT = 0.025;
   class FootLock {
     constructor() { this.reset(); }
-    reset() { this.kneeSteady = this.kneeSteady == null ? 0 : this.kneeSteady; this.legs = LEGS.map(() => ({ off: [0, 0, 0], pin: null, mode: 0, cnt: [0, 0] })); this.drop = 0; this.rise = 0; }
+    reset() { this.kneeSteady = this.kneeSteady == null ? 0 : this.kneeSteady; this.legs = LEGS.map(() => ({ off: [0, 0, 0], pin: null, mode: 0, cnt: [0, 0], flat: 0, lift: 0 })); this.drop = 0; this.rise = 0; }
     apply(W, con) {              // W: Float64Array(66) 世界坐标，原地修改
       const P = j => [W[j * 3], W[j * 3 + 1], W[j * 3 + 2]];
       const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -122,12 +122,31 @@
       }
       this.rise += (up - this.rise) * 0.04;
       for (let j = 0; j < 22; j++) W[j * 3 + 1] -= this.drop - this.rise;
+      // 整体抬高到先伸直的那条腿就停了，另一只脚若在髋的正下方，那条腿还弯着（停下后常见 20–35 度）：
+      // 站定时只把这一侧的髋点再抬一点（最多 STAND_TILT，骨盆略微侧倾），让它也伸到约 STAND_KNEE 度
+      LEGS.forEach(([hip, knee, ank], li) => {
+        const S = this.legs[li]; let want = 0;
+        if (this.still && targets.every(t => t.stance)) {
+          const l1 = len(sub(P(knee), P(hip))), l2 = len(sub(P(ank), P(knee))), reach = Math.sqrt(l1 * l1 + l2 * l2 + 2 * l1 * l2 * Math.cos(STAND_KNEE * Math.PI / 180));
+          const d = sub(P(hip), targets[li].t), r2 = d[0] * d[0] + d[2] * d[2];
+          want = clamp(Math.sqrt(Math.max(reach * reach - r2, 0)) - d[1], 0, STAND_TILT);
+        }
+        S.lift += (want - S.lift) * 0.04;                                    // 在下面摆腿时加到髋点上（腿长按抬之前的算，不拉长大腿）
+      });
       LEGS.forEach(([hip, knee, ank, toe], li) => {
         const tg = targets[li].t.slice(); if (!targets[li].stance) tg[1] -= this.drop - this.rise;
-        const h = P(hip), k0 = P(knee), a0 = P(ank), foot = sub(P(toe), a0);
-        const l1 = len(sub(k0, h)), l2 = len(sub(a0, k0)), L = l1 + l2;
+        const h0 = P(hip), k0 = P(knee), a0 = P(ank); let foot = sub(P(toe), a0);
+        // 站定且这只脚钉着：脚慢慢放平（脚尖比脚踝低 ANK_H − TOE_H，脚尖落在地面上）。模型站着时两只脚的俯仰不一样（种子 1 左脚尖朝下约 38 度、右脚约 19 度），
+        // 套上 3D 外壳后一只脚尖扎进地里、另一只翘起来
+        const S = this.legs[li]; S.flat += ((this.still && targets[li].stance ? 1 : 0) - S.flat) * 0.06;
+        if (S.flat > 1e-3) { const fl = len(foot), dr = Math.min(ANK_H - TOE_H, fl * 0.9), hd = norm([foot[0], 0, foot[2]]);
+          const flat = [hd[0] * Math.sqrt(fl * fl - dr * dr), -dr, hd[2] * Math.sqrt(fl * fl - dr * dr)]; foot = mul(norm(add(mul(foot, 1 - S.flat), mul(flat, S.flat))), fl); }
+        const l1 = len(sub(k0, h0)), l2 = len(sub(a0, k0)), L = l1 + l2, h = add(h0, [0, this.legs[li].lift, 0]);
         let d = sub(tg, h), dist = len(d), target = tg;
-        if (dist > 0.95 * L) { const nd = L * (0.95 + 0.048 * Math.tanh((dist / L - 0.95) / 0.048)); target = add(h, mul(d, nd / dist)); d = sub(target, h); dist = nd; }
+        // 软限制：腿伸到 c0·L 以上就慢慢收住（最多约 0.998 L），免得伸直时膝盖来回弹。站定且脚钉着时 c0 从 0.95 渐变到 0.985，
+        // 不然 0.95 起的软限制会把站姿的膝盖卡在约 20 度（STAND_KNEE 到不了）
+        const c0 = 0.95 + 0.035 * S.flat, cw = 0.998 - c0;
+        if (dist > c0 * L) { const nd = L * (c0 + cw * Math.tanh((dist / L - c0) / cw)); target = add(h, mul(d, nd / dist)); d = sub(target, h); dist = nd; }
         dist = Math.max(dist, Math.abs(l1 - l2) + 1e-4); const dh = norm(d);
         const a = (l1 * l1 - l2 * l2 + dist * dist) / (2 * dist), hh = Math.sqrt(Math.max(l1 * l1 - a * a, 0));
         const d0 = norm(sub(a0, h)); let b = add(sub(k0, h), mul(fw, 0.04)); b = norm(sub(b, mul(d0, dot(b, d0))));
@@ -139,7 +158,7 @@
         if (sn > 1e-6) { ax = mul(ax, 1 / sn); b = add(add(mul(b, cs), mul(cross(ax, b), sn)), mul(ax, dot(ax, b) * (1 - cs))); }
         b = norm(sub(b, mul(dh, dot(b, dh))));
         const kn = add(add(h, mul(dh, a)), mul(b, hh)), tn = add(target, foot); if (tn[1] < 0) tn[1] = 0;
-        W.set(kn, knee * 3); W.set(target, ank * 3); W.set(tn, toe * 3);
+        W.set(h, hip * 3); W.set(kn, knee * 3); W.set(target, ank * 3); W.set(tn, toe * 3);
       });
     }
   }
