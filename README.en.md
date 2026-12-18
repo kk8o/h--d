@@ -44,7 +44,7 @@ Questions, reproduction results that differ, and doubts about anything the pages
 
 ## License
 
-Code and website text are under the [MIT License](LICENSE). Character files in `characters/` are not covered by MIT; see each folder (Dafeiyu: CC BY-NC-SA 4.0). The demo clips in `site/clips.json` and the model weights are derived from the three datasets below; when using them, follow those datasets' own terms as well.
+Code and website text are under the [MIT License](LICENSE). Character files in `characters/` are not covered by MIT; see each folder (Dafeiyu, maid and chibi child versions: CC BY-NC-SA 4.0). The demo clips in `site/clips.json` and the model weights are derived from the three datasets below; when using them, follow those datasets' own terms as well.
 
 ## Data credits
 
@@ -52,4 +52,4 @@ Code and website text are under the [MIT License](LICENSE). Character files in `
 - The 100STYLE Dataset - Ian Mason. Mason, Starke, Komura (2022), doi:10.1145/3522618, CC BY 4.0.
 - ACCAD Motion Capture Library - Advanced Computing Center for the Arts and Design, The Ohio State University, CC BY 3.0.
 
-Characters on the website: 大肥鱼 (original design 「溟月」 © 上善无形, maid design © ZipZipPipe, CC BY-NC-SA 4.0; the 3D version under the same license) and VRM1_Constraint_Twist_Sample (© 2022 pixiv Inc., VRM Public License 1.0).
+Characters on the website: 大肥鱼, maid and chibi child versions (original design 「溟月」 © 上善无形, maid design © ZipZipPipe, CC BY-NC-SA 4.0; the 3D version under the same license) and VRM1_Constraint_Twist_Sample (© 2022 pixiv Inc., VRM Public License 1.0).
