@@ -44,7 +44,7 @@ Questions, reproduction results that differ, and doubts about anything the pages
 
 ## License
 
-Code and website text are under the [MIT License](LICENSE). The demo clips in `site/clips.json` and the model weights are derived from the three datasets below; when using them, follow those datasets' own terms as well.
+Code and website text are under the [MIT License](LICENSE). Character files in `characters/` are not covered by MIT; see each folder (Dafeiyu: CC BY-NC-SA 4.0). The demo clips in `site/clips.json` and the model weights are derived from the three datasets below; when using them, follow those datasets' own terms as well.
 
 ## Data credits
 
