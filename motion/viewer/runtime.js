@@ -197,6 +197,9 @@
   const CAD_LO = 0.85, CAD_HI = 1.2;
   // 站立由程序接管（idleTake，默认开；模型带 meta.rest 才生效）：站定 IDLE_WAIT 帧后，喂回模型的姿态每帧向标准站姿靠一点（软限制），
   // 画面上另加呼吸和重心的轻微晃动（只加在画面上，不喂回模型）；一有移动指令或要跳就立即停止
+  // 起跳和落地软缓冲（landSoft，默认开）：跳的前后几帧，上身和手臂（脊柱以上）相对骨盆的位置做一次低通（只在画面上），把冲击分散开；腿和脚不动
+  const SOFT_K = 0.45, SOFT_J0 = 9, SOFT_PRE = 4, SOFT_POST = 10, SOFT_FADE = 5;
+  // 跑速避开模型不会的那一段（speedGap，来自 meta.speed_gap = [低, 高]）：稳定的目标速度落在这一段里时，改成离它最近的一端
   const IDLE_WAIT = 15, IDLE_RAMP = 45, IDLE_PULL = 0.08;
   const BREATH = [[9, .5], [10, 1], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 1], [18, 1], [19, 1], [20, 1], [21, 1]];
   const SWAY = [[0, .6], [1, .5], [5, .5], [2, .25], [6, .25], [9, .8], [10, 1], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17, 1], [18, 1], [19, 1], [20, 1], [21, 1]];
@@ -225,7 +228,7 @@
       this.root = [last[0], last[1]]; this.yaw = last[2]; this.yaw0 = this.yaw;
       this.sp = speed; this.planner = null; this.fut = null; this.gait = 0; this.cad = 0; this.speed = 0; this.vel = [0, 0]; this.dc = 0;
       this.i = 0; this.base = null; this.jpost = null; this.jmp = null; this.jreq = null; this.can = null; this.shift = [0, 0]; this.jstate = '';
-      this.lead = { foot: 1, on: speed <= 1e-6, val: 0 }; this.wf = true; this.dph = []; this.idleK = 0; this.idleW = 0; this.idleT = 0;        // 只有带"先迈脚"输入的模型（meta.lead）用；this.rules = false 关掉两条规则（固定给左脚、不先走）
+      this.lead = { foot: 1, on: speed <= 1e-6, val: 0 }; this.wf = true; this.dph = []; this.idleK = 0; this.idleW = 0; this.idleT = 0; this.soft = null; if (this.body) this.body.reset();        // 只有带"先迈脚"输入的模型（meta.lead）用；this.rules = false 关掉两条规则（固定给左脚、不先走）
     }
     // dc 方向类：0 向前、1 后退、2 侧向。没有这个方向的曲线（旧模型，或数据太少）就退回向前的曲线
     cadOf(v, g, dc = 0) {
@@ -273,7 +276,9 @@
       const th = busy ? busy.th : cmd.heading;
       if (busy) cmd = Object.assign({}, cmd, { speed: 0, heading: th, move: cmd.move == null ? null : th });      // 跳的时候不接受移动指令
       let dv, dc = 0;
-      let want = cmd.speed, wfa = false;                                          // want：这一帧实际下达的速度（规则 2 会把"跑"暂时换成走）
+      let want = cmd.speed, wfa = false;
+      const G = this.speedGap !== false && m.speed_gap;
+      if (G && want > G[0] && want < G[1]) want = want - G[0] < G[1] - want ? G[0] : G[1];                                          // want：这一帧实际下达的速度（规则 2 会把"跑"暂时换成走）
       if (m.lead && this.rules !== false) {
         if (want <= 1e-6 && this.sp < V_STOP) this.wf = true;
         if (this.wf && (cmd.gait != null ? cmd.gait === 1 : want > 2.2) && want > WALK_FIRST) {
@@ -380,7 +385,7 @@
       if (J && J.air === 'engine') {                                              // 这一步输出的是第 fi+1 帧：腾空期间骨盆高度按抛物线走，全身跟着平移
         if (fi + 1 === J.a) J.ya = pose[1];
         else if (fi + 1 > J.a && fi + 1 <= J.b) {
-          const tf = (J.b - J.a) / fps, v0 = 0.5 * GRAV * tf + m.jump_stats.dy / tf, hgt = u => J.ya + v0 * u - 0.5 * GRAV * u * u, u1 = (fi + 1 - J.a) / fps;
+          const tf = (J.b - J.a) / fps, v0 = 0.5 * (this.grav || GRAV) * tf + m.jump_stats.dy / tf, hgt = u => J.ya + v0 * u - 0.5 * (this.grav || GRAV) * u * u, u1 = (fi + 1 - J.a) / fps;
           const dy = hgt(u1) - pose[1], dvy = (hgt(u1) - hgt(u1 - 1 / fps)) * fps - pose[NJ * 3 + 1];
           for (let j = 0; j < NJ; j++) { pose[j * 3 + 1] += dy; pose[NJ * 3 + j * 3 + 1] += dvy; }
         }
@@ -389,7 +394,7 @@
         const c = comY(pose);
         if (fi + 1 === J.a) J.ya = c;
         else if (fi + 1 > J.a && fi + 1 <= J.b && J.ya != null) {
-          const tf = (J.b - J.a) / fps, dl = J.run ? 0 : (m.jump_stats.dy || 0), v0 = 0.5 * GRAV * tf + dl / tf, hgt = u => J.ya + v0 * u - 0.5 * GRAV * u * u, u1 = (fi + 1 - J.a) / fps;
+          const tf = (J.b - J.a) / fps, dl = J.run ? 0 : (m.jump_stats.dy || 0), v0 = 0.5 * (this.grav || GRAV) * tf + dl / tf, hgt = u => J.ya + v0 * u - 0.5 * (this.grav || GRAV) * u * u, u1 = (fi + 1 - J.a) / fps;
           const dy = hgt(u1) - c, dvy = (hgt(u1) - hgt(u1 - 1 / fps)) * fps - comY(pose, NJ * 3);
           for (let j = 0; j < NJ; j++) { pose[j * 3 + 1] += dy; pose[NJ * 3 + j * 3 + 1] += dvy; }
         }
@@ -401,15 +406,25 @@
         if (this.idleW > 0) { const R = m.rest, bt = IDLE_PULL * this.idleW; for (let i = 0; i < NJ * 3; i++) { pose[i] += (R[i] - pose[i]) * bt; pose[NJ * 3 + i] *= 1 - bt; } this.idleT++; } else this.idleT = 0;
       }
       this.pose = Float64Array.from(pose);
+      let shown = pose;
+      if (this.landSoft !== false) {
+        const fresh = !this.soft; if (fresh) this.soft = new Float64Array(NJ * 3);
+        const S = this.soft;
+        for (let j = SOFT_J0; j < NJ; j++) for (let c = 0; c < 3; c++) { const r = pose[j * 3 + c] - pose[c]; S[j * 3 + c] = fresh ? r : S[j * 3 + c] + (r - S[j * 3 + c]) * SOFT_K; }
+        const JJ = this.jmp; let w = 0;
+        if (JJ) { const lo = JJ.a - SOFT_PRE, hi = JJ.b + SOFT_POST, d = fi < lo ? lo - fi : (fi > hi ? fi - hi : 0); w = clamp(1 - d / SOFT_FADE, 0, 1); }
+        if (w > 0) { shown = Float64Array.from(pose); for (let j = SOFT_J0; j < NJ; j++) for (let c = 0; c < 3; c++) shown[j * 3 + c] += (S[j * 3 + c] + pose[c] - pose[j * 3 + c]) * w; }
+      }
       for (let j = 0; j < NJ; j++) {
-        const q = toWorld(pose[j * 3], pose[j * 3 + 2], this.yaw);
-        this.W[j * 3] = q[0] + this.root[0]; this.W[j * 3 + 1] = pose[j * 3 + 1]; this.W[j * 3 + 2] = q[1] + this.root[1];
+        const q = toWorld(shown[j * 3], shown[j * 3 + 2], this.yaw);
+        this.W[j * 3] = q[0] + this.root[0]; this.W[j * 3 + 1] = shown[j * 3 + 1]; this.W[j * 3 + 2] = q[1] + this.root[1];
       }
       if (this.idleW > 0) {                                                       // 呼吸（约 4.2 秒一次，上身起伏 4 毫米）和重心左右晃（约 7.3 秒一次，8 毫米）：只在画面上
         const t = this.idleT / fps, br = 0.004 * Math.sin(2 * Math.PI * t / 4.2) * this.idleW, sw = 0.008 * Math.sin(2 * Math.PI * t / 7.3) * this.idleW, lx = toWorld(1, 0, this.yaw);
         for (const [j, w] of BREATH) this.W[j * 3 + 1] += br * w;
         for (const [j, w] of SWAY) { this.W[j * 3] += lx[0] * sw * w; this.W[j * 3 + 2] += lx[1] * sw * w; }
       }
+      if (this.body) this.body.apply(this.W, this.root);                          // 体态层（viewer/body.js）：换身材和姿势，只改画面
       if (cmd.footlock !== false) this.lock.apply(this.W, this.con);
       this.gait = gait; this.cad = cad; this.dc = dc;
       const W = this.W, SH = this.shift;

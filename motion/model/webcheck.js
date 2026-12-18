@@ -8,7 +8,7 @@ const buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);
 const jf = path.join(dir, '..', 'jumps.json'), clips = fs.existsSync(jf) ? JSON.parse(fs.readFileSync(jf, 'utf8')) : {};      // “播真人片段”用的片段（model/export_jumps.py）
 let worst = 0;
 for (const c of cases) {
-  const H = new RT.Model(meta, buf); H.standLock = false; H.jumpTiming = 'step'; H.idleTake = false; if (c.plan) H.plan = RT.PLAN_NEW; if (!c.rules) H.rules = false; if (c.glide) H.glideN = c.glide;      // 与 Python 比：用原来的起跳时机，站立不由程序接管
+  const H = new RT.Model(meta, buf); H.standLock = false; H.jumpTiming = 'step'; H.idleTake = false; H.landSoft = false; H.speedGap = false; if (c.plan) H.plan = RT.PLAN_NEW; if (!c.rules) H.rules = false; if (c.glide) H.glideN = c.glide;      // 与 Python 比：用原来的起跳时机，站立不由程序接管
   let mx = 0, at = 0, sw = 0, feet = [];
   for (let i = 0; i < c.frames.length; i++) {
     let speed = 0, gait = 0; for (const [t, v, g] of c.sched) if (i / 30 >= t) { speed = v; gait = g; }
