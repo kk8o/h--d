@@ -77,7 +77,7 @@
   const ANK_H = 0.061, TOE_H = 0.0175, STAND_KNEE = 10, STAND_RISE = 0.07, STAND_TILT = 0.025;
   class FootLock {
     constructor() { this.reset(); }
-    reset() { this.kneeSteady = this.kneeSteady == null ? 0 : this.kneeSteady; this.legs = LEGS.map(() => ({ off: [0, 0, 0], pin: null, mode: 0, cnt: [0, 0], flat: 0, lift: 0 })); this.drop = 0; this.rise = 0; }
+    reset() { this.kneeSteady = this.kneeSteady == null ? 0 : this.kneeSteady; this.legs = LEGS.map(() => ({ off: [0, 0, 0], pin: null, mode: 0, cnt: [0, 0], flat: 0, lift: 0 })); this.drop = 0; this.rise = 0; this.fw = null; this.fwBad = 0; }
     apply(W, con) {              // W: Float64Array(66) 世界坐标，原地修改
       const P = j => [W[j * 3], W[j * 3 + 1], W[j * 3 + 2]];
       const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
@@ -85,7 +85,17 @@
       const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
       const norm = a => mul(a, 1 / (len(a) + 1e-9));
       const side = sub(P(5), P(1)); let fw = norm([-side[2], 0, side[0]]);
-      const tq = sub(mul(add(P(4), P(8)), 0.5), mul(add(P(3), P(7)), 0.5)); if (dot(tq, fw) < 0) fw = mul(fw, -1);
+      // 身体朝前：髋连线的垂线，正负号原来只看「脚尖在脚踝前面」。跑着跳收腿时脚尖可能翻到脚踝后面，朝前就翻到身后一帧，
+      // 膝盖跟着往后折（大腿平着朝后，一步甩出约 0.7 米）。骨盆一帧转不了 180 度：有上一帧就跟上一帧同向，
+      // 脚尖连续 5 帧明确（≥ 3 厘米）反着才认（防止起点认错后一直错）
+      const tq = sub(mul(add(P(4), P(8)), 0.5), mul(add(P(3), P(7)), 0.5)), tf = dot(tq, fw);
+      if (!this.fw) { if (tf < 0) fw = mul(fw, -1); }
+      else {
+        if (dot(fw, this.fw) < 0) fw = mul(fw, -1);
+        this.fwBad = dot(tq, fw) < -0.03 ? this.fwBad + 1 : 0;
+        if (this.fwBad >= 5) { fw = mul(fw, -1); this.fwBad = 0; }
+      }
+      this.fw = fw;
       const targets = []; let need = 0;
       LEGS.forEach(([hip, knee, ank, toe, ca, ct], li) => {
         const S = this.legs[li];
