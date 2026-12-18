@@ -99,13 +99,15 @@
 <script src="pose2rot.js?v=0"></script>      <!-- 关节位置 → 骨头旋转（3D 外壳用） -->
 <script src="body.js?v=e8f184ab42"></script>      <!-- 体态层：换身材和姿势（程序做，不喂回模型）。版本号同 runtime.js -->
 <script src="runtime.js?v=407b1e2ae0"></script>      <!-- 带版本号：改了 runtime.js 也要改这里，否则浏览器会用缓存里的旧版本 -->
+<script src="sim.js?v=1"></script>      <!-- 模型线程：每步计算放到后台线程，主线程只插值和画（改了 sim.js 也要改版本号） -->
 <script>
 const $ = id => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d'), hud = $('hud');
 const PARENTS = [-1,0,1,2,3,0,5,6,7,0,9,10,11,12,11,14,15,16,11,18,19,20];
 const SIDE = j => (j >= 1 && j <= 4) || (j >= 14 && j <= 17) ? 'l' : ((j >= 5 && j <= 8) || j >= 18 ? 'r' : 'c');
 const FPS = 30;
-let H = null, prev = null, curr = null, acc = 0, last = 0, trail = [], stepMs = 0;
+let H = null, prev = null, curr = null, acc = 0, last = 0, trail = [];
+const perf = { frames: 0, t0: 0, fps: 0, gap: 0, worst: 0 };      // 画面每秒几帧、半秒内最长的一帧间隔
 let camYaw = 0.6, pitch = 0.35, dist = 6, target = [0, 0.9, 0];
 let heading = 0, cruise = false, footlock = true, strafe = false;
 const keys = new Set();
@@ -138,7 +140,7 @@ const RUNJ = () => !!(H && H.m.jump_stats && H.m.jump_stats.run);      // 实验
 let jmsg = '', jmsgT = 0;      // 按空格没被接受时，在左上角说明原因（显示 2 秒）
 function jumpNo(why) { jmsg = why; jmsgT = performance.now(); }
 function doJump() { if (!H || !H.m.jump) return; if (H.jmp || H.can || H.jreq) return jumpNo('上一跳还没结束');
-  if (RUNJ() && H.sp > 1e-6) { const mn = $('walkj').checked ? 1.0 : 2.2; if (!H.jump({ run: true, tf: tfOf(val('rjh')), air: rair, minSp: mn })) jumpNo(`速度 ${H.sp.toFixed(1)} 米/秒，到 ${mn.toFixed(1)} 以上才能${mn < 2 ? '' : '跑着'}跳`); return; }
+  if (RUNJ() && H.sp > 1e-6) { const mn = $('walkj').checked ? 1.0 : 2.2, sp = H.sp; H.jump({ run: true, tf: tfOf(val('rjh')), air: rair, minSp: mn }).then(ok => ok || jumpNo(`速度 ${sp.toFixed(1)} 米/秒，到 ${mn.toFixed(1)} 以上才能${mn < 2 ? '' : '跑着'}跳`)); return; }
   if (H.sp > 1e-6) return jumpNo('站定后才能跳'); H.jump({ air, d: val('jd'), tf: val('jtf'), tp: val('jtp'), clip: CLIPS && CLIPS[val('jd') < 0.3 ? '原地' : '向前'] }); }
 
 const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
@@ -197,13 +199,9 @@ function applyBody() {
 }
 $('bodyp').onchange = () => { applyBody(); cv.focus(); };
 function start() { H.reset(0); heading = H.yaw0; prev = curr = null; trail = []; acc = 0; }
-function tick() {
-  const t0 = performance.now();
-  prev = curr; const c = command(); c.speed /= BS(); curr = Float64Array.from(H.step(c));      // 给模型的速度 = 想要的速度 ÷ 身材比例 s
-  if (!prev) prev = curr;
-  stepMs += (performance.now() - t0 - stepMs) * 0.05;
-  trail.push([curr[0], curr[2]]); if (trail.length > 600) trail.shift();
-}
+const nextCmd = () => { const c = command(); c.speed /= BS(); return c; };      // 给模型的速度 = 想要的速度 ÷ 身材比例 s
+// 模型在后台线程里往前算（sim.js），这里只取算好的步：每秒 30 步，画面在 prev、curr 两步之间插值
+function tick() { if (!H.advance()) return false; prev = H.prev; curr = H.curr; trail.push([curr[0], curr[2]]); if (trail.length > 600) trail.shift(); return true; }
 
 function project(p) {
   const x = p[0] - target[0], y = p[1] - target[1], z = p[2] - target[2];
@@ -217,11 +215,13 @@ function project(p) {
 function line(a, b) { const pa = project(a), pb = project(b); if (!pa || !pb) return; ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); }
 
 function draw(t) {
-  const dt = Math.min(0.1, (t - last) / 1000); last = t;
+  const gap = t - last, dt = Math.min(0.1, gap / 1000); last = t;
+  perf.frames++; perf.gap = Math.max(perf.gap, gap);
+  if (t - perf.t0 >= 500) { perf.fps = perf.frames * 1000 / (t - perf.t0); perf.worst = perf.gap; perf.frames = perf.gap = 0; perf.t0 = t; }
   if (H) {
-    acc += dt * FPS; let n = 0;
-    while (acc >= 1 && n < 3) { tick(); acc -= 1; n++; }      // 固定每秒 30 步；掉帧时最多补 3 步
-    if (acc > 1) acc = 0;
+    if (!curr && H.ready) { prev = H.prev; curr = H.curr; }
+    if (curr) { acc += dt * FPS; let n = 0; while (acc >= 1 && n < 3 && tick()) { acc -= 1; n++; } if (acc > 1) acc = 1; }      // 固定每秒 30 步；模型没跟上就停在最新一步等它
+    H.fill(nextCmd);
   }
   ctx.clearRect(0, 0, cv.width, cv.height);
   if (curr) {
@@ -250,7 +250,7 @@ function draw(t) {
     }
     const h = project([fr[39], fr[40], fr[41]]);
     if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], cv.height * 0.11 * (H.body ? H.body.headScale : 1) / h[2], 0, 7); ctx.fill(); } }
-    hud.textContent = `速度 ${(H.speed * BS()).toFixed(2)} 米/秒（指令 ${(H.sp * BS()).toFixed(2)}）${BS() !== 1 ? `\n体态 ${BP[$('bodyp').value].name} · 身高 ${(MotionBody.MODEL_H * H.body.p.stature).toFixed(2)} 米` : ''}\n步态 ${H.gait ? '跑' : '走'} · 方向 ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n每步计算 ${stepMs.toFixed(1)} 毫秒${cruise ? '\n巡航中' : ''}${strafe ? '\n朝向已锁定' : ''}\n模型 ${MODELS[MK][0]} · 路线规则 ${PLAN ? '新' : '旧'}${H.m.lead ? `\n先迈脚 ${H.lead.val > 0 ? '左' : H.lead.val < 0 ? '右' : '—'}${RULES ? '' : '（规则关）'}` : ''}${strafe && !H.m.cad_curve_dir ? '（没学过后退和侧移）' : ''}${H.m.prog ? `\n指令一变：${H.glideN === 1 ? '一次改完' : '滑过去 ' + H.glideN + ' 帧'}` : ''}${jmsg && performance.now() - jmsgT < 2000 ? `\n按空格没跳：${jmsg}` : ''}${H.m.jump ? `\n跳 ${H.jstate || (H.sp > 1e-6 ? (RUNJ() ? (H.sp >= ($('walkj').checked ? 1.0 : 2.2) ? ($('walkj').checked && H.sp < 2.2 ? '（按空格走着跳）' : '（按空格跑着跳）') : '（跑起来才能跑着跳，站定后可以站着跳）') : '（站定后才能跳）') : '—')}` : ''}`;
+    hud.textContent = `速度 ${(H.speed * BS()).toFixed(2)} 米/秒（指令 ${(H.sp * BS()).toFixed(2)}）${BS() !== 1 ? `\n体态 ${BP[$('bodyp').value].name} · 身高 ${(MotionBody.MODEL_H * H.body.p.stature).toFixed(2)} 米` : ''}\n步态 ${H.gait ? '跑' : '走'} · 方向 ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n画面 ${perf.fps.toFixed(0)} 帧/秒（最长间隔 ${perf.worst.toFixed(0)} 毫秒）· 每步计算 ${H.ms.toFixed(1)} 毫秒（${H.mode}）${cruise ? '\n巡航中' : ''}${strafe ? '\n朝向已锁定' : ''}\n模型 ${MODELS[MK][0]} · 路线规则 ${PLAN ? '新' : '旧'}${H.m.lead ? `\n先迈脚 ${H.lead.val > 0 ? '左' : H.lead.val < 0 ? '右' : '—'}${RULES ? '' : '（规则关）'}` : ''}${strafe && !H.m.cad_curve_dir ? '（没学过后退和侧移）' : ''}${H.m.prog ? `\n指令一变：${H.glideN === 1 ? '一次改完' : '滑过去 ' + H.glideN + ' 帧'}` : ''}${jmsg && performance.now() - jmsgT < 2000 ? `\n按空格没跳：${jmsg}` : ''}${H.m.jump ? `\n跳 ${H.jstate || (H.sp > 1e-6 ? (RUNJ() ? (H.sp >= ($('walkj').checked ? 1.0 : 2.2) ? ($('walkj').checked && H.sp < 2.2 ? '（按空格走着跳）' : '（按空格跑着跳）') : '（跑起来才能跑着跳，站定后可以站着跳）') : '（站定后才能跳）') : '—')}` : ''}`;
   }
   requestAnimationFrame(draw);
 }
@@ -268,7 +268,7 @@ const PQ = new URLSearchParams(location.search).get('plan'), PLAN = PQ === '1' |
 for (const k in MODELS) { const o = document.createElement('option'); o.value = k; o.textContent = MODELS[k][0]; o.selected = k === MK; $('models').append(o); }
 $('models').onchange = e => { location.search = '?m=' + e.target.value; };
 Promise.all([fetch(BASE + 'model.json', { cache: 'no-cache' }).then(r => r.json()), fetch(BASE + 'model.bin', { cache: 'no-cache' }).then(r => r.arrayBuffer())]).then(([meta, buf]) => {      // no-cache：每次向服务器核对，重新导出后不会用到旧文件
-  H = new MotionRT.Model(meta, buf); if (PLAN) H.plan = MotionRT.PLAN_NEW; if (!RULES) H.rules = false; applyBody(); start(); window.__H = H; cv.focus();
+  H = new MotionSim.Model(meta, buf); if (PLAN) H.plan = MotionRT.PLAN_NEW; if (!RULES) H.rules = false; applyBody(); start(); window.__H = H; cv.focus();
   if (meta.prog) {      // 位置由程序定的模型只能用新路线规则；默认滑过去 5 帧，可以随时切换
     H.plan = MotionRT.PLAN_NEW; H.glideN = 5; $('progbox').hidden = false;
     for (const b of document.querySelectorAll('#progbox button')) b.onclick = () => { H.glideN = +b.dataset.glide; for (const o of document.querySelectorAll('#progbox button')) toggle(o, o === b); cv.focus(); };
@@ -292,7 +292,7 @@ $('shellp').onchange = async () => {
   if (!f) { $('hairl').hidden = true; $('arml').hidden = true; applyBody(); cv.focus(); return; }
   const { makeShell } = await import('./shell3d.js?v=8');      // 选了才加载
   const S = await makeShell($('c3'), f); if (my !== token) return;
-  $('bodyp').value = 'std'; applyBody(); H.body.set(Object.assign({}, H.body.p, { stature: S.info.leg / 0.86 })); H.body.reset(); H.grav = 9.81 / H.body.s;
+  $('bodyp').value = { 'assets/vrm/dafeiyu.vrm': 'woman', 'assets/vrm/dafeiyu-child.vrm': 'kid' }[f] || 'std'; applyBody(); H.body.set(Object.assign({}, H.body.p, { stature: S.info.leg / 0.86 })); H.body.reset(); H.grav = 9.81 / H.body.s;      // 大肥鱼女仆版用成年女性体态，小童版用孩子
   window.__shellInfo = S.info; window.__S = S; $('c3').hidden = false;
   const M = S.info.meta;                                                       // VRM 要求署名的：把作者和许可写在角落
   if (M && M.creditNotation === 'required') { $('credit').textContent = `角色：${M.name}（${(M.copyrightInformation || (M.authors || []).join(', '))}）`; $('credit').hidden = false; }

@@ -172,6 +172,7 @@ if (EN) {
 <script src="pose2rot.js?v=65014f228f"></script>
 <script src="body.js?v=e8f184ab42"></script>
 <script src="runtime.js?v=371b17dafd"></script>
+<script src="sim.js?v=5aeca8b92c"></script>
 <script>
 const $ = id => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d'), hud = $('hud');
@@ -179,7 +180,8 @@ const PARENTS = [-1,0,1,2,3,0,5,6,7,0,9,10,11,12,11,14,15,16,11,18,19,20];
 const SIDE = j => (j >= 1 && j <= 4) || (j >= 14 && j <= 17) ? 'l' : ((j >= 5 && j <= 8) || j >= 18 ? 'r' : 'c');
 const FPS = 30;
 const TOUCH = matchMedia('(pointer: coarse)').matches, JUMPKEY = TOUCH ? L('按「跳」', 'press Jump: ') : L('按空格', 'press Space: ');
-let H = null, prev = null, curr = null, acc = 0, last = 0, trail = [], stepMs = 0;
+let H = null, prev = null, curr = null, acc = 0, last = 0, trail = [];
+const perf = { frames: 0, t0: 0, fps: 0, gap: 0, worst: 0 };      // 画面每秒几帧、半秒内最长的一帧间隔
 let camYaw = 0.6, pitch = 0.3, dist = 6, target = [0, 0.9, 0];
 let heading = 0, cruise = false, strafe = false, touchRun = false;
 const keys = new Set();
@@ -221,8 +223,8 @@ const jumpNo = why => { jmsg = why; jmsgT = performance.now(); };
 const trJ = s => !EN || !s ? s : s.replace(/（还有 (\d+) 帧离地）/, ' ($1 frames to takeoff)').replace('等起跳的那一步', 'waiting for the takeoff step').replace('垫步', 'hop step')
   .replace('播放真人片段', 'playing a real clip').replace('预备', 'prep').replace('腾空', 'in the air').replace('落地', 'landing').replace('站稳', 'settling');
 function doJump() { if (!H || !H.m.jump) return; if (H.jmp || H.can || H.jreq) return jumpNo(L('上一跳还没结束', 'The last jump has not finished'));
-  if (H.sp > 1e-6) { const mn = $('walkj').checked ? 1.0 : 2.2;      // 门槛按看到的速度算（给模型的速度 = 看到的 ÷ 身材比例）
-    if (!H.jump({ run: true, tf: tfOf(val('rjh')), air: 'model', minSp: mn / BS() })) jumpNo(L(`速度 ${(H.sp * BS()).toFixed(1)} 米/秒，到 ${mn.toFixed(1)} 以上才能跳；或者停下来站着跳`, `Speed ${(H.sp * BS()).toFixed(1)} m/s: reach ${mn.toFixed(1)} to jump, or stop for a standing jump`)); return; }
+  if (H.sp > 1e-6) { const mn = $('walkj').checked ? 1.0 : 2.2, sp = H.sp;      // 门槛按看到的速度算（给模型的速度 = 看到的 ÷ 身材比例）
+    H.jump({ run: true, tf: tfOf(val('rjh')), air: 'model', minSp: mn / BS() }).then(ok => ok || jumpNo(L(`速度 ${(sp * BS()).toFixed(1)} 米/秒，到 ${mn.toFixed(1)} 以上才能跳；或者停下来站着跳`, `Speed ${(sp * BS()).toFixed(1)} m/s: reach ${mn.toFixed(1)} to jump, or stop for a standing jump`))); return; }
   H.jump({ air: 'model', d: val('jd'), tf: 0.4, tp: 0.8 }); }
 
 const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
@@ -281,13 +283,9 @@ function applyBody() {
 }
 $('bodyp').onchange = () => { applyBody(); cv.focus(); };
 function start() { H.reset(0); heading = H.yaw0; prev = curr = null; trail = []; acc = 0; }
-function tick() {
-  const t0 = performance.now();
-  prev = curr; const c = command(); c.speed /= BS(); curr = Float64Array.from(H.step(c));      // 给模型的速度 = 想要的速度 ÷ 身材比例
-  if (!prev) prev = curr;
-  stepMs += (performance.now() - t0 - stepMs) * 0.05;
-  trail.push([curr[0], curr[2]]); if (trail.length > 600) trail.shift();
-}
+const nextCmd = () => { const c = command(); c.speed /= BS(); return c; };      // 给模型的速度 = 想要的速度 ÷ 身材比例
+// 模型在后台线程里往前算（sim.js），这里只取算好的步：每秒 30 步，画面在 prev、curr 两步之间插值
+function tick() { if (!H.advance()) return false; prev = H.prev; curr = H.curr; trail.push([curr[0], curr[2]]); if (trail.length > 600) trail.shift(); return true; }
 function project(p) {
   const x = p[0] - target[0], y = p[1] - target[1], z = p[2] - target[2];
   const cy = Math.cos(camYaw), sy = Math.sin(camYaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -298,8 +296,14 @@ function project(p) {
 }
 function line(a, b) { const pa = project(a), pb = project(b); if (!pa || !pb) return; ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); }
 function draw(t) {
-  const dt = Math.min(0.1, (t - last) / 1000); last = t;
-  if (H) { acc += dt * FPS; let n = 0; while (acc >= 1 && n < 3) { tick(); acc -= 1; n++; } if (acc > 1) acc = 0; }
+  const gap = t - last, dt = Math.min(0.1, gap / 1000); last = t;
+  perf.frames++; perf.gap = Math.max(perf.gap, gap);
+  if (t - perf.t0 >= 500) { perf.fps = perf.frames * 1000 / (t - perf.t0); perf.worst = perf.gap; perf.frames = perf.gap = 0; perf.t0 = t; }
+  if (H) {
+    if (!curr && H.ready) { prev = H.prev; curr = H.curr; }
+    if (curr) { acc += dt * FPS; let n = 0; while (acc >= 1 && n < 3 && tick()) { acc -= 1; n++; } if (acc > 1) acc = 1; }      // 模型没跟上：停在最新一步等它
+    H.fill(nextCmd);
+  }
   ctx.clearRect(0, 0, cv.width, cv.height);
   if (curr) {
     const a = Math.min(1, acc), fr = new Float64Array(66), r = devicePixelRatio || 1;
@@ -327,8 +331,8 @@ function draw(t) {
       if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], cv.height * 0.11 * (H.body ? H.body.headScale : 1) / h[2], 0, 7); ctx.fill(); }
     }
     const js = trJ(H.jstate) || (H.sp > 1e-6 ? (H.sp * BS() >= ($('walkj').checked ? 1.0 : 2.2) ? JUMPKEY + (H.sp * BS() < 2.2 ? L('走着跳', 'jump while walking') : L('跑着跳', 'running jump')) : L('走快一点才能跳', 'go faster to jump')) : JUMPKEY + L('站着跳', 'standing jump'));
-    hud.textContent = EN ? `speed ${(H.speed * BS()).toFixed(2)} m/s\n${H.gait ? 'run' : 'walk'} · ${['forward', 'backward', 'sideways'][H.dc]} · cadence ${H.cad.toFixed(2)} steps/s\njump: ${js}${jmsg && performance.now() - jmsgT < 2000 ? '\n' + jmsg : ''}\ncompute ${stepMs.toFixed(1)} ms/frame`
-      : `速度 ${(H.speed * BS()).toFixed(2)} 米/秒\n${H.gait ? '跑' : '走'} · ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n跳：${js}${jmsg && performance.now() - jmsgT < 2000 ? '\n' + jmsg : ''}\n每帧计算 ${stepMs.toFixed(1)} 毫秒`;
+    hud.textContent = EN ? `speed ${(H.speed * BS()).toFixed(2)} m/s\n${H.gait ? 'run' : 'walk'} · ${['forward', 'backward', 'sideways'][H.dc]} · cadence ${H.cad.toFixed(2)} steps/s\njump: ${js}${jmsg && performance.now() - jmsgT < 2000 ? '\n' + jmsg : ''}\n${perf.fps.toFixed(0)} fps (longest gap ${perf.worst.toFixed(0)} ms) · model ${H.ms.toFixed(1)} ms/step (${H.mode === '后台线程' ? 'background thread' : 'main thread'})`
+      : `速度 ${(H.speed * BS()).toFixed(2)} 米/秒\n${H.gait ? '跑' : '走'} · ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n跳：${js}${jmsg && performance.now() - jmsgT < 2000 ? '\n' + jmsg : ''}\n画面 ${perf.fps.toFixed(0)} 帧/秒（最长间隔 ${perf.worst.toFixed(0)} 毫秒）· 模型每步 ${H.ms.toFixed(1)} 毫秒（${H.mode}）`;
   }
   requestAnimationFrame(draw);
 }
@@ -342,7 +346,7 @@ async function loadBin(url, total, onProgress) {
 fetch('model.json', { cache: 'no-cache' }).then(r => r.json()).then(async meta => {
   const mb = meta.bin_bytes / 1e6;
   const buf = await loadBin(meta.bin, meta.bin_bytes, p => { $('bar').firstElementChild.style.width = (p * 100).toFixed(0) + '%'; $('loadtxt').textContent = `${L('正在下载模型', 'Downloading the model')} ${(p * mb).toFixed(1)} / ${mb.toFixed(1)} MB`; });
-  H = new MotionRT.Model(meta, buf); H.plan = MotionRT.PLAN_NEW; H.glideN = 5; window.__H = H;
+  H = new MotionSim.Model(meta, buf); H.plan = MotionRT.PLAN_NEW; H.glideN = 5; window.__H = H;
   applyBody(); start(); $('load').hidden = true; cv.focus();
 }).catch(e => { $('loadtxt').textContent = L(`模型加载失败（${e.message}），请刷新重试`, `Could not load the model (${e.message}). Please reload.`); });
 requestAnimationFrame(draw);
