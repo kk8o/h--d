@@ -98,7 +98,7 @@
   <details>
     <summary>跳</summary>
     <label>跑着跳的高度 <output id="o_rjh"></output><input id="rjh" type="range" min="0.15" max="0.60" step="0.01" value="0.33"></label>
-    <label class="inline"><input id="walkj" type="checkbox"> 走着也能跳（试验）</label>
+    <label class="inline"><input id="walkj" type="checkbox" checked> 走着也能跳（试验）</label>
     <label>站着跳：向前距离 <output id="o_jd"></output><input id="jd" type="range" min="0" max="1.3" step="0.05" value="1"></label>
     <div class="note">跑的时候按跳（键盘是空格）是跑着跳：程序等到合适的那一步才让它离地。站定时按跳是站着跳。跳的高度换算成腾空时长交给模型；训练数据只覆盖质心升高 0.20–0.49 米。</div>
   </details>
@@ -220,7 +220,8 @@ const jumpNo = why => { jmsg = why; jmsgT = performance.now(); };
 const trJ = s => !EN || !s ? s : s.replace(/（还有 (\d+) 帧离地）/, ' ($1 frames to takeoff)').replace('等起跳的那一步', 'waiting for the takeoff step').replace('垫步', 'hop step')
   .replace('播放真人片段', 'playing a real clip').replace('预备', 'prep').replace('腾空', 'in the air').replace('落地', 'landing').replace('站稳', 'settling');
 function doJump() { if (!H || !H.m.jump) return; if (H.jmp || H.can || H.jreq) return jumpNo(L('上一跳还没结束', 'The last jump has not finished'));
-  if (H.sp > 1e-6) { const mn = $('walkj').checked ? 1.0 : 2.2; if (!H.jump({ run: true, tf: tfOf(val('rjh')), air: 'model', minSp: mn })) jumpNo(L(`速度 ${(H.sp * BS()).toFixed(1)} 米/秒，${mn < 2 ? '走快一点' : '跑起来'}才能跳；或者停下来站着跳`, `Speed ${(H.sp * BS()).toFixed(1)} m/s: ${mn < 2 ? 'walk faster' : 'run'} to jump, or stop for a standing jump`)); return; }
+  if (H.sp > 1e-6) { const mn = $('walkj').checked ? 1.0 : 2.2;      // 门槛按看到的速度算（给模型的速度 = 看到的 ÷ 身材比例）
+    if (!H.jump({ run: true, tf: tfOf(val('rjh')), air: 'model', minSp: mn / BS() })) jumpNo(L(`速度 ${(H.sp * BS()).toFixed(1)} 米/秒，到 ${mn.toFixed(1)} 以上才能跳；或者停下来站着跳`, `Speed ${(H.sp * BS()).toFixed(1)} m/s: reach ${mn.toFixed(1)} to jump, or stop for a standing jump`)); return; }
   H.jump({ air: 'model', d: val('jd'), tf: 0.4, tp: 0.8 }); }
 
 const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
@@ -324,7 +325,7 @@ function draw(t) {
       const h = project([fr[39], fr[40], fr[41]]);
       if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], cv.height * 0.11 * (H.body ? H.body.headScale : 1) / h[2], 0, 7); ctx.fill(); }
     }
-    const js = trJ(H.jstate) || (H.sp > 1e-6 ? (H.sp * BS() >= ($('walkj').checked ? 1.0 : 2.2) ? JUMPKEY + L('跑着跳', 'running jump') : L('跑起来才能跑着跳', 'run to do a running jump')) : JUMPKEY + L('站着跳', 'standing jump'));
+    const js = trJ(H.jstate) || (H.sp > 1e-6 ? (H.sp * BS() >= ($('walkj').checked ? 1.0 : 2.2) ? JUMPKEY + (H.sp * BS() < 2.2 ? L('走着跳', 'jump while walking') : L('跑着跳', 'running jump')) : L('走快一点才能跳', 'go faster to jump')) : JUMPKEY + L('站着跳', 'standing jump'));
     hud.textContent = EN ? `speed ${(H.speed * BS()).toFixed(2)} m/s\n${H.gait ? 'run' : 'walk'} · ${['forward', 'backward', 'sideways'][H.dc]} · cadence ${H.cad.toFixed(2)} steps/s\njump: ${js}${jmsg && performance.now() - jmsgT < 2000 ? '\n' + jmsg : ''}\ncompute ${stepMs.toFixed(1)} ms/frame`
       : `速度 ${(H.speed * BS()).toFixed(2)} 米/秒\n${H.gait ? '跑' : '走'} · ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n跳：${js}${jmsg && performance.now() - jmsgT < 2000 ? '\n' + jmsg : ''}\n每帧计算 ${stepMs.toFixed(1)} 毫秒`;
   }
