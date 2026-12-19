@@ -24,37 +24,86 @@
     return pts[pts.length - 1][1];
   }
 
+  // ---- 矩阵乘法的 WASM SIMD 版：权重保持 8 位整数，输入量化成 16 位，整数累加（i32x4.dot_i16x8_s）----
+  // 电脑上网络一步从约 9 毫秒降到约 0.5 毫秒。源码 viewer/matvec.wat，改了用 viewer/wasm_embed.py 重新生成下面这行。
+  // 和纯 JS 版每步输出差约千分之三（标准化后），闭环 900 帧关节最多差约 1 厘米。
+  // 不支持 SIMD、出错或模型不是 8 位权重时用纯 JS；MotionRT.WASM = false 强制纯 JS（和 Python 逐帧核对时用）。
+  const MATVEC_WASM = 'AGFzbQEAAAABEAJgAXsBf2AHf39/f39/fQADAwIAAQUDAQABBw0CA21lbQIAA212cQABCrkDAhkAIAD9GwAgAP0bAWogAP0bAiAA/RsDamoLnAMCBH8FewJAA0AgB0ECaiABSw0B/QwAAAAAAAAAAAAAAAAAAAAAIQv9DAAAAAAAAAAAAAAAAAAAAAAhDEEAIQggAyEJIAAgAmohCgNAIAn9AAQAIQ0gCf0ABBAhDiAA/QAEACEPIAsgD/2HASAN/boB/a4BIQsgCyAP/YgBIA79ugH9rgEhCyAK/QAEACEPIAwgD/2HASAN/boB/a4BIQwgDCAP/YgBIA79ugH9rgEhDCAAQRBqIQAgCkEQaiEKIAlBIGohCSAIQRBqIgggAkkNAAsgBCALEACyIAUqAgCUIAaUOAIAIAQgDBAAsiAFKgIElCAGlDgCBCAKIQAgBEEIaiEEIAVBCGohBSAHQQJqIQcMAAsLIAcgAUkEQP0MAAAAAAAAAAAAAAAAAAAAACELQQAhCCADIQkDQCAA/QAEACEPIAsgD/2HASAJ/QAEAP26Af2uASELIAsgD/2IASAJ/QAEEP26Af2uASELIABBEGohACAJQSBqIQkgCEEQaiIIIAJJDQALIAQgCxAAsiAFKgIAlCAGlDgCAAsL';
+  const XQ = 16383;                     // 输入量化到 ±16383：127 × 16383 × 528 列 < 2^31，累加不会溢出
+  const b64bytes = s => typeof atob === 'function' ? Uint8Array.from(atob(s), c => c.charCodeAt(0)) : Uint8Array.from(Buffer.from(s, 'base64'));
+
   class Net {
     constructor(meta, buf) {
       this.H = meta.hidden; this.din = meta.d_in; this.dout = meta.d_out;
-      const T = meta.tensors, size = k => T[k].shape.reduce((a, b) => a * b, 1);
-      let get;
-      if (meta.bits === 8) {            // 8 位权重：int8 × 每行比例，加载时还原成 float32；offset 以字节计
-        const f32 = (off, n) => new Float32Array(buf.slice(off, off + n * 4));
+      const T = meta.tensors, size = k => T[k].shape.reduce((a, b) => a * b, 1), H = this.H;
+      const f32 = (off, n) => new Float32Array(buf.slice(off, off + n * 4));
+      const MATS = { encW: 'enc.0.weight', d0W: 'dec.0.weight', d2W: 'dec.2.weight' };
+      [0, 1].forEach(l => { MATS['wi' + l] = `gru.weight_ih_l${l}`; MATS['wh' + l] = `gru.weight_hh_l${l}`; });
+      let get, M = null;
+      if (meta.bits === 8) {            // 8 位权重：int8 × 每行比例；offset 以字节计
         get = k => {
           const t = T[k], n = size(k); if (!t.q) return f32(t.offset, n);
           const q = new Int8Array(buf, t.offset, n), rows = t.shape[0], cols = t.shape[1], sc = f32(t.scale, rows), w = new Float32Array(n);
-          for (let r = 0; r < rows; r++) for (let c = 0, o = r * cols; c < cols; c++) w[o + c] = q[o + c] * sc[r];
+          for (let r = 0; r < rows; r++) for (let c = 0, o = r * cols; c < cols; c++) w[o + c] = q[o + c] * sc[r];      // 纯 JS 版：加载时还原成 float32
           return w;
         };
+        if (api.WASM !== false && MATVEC_WASM && typeof WebAssembly === 'object') try { M = this.wasm(meta, buf, MATS); } catch (e) { M = null; }
       } else { const all = new Float32Array(buf); get = k => all.subarray(T[k].offset, T[k].offset + size(k)); }
-      this.encW = get('enc.0.weight'); this.encB = get('enc.0.bias');
-      this.gru = [0, 1].map(l => ({ wi: get(`gru.weight_ih_l${l}`), wh: get(`gru.weight_hh_l${l}`), bi: get(`gru.bias_ih_l${l}`), bh: get(`gru.bias_hh_l${l}`) }));
-      this.d0W = get('dec.0.weight'); this.d0B = get('dec.0.bias'); this.d2W = get('dec.2.weight'); this.d2B = get('dec.2.bias');
-      const H = this.H;
+      this.kind = M ? 'wasm' : 'js';
+      if (M) this.mats = M;
+      else {
+        this.mats = {}; for (const [n, k] of Object.entries(MATS)) this.mats[n] = { W: get(k), rows: T[k].shape[0], cols: T[k].shape[1] };
+        this.e = new Float32Array(H); this.gi = new Float32Array(3 * H); this.gh = new Float32Array(3 * H);
+        this.d1 = new Float32Array(H); this.y = new Float32Array(this.dout);
+      }
+      this.encB = get('enc.0.bias'); this.d0B = get('dec.0.bias'); this.d2B = get('dec.2.bias');
+      this.gru = [0, 1].map(l => ({ wi: this.mats['wi' + l], wh: this.mats['wh' + l], bi: get(`gru.bias_ih_l${l}`), bh: get(`gru.bias_hh_l${l}`) }));
       this.h = [new Float32Array(H), new Float32Array(H)];
-      this.e = new Float32Array(H); this.gi = new Float32Array(3 * H); this.gh = new Float32Array(3 * H);
-      this.dx = new Float32Array(H + 2); this.d1 = new Float32Array(H); this.y = new Float32Array(this.dout);
+      this.dx = new Float32Array(H + 2);
+    }
+    // WASM 版的内存：每个矩阵 int8[rows·cp]（每行补零到 16 的倍数）+ 行比例 float32[rows]，然后输入缓冲 int16、各层输出 float32
+    wasm(meta, buf, MATS) {
+      const T = meta.tensors, H = this.H;
+      let p = 16; const A = n => { const o = p; p += (n + 15) & ~15; return o; };
+      const M = {};
+      for (const [n, k] of Object.entries(MATS)) {
+        if (!T[k].q) throw new Error('不是 8 位权重');
+        const [rows, cols] = T[k].shape, cp = (cols + 15) & ~15; M[n] = { k, rows, cols, cp, w: A(rows * cp), sc: A(rows * 4) };
+      }
+      const maxCp = Math.max(...Object.values(M).map(m => m.cp));
+      const xo = A(maxCp * 2), eo = A(H * 4), gio = A(3 * H * 4), gho = A(3 * H * 4), d1o = A(H * 4), yo = A(this.dout * 4);
+      const inst = new WebAssembly.Instance(new WebAssembly.Module(b64bytes(MATVEC_WASM)), {});
+      const mem = inst.exports.mem, need = Math.ceil(p / 65536) - mem.buffer.byteLength / 65536;
+      if (need > 0) mem.grow(need);
+      const MB = mem.buffer, I8 = new Int8Array(MB), F32 = new Float32Array(MB);
+      for (const m of Object.values(M)) {
+        const t = T[m.k], q = new Int8Array(buf, t.offset, m.rows * m.cols);
+        for (let r = 0; r < m.rows; r++) I8.set(q.subarray(r * m.cols, (r + 1) * m.cols), m.w + r * m.cp);
+        F32.set(new Float32Array(buf.slice(t.scale, t.scale + m.rows * 4)), m.sc / 4);
+      }
+      this.mvq = inst.exports.mvq; this.xo = xo; this.x16 = new Int16Array(MB, xo, maxCp);
+      this.e = new Float32Array(MB, eo, H); this.gi = new Float32Array(MB, gio, 3 * H); this.gh = new Float32Array(MB, gho, 3 * H);      // 各层输出直接是 WASM 内存
+      this.d1 = new Float32Array(MB, d1o, H); this.y = new Float32Array(MB, yo, this.dout);
+      return M;
+    }
+    mv(m, x, out) {                     // out = m · x
+      if (this.kind === 'js') return matvec(m.W, m.rows, m.cols, x, out);
+      let a = 0; for (let i = 0; i < m.cols; i++) { const v = Math.abs(x[i]); if (v > a) a = v; }
+      const xs = a > 0 ? a / XQ : 1, k = 1 / xs, x16 = this.x16;
+      for (let i = 0; i < m.cols; i++) x16[i] = Math.round(x[i] * k);
+      x16.fill(0, m.cols, m.cp);
+      this.mvq(m.w, m.rows, m.cp, this.xo, out.byteOffset, m.sc, xs);
+      return out;
     }
     reset() { this.h.forEach(h => h.fill(0)); }
     step(x) {
-      const H = this.H;
-      matvec(this.encW, H, this.din, x, this.e);
+      const H = this.H, M = this.mats;
+      this.mv(M.encW, x, this.e);
       for (let i = 0; i < H; i++) this.e[i] = elu(this.e[i] + this.encB[i]);
       let inp = this.e;
       for (let l = 0; l < 2; l++) {
         const g = this.gru[l], h = this.h[l];
-        matvec(g.wi, 3 * H, H, inp, this.gi); matvec(g.wh, 3 * H, H, h, this.gh);
+        this.mv(g.wi, inp, this.gi); this.mv(g.wh, h, this.gh);
         for (let i = 0; i < H; i++) {
           const r = sigmoid(this.gi[i] + g.bi[i] + this.gh[i] + g.bh[i]);
           const z = sigmoid(this.gi[H + i] + g.bi[H + i] + this.gh[H + i] + g.bh[H + i]);
@@ -64,9 +113,9 @@
         inp = h;
       }
       this.dx.set(inp); this.dx[H] = x[this.din - 2]; this.dx[H + 1] = x[this.din - 1];   // 步伐周期在输出层再接入一次
-      matvec(this.d0W, H, H + 2, this.dx, this.d1);
+      this.mv(M.d0W, this.dx, this.d1);
       for (let i = 0; i < H; i++) this.d1[i] = elu(this.d1[i] + this.d0B[i]);
-      matvec(this.d2W, this.dout, H, this.d1, this.y);
+      this.mv(M.d2W, this.d1, this.y);
       for (let i = 0; i < this.dout; i++) this.y[i] += this.d2B[i];
       return this.y;
     }
@@ -508,6 +557,6 @@
     }
   }
 
-  const api = { Model: Motion, Net, FootLock, Planner, PLAN_NEW };
+  const api = { Model: Motion, Net, FootLock, Planner, PLAN_NEW, WASM: true };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MotionRT = api;
 })(typeof self !== 'undefined' ? self : this);

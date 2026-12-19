@@ -2,6 +2,7 @@
 // 用法: node model/webcheck.js <导出目录（含 model.json、model.bin）> <webcheck.py 写出的 json>
 const fs = require('fs'), path = require('path');
 const RT = require(path.join(__dirname, '..', 'viewer', 'runtime.js'));
+RT.WASM = false;            // 和 Python 逐帧比：用纯 JS 的矩阵乘法（WASM 版输入量化成 16 位，结果差约千分之三）
 const dir = process.argv[2], cases = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));
 const meta = JSON.parse(fs.readFileSync(path.join(dir, 'model.json'), 'utf8')), b = fs.readFileSync(path.join(dir, 'model.bin'));
 const buf = b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength);

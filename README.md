@@ -17,7 +17,7 @@
 | `motion/data/` | 读取 CMU（ASF/AMC）、100STYLE 和 ACCAD（BVH），统一成 22 关节骨架，生成训练集 |
 | `motion/experiments/` | 每次实验的预先登记和结果（先登记再训练） |
 | `motion/model/` | 特征、训练、生成、钉脚、评测、8 位量化、导出给浏览器 |
-| `motion/viewer/` | 本地查看器、浏览器运行时 `runtime.js`、体态 `body.js`、3D 角色 `shell3d.js` |
+| `motion/viewer/` | 本地查看器、浏览器运行时 `runtime.js`（网络的矩阵乘法默认用 WASM SIMD，源码 `matvec.wat`，用 `wasm_embed.py` 嵌进 runtime.js；不支持时用纯 JS）、体态 `body.js`、3D 角色 `shell3d.js` |
 | `deploy/pages/` | 网站各页面的正文，以及写给 AI 的 `reproduce.md`、`llms.txt` |
 | `deploy/build_site.py`、`build_data.py` | 把正文、图表数据和模型拼成 `site/` |
 | `site/` | 构建好的静态网站（含线上模型）。three.js、three-vrm 和网站用的瘦身版角色文件构建时才生成或复制进去，不在仓库里（大肥鱼的原版在 `characters/`） |

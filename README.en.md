@@ -16,7 +16,7 @@ Website: <https://h--d.com/en/> — demo, how it works, an archive of every expe
 |---|---|
 | `motion/data/` | Reads CMU (ASF/AMC), 100STYLE and ACCAD (BVH), maps both onto one 22-joint skeleton, builds the training set |
 | `motion/model/` | Features, training, generation, foot locking, evaluation, 8-bit quantization, export for the browser |
-| `motion/viewer/` | Local viewer and the browser runtime `runtime.js` |
+| `motion/viewer/` | Local viewer and the browser runtime `runtime.js` (the network's matrix products use WASM SIMD by default, source `matvec.wat`, embedded by `wasm_embed.py`; falls back to plain JS) |
 | `deploy/pages/` | Page bodies for the website (Chinese; English in `deploy/pages/en/`), plus `reproduce.md` and `llms.txt` written for AI agents |
 | `deploy/build_site.py`, `build_data.py` | Assemble page bodies, chart data and the model into `site/` |
 | `site/` | The built static website (including the live model). three.js, three-vrm and the reduced character files used by the site are copied or generated at build time and are not in the repo (the 大肥鱼 originals are in `characters/`) |
