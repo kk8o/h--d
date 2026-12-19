@@ -81,11 +81,37 @@
 </tbody></table></div>
 <p>还没做好的：脖子仍偏短，下巴落在领口的荷叶边上；红线处还有一点很淡的色差；眉毛大多被刘海挡住，表情变化不太看得出；腿抬得很高时裙摆链之间可能穿模。</p>
 
-<h2><span class="no">06</span>许可</h2>
+<h2 id="stage-sec"><span class="no">06</span>舞台：大肥鱼跳舞</h2>
+<p>这一节的动作<strong>不是</strong>我们的模型生成的。模型只会走、跑、跳；舞是从网上的舞蹈短视频里识别出来的，再换成 VRM 动画（.vrma）交给角色。音乐是原视频的音轨，和动作逐帧对齐：动作第几帧就是原视频第几帧，播放时按音乐的时间取动作，不会越播越偏。</p>
+<div class="stage" id="stage" data-vrm-dafeiyu="__VRM_dafeiyu__" data-vrm-dafeiyu-child="__VRM_dafeiyu-child__">
+  <div class="view"><canvas aria-label="角色跳舞的 3D 画面，拖动可以转镜头，滚轮缩放"></canvas>
+    <div class="poster" aria-hidden="true"><span>按「播放」开始</span><span class="small">第一次要下载角色（约 3 MB）和这段舞</span></div>
+    <p class="msg" role="status" hidden></p></div>
+  <div class="bar">
+    <button class="play" type="button">▶ 播放</button>
+    <input class="seek" type="range" min="0" max="1000" value="0" aria-label="播放进度"><span class="time">0:00 / 0:00</span>
+  </div>
+  <div class="bar"><div class="grp" role="group" aria-label="选一段舞"><span>舞</span><button class="dance" type="button" aria-pressed="true" data-id="tongtou" data-vrma="__DANCE_tongtou_vrma__" data-audio="__DANCE_tongtou_m4a__">通透</button><button class="dance" type="button" aria-pressed="false" data-id="wangsu" data-vrma="__DANCE_wangsu_vrma__" data-audio="__DANCE_wangsu_m4a__">网速</button><button class="dance" type="button" aria-pressed="false" data-id="miya" data-vrma="__DANCE_miya_vrma__" data-audio="__DANCE_miya_m4a__">ロリ神レクイエム</button><button class="dance" type="button" aria-pressed="false" data-id="jianjia" data-vrma="__DANCE_jianjia_vrma__" data-audio="__DANCE_jianjia_m4a__">蒹葭</button></div>
+    <div class="grp" role="group" aria-label="选角色"><span>角色</span><button class="char" type="button" aria-pressed="true" data-char="dafeiyu">女仆版</button><button class="char" type="button" aria-pressed="false" data-char="dafeiyu-child">小童版</button></div></div>
+  <p class="credit" data-for="tongtou">原视频：<a href="https://www.youtube.com/watch?v=APmssYu3J7k" rel="noopener">一套动作下来整个人都通透了</a> · 杨孝Xiao · 14.2 秒。舞蹈编排和音乐属于原作者。</p><p class="credit" data-for="wangsu" hidden>原视频：<a href="https://www.youtube.com/watch?v=cLWxLWKq9Yo" rel="noopener">全网最晚网速</a> · 杨孝Xiao · 14.2 秒。舞蹈编排和音乐属于原作者。</p><p class="credit" data-for="miya" hidden>原视频：<a href="https://www.youtube.com/watch?v=Kss62tjHwRc" rel="noopener">「粛聖!! ロリ神レクイエム☆」翻跳</a> · 米雅 MIYA · 20.5 秒 · 最后 2 秒识别崩了，剪掉。舞蹈编排和音乐属于原作者。</p><p class="credit" data-for="jianjia" hidden>原视频：<a href="https://www.youtube.com/watch?v=Wdo8QfibQaQ" rel="noopener">男生跳古典舞《蒹葭》</a> · 中国古典舞 Chinese Classical Dance · 36.0 秒。舞蹈编排和音乐属于原作者。</p>
+  <audio preload="none"></audio>
+</div>
+<script type="importmap">{ "imports": { "three": "./__UP__lib/three/three.module.js", "three/addons/": "./__UP__lib/three/addons/", "@pixiv/three-vrm": "./__UP__lib/three-vrm/three-vrm.module.min.js", "@pixiv/three-vrm-animation": "./__UP__lib/three-vrm-animation/three-vrm-animation.module.min.js" } }</script>
+<script type="module" src="__UP__stage.js?v=__V_STAGE__"></script>
+<ol class="steps">
+  <li><h3>识别整段动作</h3><p>用 <a href="https://github.com/zju3dv/GVHMR">GVHMR</a>（SIGGRAPH Asia 2024）在本机显卡上跑：先找人、跟人，再看整段视频一起推断每个关节的旋转和人在世界里的位置。14 秒的视频在笔记本显卡上约 1.5 分钟。</p></li>
+  <li><h3>放回地面</h3><p>GVHMR 的全身位置是一帧帧把速度累加出来的，人会慢慢飘高或下沉。这里逐帧把脚放回地面：判成“脚不动”的帧用那只脚，其余帧用前后 0.4 秒里低的那只脚；短于 0.8 秒的跳跃高度保留。</p></li>
+  <li><h3>换到角色身上</h3><p>人体模型（SMPL）和 VRM 的规范化骨架都是 y 朝上、面朝前、静止时骨头不带旋转，所以关节的旋转可以直接用，只补一个静止姿势的差（人体模型的手臂略下垂）。手臂的扭转、转身都保留。按腿长缩放位置。</p></li>
+  <li><h3>播放</h3><p>three-vrm 读 .vrma，播放时手臂同样外张 15°，免得插进裙子。小童版用同一段动作，按它的腿长缩放。</p></li>
+</ol>
+<p>还没做好的：手指和表情没有识别（手是张开不动的）；宽松的裤子、裙子挡住腿时，腿的动作会变小；转圈很快时偶尔会转错方向。之前试过只在浏览器里逐帧识别（MediaPipe），细动作不稳、大幅度会抖，所以换成了整段推断。</p>
+
+<h2><span class="no">07</span>许可</h2>
 <ul>
 <li><strong>大肥鱼（女仆版和小童版）</strong>：原设定按 CC BY-NC-SA 4.0 共享，所以这个 3D 版本也是 CC BY-NC-SA 4.0：署名、非商业、相同方式共享。本站是非商业的学习项目。模型含 AI 生成的内容（图像和 Tripo 的 3D 网格），没有去掉生成工具留下的标识。</li>
 <li><strong>VRM 示例</strong>：© 2022 pixiv Inc.，VRM Public License 1.0，允许再分发和修改。</li>
 <li><strong>Charakuru</strong>：套件本身不允许再分发，所以仓库里没有它；用它做出的角色归制作者，不要求署名。</li>
+<li><strong>舞台的舞</strong>：舞蹈编排和音乐属于各原视频的作者（链接在播放器下方），这里只做非商业展示，原作者如有异议会撤下。识别用的 GVHMR 按其 Project Registration License 个人使用；它用到的人体模型 SMPL-X 是非商业许可，所以这几段动作也只用于非商业展示，不进训练数据。three-vrm-animation：MIT。</li>
 <li><strong>three.js、three-vrm</strong>：MIT。</li>
 </ul>
 <p>三个角色文件都可以从本站直接下载（<a href="assets/vrm/LICENSE.txt">许可说明</a>）。本站给的是瘦身版：贴图缩到 2048、改存 WebP，网格、骨骼、表情和弹簧骨都没动。大肥鱼两个版本的原版（贴图 4096）放在源码仓库的 <a href="https://github.com/kk8o/h--d/tree/main/characters"><code>characters/</code></a> 里，同样是 CC BY-NC-SA 4.0，不在仓库的 MIT 许可范围内。VRM 示例不在仓库里，原文件见 pixiv 的 VRM 示例模型。</p>

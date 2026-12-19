@@ -23,7 +23,7 @@ def write(p, s):
 
 # ---- 运行时脚本：把源码路径换成读者能懂的说法 ----
 js = {}
-for f in ("runtime.js", "body.js", "pose2rot.js", "shell3d.js", "sim.js"):
+for f in ("runtime.js", "body.js", "pose2rot.js", "shell3d.js", "sim.js", "stage.js"):
     s = read(os.path.join(SRC, f))
     s = s.replace("model/generate.py", "训练端的生成脚本").replace("model/footlock.py", "离线版").replace("generate.py", "生成脚本")
     s = s.replace("只在本地用。", "").replace("（试验，只在本地）", "")
@@ -39,7 +39,8 @@ json.dump(meta, open(os.path.join(DST, "model.json"), "w", encoding="utf-8"), en
 # ---- 3D 角色：程序库和角色文件 ----
 LIB = [("lib/three/three.module.js",), ("lib/three/three.core.js",), ("lib/three/LICENSE",), ("lib/three/addons/loaders/GLTFLoader.js",),
        ("lib/three/addons/utils/BufferGeometryUtils.js",), ("lib/three/addons/utils/SkeletonUtils.js",),
-       ("lib/three-vrm/three-vrm.module.min.js",), ("lib/three-vrm/LICENSE",)]
+       ("lib/three-vrm/three-vrm.module.min.js",), ("lib/three-vrm/LICENSE",),
+       ("lib/three-vrm-animation/three-vrm-animation.module.min.js",), ("lib/three-vrm-animation/LICENSE",)]
 for (rel,) in LIB:
     s, d = os.path.join(SRC, rel), os.path.join(DST, rel)
     os.makedirs(os.path.dirname(d), exist_ok=True)
@@ -79,6 +80,17 @@ for name in ("sample", "dafeiyu", "dafeiyu-child"):
     open(d, "wb").write(data)
     with open(d + ".gz", "wb") as g: g.write(gzip.compress(data, 9, mtime=0))
     VMB[name], VFILE[name] = f"{len(data) / 1e6:.1f}", "assets/vrm/" + fn
+
+# ---- 角色页「舞台」：舞蹈动作（.vrma）和音乐（.m4a），文件名带内容哈希；.vrma 另放一份 .gz ----
+DANCE = {}
+ddst = os.path.join(DST, "assets", "dance"); os.makedirs(ddst, exist_ok=True)
+for old in glob.glob(os.path.join(ddst, "*")): os.remove(old)
+for f in sorted(glob.glob(os.path.join(SRC, "assets", "dance", "*.*"))):
+    data = open(f, "rb").read(); stem, ext = os.path.splitext(os.path.basename(f)); fn = f"{stem}.{h(data)}{ext}"
+    open(os.path.join(ddst, fn), "wb").write(data)
+    if ext == ".vrma":
+        with open(os.path.join(ddst, fn + ".gz"), "wb") as g: g.write(gzip.compress(data, 9, mtime=0))
+    DANCE[f"__DANCE_{stem}_{ext[1:]}__"] = "assets/dance/" + fn
 
 # ---- 页面里的图（角色页的制作过程） ----
 os.makedirs(os.path.join(DST, "img"), exist_ok=True)
@@ -141,6 +153,9 @@ for lang, L in LANGS.items():
         src = read(os.path.join(src_dir, f))
         head, body = src.split("-->", 1); title, desc, key = [x.strip() for x in head.replace("<!--", "").split("|")]
         body = body.replace("<!--EXPERIMENTS-->", exp_list(lang) if f == "experiments.html" else "").replace("__VERSION__", VERSION).replace("__PLAY__", L["play"]).replace("__UP__", up)
+        for k, v in DANCE.items(): body = body.replace(k, up + v)
+        for name in VFILE: body = body.replace(f"__VRM_{name}__", up + VFILE[name])
+        body = body.replace("__V_STAGE__", ver(js["stage.js"]))
         cur = ' aria-current="page"'
         nav = "".join(f'<li><a href="{u if u else L["play"]}"{cur if k == key else ""}>{t}</a></li>' for (k, u), t in zip(KEYS, L["nav"]))
         page = "" if f == "index.html" else f
@@ -180,14 +195,14 @@ for lang, L in LANGS.items():
         write(os.path.join(out_dir, f), out)
 
 # ---- 检查：自己写的文本里不出现项目名。lib/ 和 assets/ 是第三方库和角色文件（VRM 规范里"人形骨架"的英文词与之相同），不查；
-# shell3d.js 里这个词只允许作为 three-vrm 的接口名出现 ----
+# shell3d.js、stage.js 里这个词只允许作为 three-vrm 的接口名出现 ----
 bad = []
 for d, _, fs in os.walk(DST):
     for f in fs:
         p = os.path.join(d, f); rel = os.path.relpath(p, DST).replace("\\", "/")
         if rel.startswith(("lib/", "assets/")) or not f.endswith((".html", ".js", ".json", ".md", ".txt", ".css")): continue
         s = read(p)
-        if rel == "shell3d.js": s = s.replace("vrm.h" + "umanoid", "")
+        if rel in ("shell3d.js", "stage.js"): s = s.replace("vrm.h" + "umanoid", "")
         if "umanoid" in s: bad.append(rel)
 assert not bad, bad
 for d, _, fs in os.walk(DST):
