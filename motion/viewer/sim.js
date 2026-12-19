@@ -21,7 +21,7 @@
     return (m, reply) => {
       if (m.t === 'init') {
         if (IN_WORKER) importScripts(...m.urls);
-        H = new root.MotionRT.Model(m.meta, m.buf); reply({ t: 'ready' });
+        H = new root.MotionRT.Model(m.meta, m.buf); reply({ t: 'ready', nn: H.net.kind });
       } else if (m.t === 'set') Object.assign(H, m.v);
       else if (m.t === 'body') { if (!H.body) H.body = new root.MotionBody.Body(H.m); H.body.set(m.p); }
       else if (m.t === 'bodyreset') { if (H.body) H.body.reset(); }
@@ -50,7 +50,7 @@
 
   class Model {
     constructor(meta, buf, opts = {}) {
-      this.m = meta; this.Q = []; this.inflight = 0; this.ep = 0; this.ms = 0; this.mode = ''; this.ok = false; this.err = '';
+      this.m = meta; this.Q = []; this.inflight = 0; this.ep = 0; this.ms = 0; this.mode = ''; this.nn = ''; this.ok = false; this.err = '';
       this._jid = 0; this._jcb = new Map(); this._b = null;
       const last = meta.init.hist[meta.init.hist.length - 1]; this.yaw0 = last[2];
       this._clear();
@@ -81,7 +81,7 @@
       Object.assign(this, { sp: 0, speed: 0, gait: 0, dc: 0, cad: 0, yaw: this.yaw0, jstate: '', jmp: false, can: false, jreq: false, lead: { val: 0 } });
     }
     _on(r) {
-      if (r.t === 'ready') this.ok = true;
+      if (r.t === 'ready') { this.ok = true; this.nn = r.nn; }     // nn：网络的矩阵乘法用 'wasm'（WASM SIMD）还是 'js'
       else if (r.t === 'frame') {
         this.inflight--; if (r.ep !== this.ep) return;     // 重置之前要的步，作废
         this.ms += (r.ms - this.ms) * 0.1;

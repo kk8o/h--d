@@ -171,8 +171,8 @@ if (EN) {
 </script>
 <script src="pose2rot.js?v=65014f228f"></script>
 <script src="body.js?v=e8f184ab42"></script>
-<script src="runtime.js?v=994dd763b9"></script>
-<script src="sim.js?v=5aeca8b92c"></script>
+<script src="runtime.js?v=964e8fce90"></script>
+<script src="sim.js?v=62e1b85e5a"></script>
 <script>
 const $ = id => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d'), hud = $('hud');
@@ -333,8 +333,8 @@ function draw(t) {
       if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], cv.height * 0.11 * (H.body ? H.body.headScale : 1) / h[2], 0, 7); ctx.fill(); }
     }
     const js = trJ(H.jstate) || (H.sp > 1e-6 ? (H.sp * BS() >= ($('walkj').checked ? 1.0 : 2.2) ? JUMPKEY + (H.sp * BS() < 2.2 ? L('走着跳', 'jump while walking') : L('跑着跳', 'running jump')) : L('走快一点才能跳', 'go faster to jump')) : JUMPKEY + L('站着跳', 'standing jump'));
-    hud.textContent = EN ? `speed ${(H.speed * BS()).toFixed(2)} m/s\n${H.gait ? 'run' : 'walk'} · ${['forward', 'backward', 'sideways'][H.dc]} · cadence ${H.cad.toFixed(2)} steps/s\njump: ${js}${jmsg && performance.now() - jmsgT < 2000 ? '\n' + jmsg : ''}\n${perf.fps.toFixed(0)} fps (longest gap ${perf.worst.toFixed(0)} ms) · model ${H.ms.toFixed(1)} ms/step (${H.mode === '后台线程' ? 'background thread' : 'main thread'})`
-      : `速度 ${(H.speed * BS()).toFixed(2)} 米/秒\n${H.gait ? '跑' : '走'} · ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n跳：${js}${jmsg && performance.now() - jmsgT < 2000 ? '\n' + jmsg : ''}\n画面 ${perf.fps.toFixed(0)} 帧/秒（最长间隔 ${perf.worst.toFixed(0)} 毫秒）· 模型每步 ${H.ms.toFixed(1)} 毫秒（${H.mode}）`;
+    hud.textContent = EN ? `speed ${(H.speed * BS()).toFixed(2)} m/s\n${H.gait ? 'run' : 'walk'} · ${['forward', 'backward', 'sideways'][H.dc]} · cadence ${H.cad.toFixed(2)} steps/s\njump: ${js}${jmsg && performance.now() - jmsgT < 2000 ? '\n' + jmsg : ''}\n${perf.fps.toFixed(0)} fps (longest gap ${perf.worst.toFixed(0)} ms) · model ${H.ms.toFixed(1)} ms/step (${H.mode === '后台线程' ? 'background thread' : 'main thread'}${H.nn === 'wasm' ? ' · WASM SIMD' : ''})`
+      : `速度 ${(H.speed * BS()).toFixed(2)} 米/秒\n${H.gait ? '跑' : '走'} · ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n跳：${js}${jmsg && performance.now() - jmsgT < 2000 ? '\n' + jmsg : ''}\n画面 ${perf.fps.toFixed(0)} 帧/秒（最长间隔 ${perf.worst.toFixed(0)} 毫秒）· 模型每步 ${H.ms.toFixed(1)} 毫秒（${H.mode}${H.nn === 'wasm' ? ' · WASM SIMD' : ''}）`;
   }
   requestAnimationFrame(draw);
 }

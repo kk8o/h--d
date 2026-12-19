@@ -98,8 +98,8 @@
 <div id="keys"><span id="k_free"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或方向键：朝镜头里的那个方向走 · 按住 <kbd>Shift</kbd> 跑 · 巡航用面板上的按钮（一直走，A/D 转向）· <kbd>F</kbd> 锁定朝向（后退、侧移）</span><span id="k_lock" hidden>朝向已锁定：<kbd>W</kbd> 前进 <kbd>S</kbd> 后退 <kbd>A</kbd> 向人物左边侧移 <kbd>D</kbd> 向右侧移 · <kbd>Q</kbd><kbd>E</kbd> 转身 · 按住 <kbd>Shift</kbd> 跑 · <kbd>F</kbd> 解除锁定</span><span id="k_jump" hidden> · 站着时按 <kbd>空格</kbd> 跳</span><span id="k_runj" hidden> · 跑的时候（按住 <kbd>Shift</kbd>，勾上“走着也能跳”时走着也行）按 <kbd>空格</kbd> 跑着跳</span> · 拖动旋转视角，滚轮缩放</div>
 <script src="pose2rot.js?v=0"></script>      <!-- 关节位置 → 骨头旋转（3D 外壳用） -->
 <script src="body.js?v=e8f184ab42"></script>      <!-- 体态层：换身材和姿势（程序做，不喂回模型）。版本号同 runtime.js -->
-<script src="runtime.js?v=a051bf551a"></script>      <!-- 带版本号：改了 runtime.js 也要改这里，否则浏览器会用缓存里的旧版本 -->
-<script src="sim.js?v=1"></script>      <!-- 模型线程：每步计算放到后台线程，主线程只插值和画（改了 sim.js 也要改版本号） -->
+<script src="runtime.js?v=6ba6e8ca7a"></script>      <!-- 带版本号：改了 runtime.js 也要改这里，否则浏览器会用缓存里的旧版本 -->
+<script src="sim.js?v=62e1b85e5a"></script>      <!-- 模型线程：每步计算放到后台线程，主线程只插值和画（改了 sim.js 也要改版本号） -->
 <script>
 const $ = id => document.getElementById(id);
 const cv = $('c'), ctx = cv.getContext('2d'), hud = $('hud');
@@ -250,7 +250,7 @@ function draw(t) {
     }
     const h = project([fr[39], fr[40], fr[41]]);
     if (h) { ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(h[0], h[1], cv.height * 0.11 * (H.body ? H.body.headScale : 1) / h[2], 0, 7); ctx.fill(); } }
-    hud.textContent = `速度 ${(H.speed * BS()).toFixed(2)} 米/秒（指令 ${(H.sp * BS()).toFixed(2)}）${BS() !== 1 ? `\n体态 ${BP[$('bodyp').value].name} · 身高 ${(MotionBody.MODEL_H * H.body.p.stature).toFixed(2)} 米` : ''}\n步态 ${H.gait ? '跑' : '走'} · 方向 ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n画面 ${perf.fps.toFixed(0)} 帧/秒（最长间隔 ${perf.worst.toFixed(0)} 毫秒）· 每步计算 ${H.ms.toFixed(1)} 毫秒（${H.mode}）${cruise ? '\n巡航中' : ''}${strafe ? '\n朝向已锁定' : ''}\n模型 ${MODELS[MK][0]} · 路线规则 ${PLAN ? '新' : '旧'}${H.m.lead ? `\n先迈脚 ${H.lead.val > 0 ? '左' : H.lead.val < 0 ? '右' : '—'}${RULES ? '' : '（规则关）'}` : ''}${strafe && !H.m.cad_curve_dir ? '（没学过后退和侧移）' : ''}${H.m.prog ? `\n指令一变：${H.glideN === 1 ? '一次改完' : '滑过去 ' + H.glideN + ' 帧'}` : ''}${jmsg && performance.now() - jmsgT < 2000 ? `\n按空格没跳：${jmsg}` : ''}${H.m.jump ? `\n跳 ${H.jstate || (H.sp > 1e-6 ? (RUNJ() ? (H.sp >= ($('walkj').checked ? 1.0 : 2.2) ? ($('walkj').checked && H.sp < 2.2 ? '（按空格走着跳）' : '（按空格跑着跳）') : '（跑起来才能跑着跳，站定后可以站着跳）') : '（站定后才能跳）') : '—')}` : ''}`;
+    hud.textContent = `速度 ${(H.speed * BS()).toFixed(2)} 米/秒（指令 ${(H.sp * BS()).toFixed(2)}）${BS() !== 1 ? `\n体态 ${BP[$('bodyp').value].name} · 身高 ${(MotionBody.MODEL_H * H.body.p.stature).toFixed(2)} 米` : ''}\n步态 ${H.gait ? '跑' : '走'} · 方向 ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n画面 ${perf.fps.toFixed(0)} 帧/秒（最长间隔 ${perf.worst.toFixed(0)} 毫秒）· 每步计算 ${H.ms.toFixed(1)} 毫秒（${H.mode}${H.nn === 'wasm' ? ' · WASM SIMD' : ''}）${cruise ? '\n巡航中' : ''}${strafe ? '\n朝向已锁定' : ''}\n模型 ${MODELS[MK][0]} · 路线规则 ${PLAN ? '新' : '旧'}${H.m.lead ? `\n先迈脚 ${H.lead.val > 0 ? '左' : H.lead.val < 0 ? '右' : '—'}${RULES ? '' : '（规则关）'}` : ''}${strafe && !H.m.cad_curve_dir ? '（没学过后退和侧移）' : ''}${H.m.prog ? `\n指令一变：${H.glideN === 1 ? '一次改完' : '滑过去 ' + H.glideN + ' 帧'}` : ''}${jmsg && performance.now() - jmsgT < 2000 ? `\n按空格没跳：${jmsg}` : ''}${H.m.jump ? `\n跳 ${H.jstate || (H.sp > 1e-6 ? (RUNJ() ? (H.sp >= ($('walkj').checked ? 1.0 : 2.2) ? ($('walkj').checked && H.sp < 2.2 ? '（按空格走着跳）' : '（按空格跑着跳）') : '（跑起来才能跑着跳，站定后可以站着跳）') : '（站定后才能跳）') : '—')}` : ''}`;
   }
   requestAnimationFrame(draw);
 }
