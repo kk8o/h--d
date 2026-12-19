@@ -215,3 +215,21 @@ footer .brand { color: var(--fg); font-weight: 700; letter-spacing: 0.06em; }
 .shots .row.duo img { aspect-ratio: auto; }
 @media (max-width: 40rem) { .shots .row.duo { grid-template-columns: 1fr; } .shots .row.duo img { max-height: 22rem; } }
 html[lang=en] .hero h1 { font-size: clamp(1.7rem, 1rem + 2.4vw, 2.6rem); }
+
+/* 角色页「舞台」：角色跟着音乐跳舞 */
+.stage { max-width: none; border: 1px solid var(--line); margin: 1.5rem 0; background: var(--panel); }
+.stage .view { position: relative; height: min(70vh, 34rem); }
+.stage canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.stage .msg { position: absolute; inset: auto 0 1rem; text-align: center; color: var(--dim); font-size: 0.8125rem; pointer-events: none; }
+.stage .poster[hidden] { display: none; }
+.stage .poster { position: absolute; inset: 0; display: grid; place-content: center; gap: 0.6rem; text-align: center; color: var(--dim); font-size: 0.875rem; pointer-events: none; }
+.stage .bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; padding: 0.7rem 1rem; border-top: 1px solid var(--line); }
+.stage .bar button { background: none; color: var(--dim); border: 1px solid var(--line); font: inherit; font-size: 0.8125rem; padding: 0.2rem 0.75rem; cursor: pointer; min-height: 2rem; }
+.stage .bar button:hover { color: var(--fg); border-color: var(--fg); }
+.stage .bar button[aria-pressed=true] { color: var(--fg); border-color: var(--fg); }
+.stage .bar .play { color: var(--fg); border-color: var(--fg); min-width: 6.5rem; }
+.stage .bar .grp { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+.stage .bar .grp > span { color: var(--faint); font-size: 0.8125rem; margin-right: 0.2rem; }
+.stage .seek { flex: 1 1 12rem; accent-color: var(--fg); }
+.stage .time { color: var(--faint); font-size: 0.8125rem; min-width: 6.5rem; text-align: right; }
+.stage .credit { margin: 0; padding: 0.5rem 1rem 0.7rem; color: var(--faint); font-size: 0.8125rem; border-top: 1px solid var(--line); }
