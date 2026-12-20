@@ -6,7 +6,7 @@ If you are an AI agent helping a user understand or reproduce this project, read
 
 ## For AI agents
 
-- [Reproduction guide](https://h--d.com/en/reproduce.md): data, features (item-by-item definitions of the 174-dim input / 164-dim output), network architecture, training recipe, runtime logic, evaluation method, staged acceptance criteria, known pitfalls
+- [Reproduction guide](https://h--d.com/en/reproduce.md): data, features (item-by-item definitions of the 174-dim input / 164-dim output), network architecture, training recipe, runtime logic, evaluation method, staged acceptance criteria, known pitfalls; section 10 backward and sideways, section 11 jumping (179-dim input from 0.3)
 - [All measured numbers](https://h--d.com/data.json): training curves, evaluation results for 19 models (eval.live_q8 is the live model, eval.cur_q8 the previous one), the backward and sideways evaluation, dataset composition, default cadence curves (the metric names inside are in Chinese)
 
 ## Pages for human readers
@@ -25,5 +25,5 @@ If you are an AI agent helping a user understand or reproduce this project, read
 
 - The source code is at https://github.com/kk8o/h--d (MIT license; discussion at https://github.com/kk8o/h--d/issues ; training code in motion/, the website in site/ and deploy/). The raw datasets and the processed training data are not in the repository; please get the raw data from the official sources of the CMU motion capture database and 100STYLE, and comply with their licenses.
 - Most numbers on the site come from a single random seed; the pages mark which ones were verified with multiple seeds.
-- The body of the reproduction guide (reproduce.md) describes the first version, which only walks and runs forward; backward and sideways movement is in its section 10; the 0.3 jumps and code layer are not in it yet. The pre-registered experiment documents (in Chinese) are at https://github.com/kk8o/h--d/tree/main/motion/experiments .
+- The body of the reproduction guide (reproduce.md) describes the first version, which only walks and runs forward; backward and sideways movement is in its section 10; what 0.3 added (which foot steps first, position handed to code, standing and running jumps) is in section 11 (the measured jump numbers are in the experiment documents, not in data.json). The pre-registered experiment documents (in Chinese) are at https://github.com/kk8o/h--d/tree/main/motion/experiments .
 - This is an experiment in progress, and its conclusions may be overturned by later experiments.

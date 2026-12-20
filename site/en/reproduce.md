@@ -1,8 +1,8 @@
 # Reproduction guide (for AI coding agents)
 
-This file is written for AI coding agents to read. It fully describes a small project: using about two hours of public motion capture data, train a character motion model on one consumer GPU so that it walks and runs on command, and make it run live in the browser. The original project's source code is at https://github.com/kk8o/h--d and can be used for comparison; this guide gives enough of a spec for you and your user to rebuild it from scratch.
+This file is written for AI coding agents to read. It fully describes a small project: using about two hours of public motion capture data, train a character motion model on one consumer GPU so that it walks, runs and jumps on command, and make it run live in the browser. The original project's source code is at https://github.com/kk8o/h--d and can be used for comparison; this guide gives enough of a spec for you and your user to rebuild it from scratch.
 
-Sections 1–9 describe the first version: it only walks and runs forward, on about two hours of data. Backward and sideways movement was added later (about one more hour of data, and a single change on the training side) and is described in section 10. Do the first version before section 10.
+Sections 1–9 describe the first version: it only walks and runs forward, on about two hours of data. Backward and sideways movement was added later (about one more hour of data, and a single change on the training side) and is described in section 10. Version 0.3 added which foot steps first, horizontal position handed to code, and standing and running jumps, described in section 11. Do the first version first, then sections 10 and 11 in order.
 
 The versions for human readers are on the same site: how it works `how.html`, training `training.html`, evaluation `eval.html`, data `data.html`. All measured numbers are in `data.json`, at https://h--d.com/data.json.
 
@@ -20,7 +20,7 @@ The versions for human readers are on the same site: how it works `how.html`, tr
 - Input: the desired route (direction and speed), walk/run, posture (forward lean angle, arm swing amplitude), cadence.
 - Output: full-body pose at 30 frames per second (3D positions of 22 joints), shown as a stick figure.
 - Kinematic model: predicts joint positions directly, with no physics simulation.
-- The first version does only forward walking and running, turning, and stopping. Backward and sideways movement is in section 10. No diagonal movement or jumping.
+- The first version does only forward walking and running, turning, and stopping. Backward and sideways movement is in section 10, jumping in section 11. No diagonal movement.
 - Hardware reference: RTX 3080 laptop GPU (8 GB of memory). One full training run takes about 1 hour 45 minutes. It uses less than 2 GB of GPU memory, so 3–4 runs can train at the same time.
 - Software: Python, NumPy, PyTorch (confirm that the installed build has GPU support). The browser side needs no libraries.
 
@@ -31,7 +31,9 @@ The versions for human readers are on the same site: how it works `how.html`, tr
 1. CMU Graphics Lab Motion Capture Database (mocap.cs.cmu.edu). You need the original ASF (skeleton) and AMC (motion) files, at 120 frames/s. Acknowledgement text: `The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.`
 2. The 100STYLE Dataset (Ian Mason; published on Zenodo, BVH format, 60 frames/s, about 1.5 GB). License CC BY 4.0. Citation: Mason, Starke, Komura, 2022, doi:10.1145/3522618.
 
-Before using or publishing, have the user check the current license terms of both datasets themselves.
+3. (Only for the jumps in section 11) ACCAD Motion Capture Library (ACCAD, The Ohio State University), BVH format. License CC BY 3.0, attribution ACCAD, The Ohio State University.
+
+Before using or publishing, have the user check the current license terms of these datasets themselves.
 
 ### 2.2 Selection
 
@@ -260,7 +262,63 @@ Rerun the whole evaluation of section 7 as well, to confirm that nothing it coul
 
 Met but not solved in the original project: sideways-run foot sliding improved only slightly (0.22–0.24, real data 0.14); after the new data was added, slow-walk arm–leg coordination turned negative in 4 of 6 seeds; one seed follows the route worse.
 
-## 11. Unsolved problems (you are welcome to try)
+## 11. Added in 0.3: which foot steps first, position handed to code, jumping
+
+The live model is now experiment 029, seed 1. Compared with the section 10 model it adds three things: which foot steps first when starting off, horizontal position set by code, and jumping (a standing jump, and a one-foot takeoff while running). Each was a pre-registered experiment; the registration documents and results are in `motion/experiments/` in the source code (the numbers are in each subsection heading). **Not every experiment passed its registered criteria**; the end of each subsection says so plainly.
+
+Work through 11.1 → 11.4 in order, and rerun all earlier evaluations after each step. The network structure, the number of training steps, and the two training stages are unchanged (section 5). The input grows from 174 to 179 dimensions (+1 for the first foot, +4 for jumping); the output is unchanged.
+
+### 11.1 Which foot steps first (experiments 015–019)
+
+- Symptom: going from standing to walking, a real person's pelvis shifts 2–5 cm toward the support foot before the first foot lifts; the model did zero to 40% of that. Cause: while standing, no input tells it which foot will step first, and the left/right mirroring in training averages the two sides to zero. Checks showed the model actually read the direction of the shift from the future route during training (the smoothed real route carries the shift), and the straight route given at runtime does not have it.
+- One more input column: +1 left foot, −1 right foot, 0 when not starting off. Label the start segments in the data: from the first settled frame before starting off until speed reaches 70% of cruising speed. Negate it on mirrored clips.
+- At the same time, in the start segment keep only the displacement along the direction of travel in the future route (direction of travel = the pelvis displacement over the 1.5 s after the foot lifts), then restore it linearly over 15 frames after the segment. If you only add the input and leave the sideways shift in the route, the model keeps reading it from the route.
+- Two runtime rules:
+  - While standing and waiting for a command, set the foot each frame from the step cycle: right foot when the cycle is between 130 and 280 degrees, left foot otherwise. Stop changing it once a command arrives, and reset it to zero when the planned speed reaches 70% of the target. This makes the foot match the pose the model stopped in (experiment 017).
+  - When a run command arrives while standing, treat it first as a 1.3 m/s walk, and switch back to the run when the planned speed reaches 0.91 m/s (experiment 018). Only then does a running start get the shift.
+- Original project: with the rules, the start-off shift was 3.6–5.1 cm across three seeds (0–2 cm before). Cost: running-related foot sliding got worse on two seeds.
+
+### 11.2 Horizontal position handed to code (experiments 022, 023)
+
+- Before, the character's position was the model's per-frame root displacement added up. It drifted, and took a while to follow a changed command. The change: code decides where the character is, and the model outputs only the pose relative to that position.
+- Training: the "program position" = the real pelvis trajectory after a 15-frame (0.5 s) Gaussian smoothing, which is the same line the section 10 future route uses. The pose and the 3 past points are expressed relative to it. When the model feeds on its own output during training, position always comes from the program position in the data; only heading still comes from the model. The root displacement in the output is still learned (how far the program position moves this frame), but it is not used at runtime.
+- Runtime: join the per-frame displacements already commanded, this frame's, and those still to come in the plan into one path, apply the same smoothing, and take the point for "now". At constant speed this is just speed × time.
+- When the plan changes, the smoothed "now" jumps (about 7.6 cm from standing to a 1.3 m/s walk). The fix: keep the body still in the world, and absorb that jump over 5 frames into the pose's offset from the program position (experiment 023). Absorbing it all at once (experiment 022) pushed foot sliding and the acceleration peak past the line when starting off and changing direction.
+- Note: the normalization scale for horizontal joint positions gets larger (up to about 4× for the pelvis), because the pelvis now has a real offset from the program position (median 6 cm). This comes with the approach; it is not a bug.
+- Original project: experiment 022 (all at once) failed its registered criteria; experiment 023 (over 5 frames, no retraining) passed all three, but with very little margin on running foot sliding.
+
+### 11.3 Standing jump (experiments 020, 024)
+
+- Data: jumps from CMU and ACCAD with both feet off the ground for 0.17–0.8 s, standing before the jump, standing still after landing, no other jump just before or after, no turn of more than 45 degrees, and landing at the takeoff height. Only ordinary jumps; no jumps inside special moves such as dances. The original project looked at each one in a local preview; the selection list is `motion/data/jump_selection.json` in the source code. The live model uses 42 standing jumps from it.
+- Cut a window around each jump: at least 1.2 s before takeoff and at least 0.8 s after landing. Mark three moments: prep start (the pelvis starts to sink, no earlier than 1 s before takeoff), takeoff, and landing. Watch the frame rate: some CMU subjects are at 60 fps. You can check it by confirming the pelvis falls at about gravity while in the air.
+- Four more input columns: prep progress (prep start to takeoff, 0–1), flight progress (takeoff to landing, 0–1), landing recovery progress (a fixed 15 frames after landing, 0–1), and flight duration (seconds). All zero when not jumping.
+- In jump clips, use a program position that the runtime can actually produce: still before the key press; after it, draw a path that is "still until takeoff, covers the total displacement at constant speed in the air, still after landing", apply the same smoothing, then rescale it from the key press on so that it ends exactly at the total displacement. Training and runtime use the same function. Otherwise the smoothed real trajectory starts showing the forward move about 1 s before prep starts, which the runtime cannot know before the key is pressed.
+- In jump clips, hold the step cycle fixed until landing, make one copy for each of 3 random values, then add mirroring: 6 copies per jump. Posture takes its average value and the first-foot input is 0. Sampling weight 2.0.
+- Runtime: after the key press, 0.8 s of prep and 0.4 s in the air (the training data medians); the total displacement comes from the command (0 in place, about 1 m forward). How high it goes in the air is left to the model ("model does it all"). About 2 s after landing, join the walk/run plan onto the landing point.
+- Two other approaches were compared: playing back a real jump (only the few jumps in the data, with no continuous control of duration or distance), and forcing the pelvis along a parabola in the air (the model did not tuck its feet to match, so flight was too short and the acceleration peak went past the line). Neither was better enough than "model does it all" to switch.
+- Evaluation (`eval020`, `eval024`): whether it jumps at all, prep sink, flight duration and pelvis rise, downward acceleration in the air, foot sliding after landing, lowest foot height, change in pelvis height once settled, and the peak joint acceleration. The lines are the 10th–90th percentiles of this set of real jumps. Real medians: prep 0.80 s, sink 0.15 m, flight 0.40 s, pelvis rise 0.26 m, downward acceleration 9.98 m/s².
+- Original project: forward jumps failed in experiment 024, and passed on 2 of 3 seeds in experiment 029 after switching to the selection list. Jumping in place (very few examples in the data) never passed, mainly because prep sink was too small, flight too long, and downward acceleration too low. With "model does it all", flight is not guaranteed to obey gravity.
+
+### 11.4 One-foot takeoff while running (experiment 029)
+
+- A jump is for clearing an obstacle. The target: run at about 3–4 m/s, push off one foot, tuck the legs over, land on both feet and keep running.
+- There are only 10 examples ("clearing an obstacle" in the selection list: 7 from CMU, 6 of them from the same person, subject 127; 3 from ACCAD). Speed before takeoff 2.7–4.3 m/s, flight 0.37–0.63 s, feet clear 0.23–0.91 m.
+- Use each clip whole and treat it as running (gait 1): program position, step cycle and future route are computed from the real motion exactly as for walk/run clips; only the four jump columns are added. Prep start is fixed at 12 frames (0.4 s) before takeoff. Sampling weight 24, so they make up about 3.4% of 30-frame training windows. All 10 go into training; none into validation.
+- Code decides when to take off. In the 10 real examples the step cycle at the takeoff frame is tightly grouped (17–42 degrees after taking it modulo 180, median about 29). On a key press, find the earliest frame at which the step cycle reaches that value and which is at least 12 frames away; after that, adjust the cadence each frame by "remaining phase ÷ remaining frames" (limited to 0.85–1.2× the current cadence). The earlier approach did not adjust cadence and just waited for the right step; the Python evaluation uses that one.
+- How high: with takeoff and landing at the same height, raising the centre of mass by h metres takes √(8h/g) seconds in the air; feed that in as the flight duration. The data covers about 0.40–0.63 s (h about 0.2–0.5 m); anything beyond is outside the data. Horizontal position still comes from the walk/run plan, so horizontal speed in the air is the commanded speed.
+- Evaluation (`eval029`): run at 3.0 m/s and press the key 10 times. Measure: success (both feet off the ground for at least 8 frames within 1.5 s of the press), extra jumps, one-foot takeoff, how many frames late takeoff is versus the schedule, flight time, foot clearance (the highest point of the lower foot in the air minus the lowest foot height in the 1 s before takeoff), foot sliding, acceleration peak, pelvis height and speed after landing, and whether long flights happen without a key press. Space the presses more than one step apart: in the original project the 10 presses were only 0.05 s apart, several were scheduled onto the same step, and only 4–6 distinct jumps actually happened.
+- Original project: the running jump passed on all 3 seeds (10/10 successes, all one-foot takeoffs, median takeoff timing error 0 frames, feet clear 0.46–0.61 m against 0.59 for the real ones; median landing acceleration peak 52–56, harder than the real 35). **But "walking and running not made worse" failed**: foot sliding and the acceleration peak each exceeded the walk/run-only models on 4 items, in running starts and walk/run switches. By its registration this counts as not achieved; the live site still uses it (seed 1), and that cost is stated on the site's experiments page.
+
+### 11.5 Other runtime additions (not learned by the model)
+
+- **The fast-running hole**: the live model barely leaves the ground at 2.6–2.9 m/s (both feet off in 3–15% of frames, about 39% for real runners). Experiment 030 weighted fast-running windows ×12 and did not fix it; the data has only about 54 s at 2.5–3.1 m/s. At runtime, a steady target speed between 2.55 and 2.95 m/s is moved to the nearer end.
+- **Standing handed to code**: 15 frames after settling, the pose fed back to the model is pulled a little toward a standard standing pose each frame (up to 8%, ramped in over 45 frames), and slight breathing and weight shifts are added to the display only (not fed back). It stops as soon as there is a command or a jump.
+- **Soft takeoff and landing**: for a few frames around a jump, low-pass the positions above the spine relative to the pelvis, on the display only, to spread out the impact; legs and feet are untouched.
+- **Jumping while walking**: the play page allows a running-style takeoff from 1.0 m/s by default. This is experimental; the training data has no takeoffs from a walk.
+
+These change only the display or the commands. When evaluating, report "the model itself" and "with these added" separately.
+
+## 12. Unsolved problems (you are welcome to try)
 
 - Foot sliding in forward running varies between 0.14 and 0.28 across seeds, and the reason is unclear. A clue: the stage of running where the ankle rolls over the toe is judged as contact by the model.
 - Foot sliding in sideways running; at very slow walking speeds the arms barely swing and are out of step with the legs (see section 10).
@@ -271,4 +329,9 @@ Met but not solved in the original project: sideways-run foot sliding improved o
 - Give no phase input and let the model learn the rhythm by itself.
 - A model under 1 MB: add the standing constraint already during distillation.
 - Use the remaining styles of 100STYLE.
+- Jumping up onto something higher: the data has no jump that lands higher than it took off.
+- Flight when running fast at 2.6–2.9 m/s (see 11.5): this needs more fast-running motion capture under a permissive licence.
+- Walking and running got worse once jump data was added: it is not yet clear whether the jump data crowded out walk/run, or fast running was never well constrained by the data in the first place (clues at the end of experiment 029).
+- Jumping in place; pelvis height in the air set by code (experiment 025); code giving key poses for the model to fill in between (experiment 026). Both were registered but not finished.
+- The running jump lands harder than real people (acceleration peak 52–56 against 35).
 - Visualizing the network's internal state: what the step cycle looks like in the hidden state.

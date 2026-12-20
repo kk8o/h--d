@@ -9,7 +9,7 @@
 <tr><th>AI coding agent</th><td>The kind that can read and write files and run commands on your computer (not a chat-only web version). It needs to be able to run Python and start long training jobs</td></tr>
 <tr><th>GPU</th><td>The original project used an RTX 3080 laptop GPU (8 GB of memory). One full training run takes about 1 hour 45 minutes and uses less than 2 GB of GPU memory. A smaller GPU can train it too, more slowly</td></tr>
 <tr><th>Disk</th><td>The raw data is about 5 GB</td></tr>
-<tr><th>Time</th><td>The original project took about two days, more than half of it spent on detours. Building the final version straight from the spec, the training itself is two or three hours</td></tr>
+<tr><th>Time</th><td>The original project took about two days, more than half of it spent on detours. Building the final version straight from the spec, the training itself is two or three hours. Adding jumping (spec section 11) means one group of 3 seeds per step; the original project took about 8 hours to train one group in sequence</td></tr>
 <tr><th>Background</th><td>You do not need to know machine learning. You need to be willing to look at numbers, watch a stick figure walk, and ask "how do you know?" when the AI says "done"</td></tr>
 </tbody></table></div>
 
@@ -24,13 +24,13 @@
 
 <h3>Approach A: one version at a time</h3>
 <div class="copyable"><span class="copy"><button type="button" class="copy-button" data-copy="prompt-a" aria-label="Copy the prompt for approach A">Copy</button><span class="status" role="status"></span></span>
-<pre><code id="prompt-a">I want to work with you to reproduce a small project from scratch: train a character motion model on public motion capture data so that it walks and runs on command, and make it run live in the browser.
+<pre><code id="prompt-a">I want to work with you to reproduce a small project from scratch: train a character motion model on public motion capture data so that it walks, runs and jumps on command, and make it run live in the browser.
 
 The full spec is here. Please read all of it first:
 https://h--d.com/en/reproduce.md
 The measured numbers are at https://h--d.com/data.json and can be used for comparison.
 
-Please follow the stage order in section 8 of the spec, one stage at a time. Requirements:
+Please follow the stage order in section 8 of the spec, one stage at a time. Section 8 is the first version (forward walking and running only); after it, go on to section 10 (backward and sideways movement) and section 11 (jumping), and ask me before starting each one. Requirements:
 
 1. Before starting, tell me your understanding of the whole project, and whether my computer meets the requirements (check the GPU, Python, whether PyTorch has GPU support, and disk space).
 2. Before downloading any data, tell me the file name, source and size, and wait for me to agree.
@@ -57,7 +57,8 @@ Requirements:
 - Run training in the background and write a log.
 - When training is finished, run the full evaluation and give me a table with your numbers side by side with the numbers in eval.cur_q8 in data.json. Mark the items that differ by more than 15% and say what you think the cause is.
 - Section 9 of the spec lists known pitfalls. If you see something similar, check there first.
-- Sections 1–9 of the spec are the first version (forward walking and running only). Once the first version is done and has passed its checks, ask me whether to go on to section 10 (backward and sideways movement).
+- Sections 1–9 of the spec are the first version (forward walking and running only). Once the first version is done and has passed its checks, ask me whether to go on to section 10 (backward and sideways movement); once section 10 is done, ask me whether to do section 11 (which foot steps first, position handed to code, standing and running jumps).
+- The section 11 numbers are not in data.json; they are in the experiment records the spec names. Evaluate the jumps with the measurements described in section 11 and compare with the numbers there.
 - If the results are different, say so honestly. Do not tune parameters to make them match.</code></pre></div>
 
 <h3>Just want to ask questions</h3>
@@ -70,12 +71,21 @@ My first question is:</code></pre></div>
 <h2><span class="no">04</span>Files written for AI</h2>
 <div class="table-wrap" tabindex="0" role="region" aria-label="Files for AI"><table>
 <thead><tr><th>File</th><th>Contents</th></tr></thead><tbody>
-<tr><th><a href="reproduce.md">reproduce.md</a></th><td>The full spec. Every step of data selection and skeleton unification, item-by-item definitions of the 174 inputs and 164 outputs, network architecture, training recipe, what the runtime does on each frame, foot locking, evaluation method, acceptance criteria for the 12 stages, known pitfalls, unsolved problems</td></tr>
-<tr><th><a href="../data.json">data.json</a></th><td>The numbers behind every chart on this site: training curves, all evaluation metrics for 19 models, the backward and sideways evaluation, dataset composition, default cadence curves</td></tr>
+<tr><th><a href="reproduce.md">reproduce.md</a></th><td>The full spec. Every step of data selection and skeleton unification, item-by-item definitions of the 174 inputs and 164 outputs, network architecture, training recipe, what the runtime does on each frame, foot locking, evaluation method, acceptance criteria for the 12 stages, known pitfalls; section 10, backward and sideways movement; section 11, what 0.3 added: which foot steps first, position handed to code, standing and running jumps (the inputs become 179); unsolved problems</td></tr>
+<tr><th><a href="../data.json">data.json</a></th><td>The numbers behind every chart on this site: training curves, all evaluation metrics for 19 models, the backward and sideways evaluation, dataset composition, default cadence curves. The jump numbers are not here; they are in the experiment records</td></tr>
 <tr><th><a href="llms.txt">llms.txt</a></th><td>Site index that tells an AI what each page is</td></tr>
 </tbody></table></div>
 
-<p class="note"><strong>The spec currently covers 0.2 (walking, running, backward and sideways).</strong> The 0.3 jumps, code layer and standing are not in reproduce.md yet; how they were done, and the numbers, are in the repository's <a href="https://github.com/kk8o/h--d/tree/main/motion/experiments">experiment records</a> (020–030, in Chinese), each saying what changed, how it was measured and what came out. Summaries are on the <a href="experiments.html">Experiments</a> page.</p>
+<h3 id="jump">Jumping: spec section 11</h3>
+<p>The spec now covers 0.3. Jumping was added in four steps, each a pre-registered experiment trained on 3 seeds. The first two look unrelated to jumping, but jumping depends on them: the first-foot input handles the step before takeoff, and once position is handed to code, code decides how far the jump goes and when it leaves the ground.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="Jumping was added in four steps"><table>
+<thead><tr><th>Step</th><th>What it does</th><th>Result in the original project</th></tr></thead><tbody>
+<tr><th>11.1 Which foot steps first<br><span class="dim">experiments 015–019</span></th><td>One more input column; while standing, the foot is chosen from the step cycle, and a run command from standing starts with a walk</td><td>The pelvis shift toward the support foot when starting off went from 0–2 cm to 3.6–5.1 cm; running foot sliding got worse on two seeds</td></tr>
+<tr><th>11.2 Position handed to code<br><span class="dim">experiments 022, 023</span></th><td>Code decides where the character is, and the model outputs only the pose relative to it; when the command changes, the switch is spread over 5 frames</td><td>Switching all at once failed; over 5 frames passed, with very little margin on running foot sliding</td></tr>
+<tr><th>11.3 Standing jump<br><span class="dim">experiments 020, 024</span></th><td>Four more input columns (how far prep, flight and landing recovery have got, and how long the flight lasts); 42 standing jumps, each checked by eye</td><td>Forward jumps passed on 2 of 3 seeds; jumping in place did not (too little data)</td></tr>
+<tr><th>11.4 One-foot takeoff while running<br><span class="dim">experiment 029</span></th><td>Only 10 examples; code schedules the takeoff frame from the step cycle and turns the wanted height into a flight duration</td><td>The jump itself passed on all 3 seeds, but walking and running got worse, so by its registration it was not achieved. The live site still uses it</td></tr>
+</tbody></table></div>
+<p class="note"><strong>The jump numbers are not in data.json.</strong> They are in the repository's <a href="https://github.com/kk8o/h--d/tree/main/motion/experiments">experiment records</a> (015–030, in Chinese), each saying what changed, how it was measured and what came out; spec section 11 names the source for each part. The runtime also adds a few things the model did not learn: skipping the 2.6–2.9 m/s fast run the model cannot do, standing handed to code, and soft takeoff and landing (section 11.5). When reproducing, measure "the model itself" and "with these added" separately. Summaries are on the <a href="experiments.html">Experiments</a> page.</p>
 
 <h2><span class="no">05</span>A few lessons from running experiments with an AI</h2>
 <p>These are not part of the spec. They are practices that kept paying off in the original project. Some of them are already written into the prompts.</p>
