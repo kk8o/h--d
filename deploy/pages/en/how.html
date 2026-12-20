@@ -33,7 +33,7 @@
 </figure>
 
 <h2><span class="no">01</span>First, what it is not</h2>
-<p>This is a <strong>kinematic</strong> model: it states directly where each joint will be in the next frame, and does not compute forces, mass or collisions. The upside is simplicity. It trains in two hours on one laptop GPU, and each step takes only a few milliseconds in the browser. The cost is that it knows no physics: the feet can slide on the ground, the body can take poses a real person cannot, and it cannot be pushed over. All of these costs show up later on.</p>
+<p>This is a <strong>kinematic</strong> model: it states directly where each joint will be in the next frame, and does not compute forces, mass or collisions. The upside is simplicity. It trains in a little over two hours on one laptop GPU, and each step takes about 1 millisecond in a desktop browser. The cost is that it knows no physics: the feet can slide on the ground, the body can take poses a real person cannot, and it cannot be pushed over. All of these costs show up later on.</p>
 <p>It is also not “playing back animation”. The training data is three hours of motion capture of real people, but at run time not a single frame of the original data is in the browser, only the network's weights.</p>
 
 <h2><span class="no">02</span>Input: 179 numbers</h2>
@@ -96,9 +96,9 @@
 <tr><th>Training clip length</th><td>Three lengths in rotation: 1 s, 1.6 s and 3 s (30, 48 and 90 frames). The middle one was added for running: most running clips are shorter than 3 seconds</td></tr>
 <tr><th>Batch size</th><td>256 / 192 / 128 clips (the longer the clip, the fewer per batch)</td></tr>
 <tr><th>Optimizer</th><td>AdamW, peak learning rate 0.001, ramped up then down, weight decay 0.0001, gradient clipping 1.0</td></tr>
-<tr><th>Steps and time</th><td>12000 steps, about 1 hour 45 minutes on an RTX 3080 laptop GPU</td></tr>
+<tr><th>Steps and time</th><td>12000 steps, then 2500 steps of standing fine-tuning. For the 0.3 model on an RTX 3080 laptop GPU these take about 2 hours 10 minutes and 25 minutes (in 0.1, with less data and fewer inputs, 12000 steps took about 1 hour 45 minutes)</td></tr>
 <tr><th>Loss</th><td>Mean squared error between output and ground truth (root displacement and phase advance weighted ×3, future trajectory ×0.5), plus cross-entropy on the contact flags ×0.2</td></tr>
-<tr><th>Sampling</th><td>Running clips are 8 times as likely to be drawn as walking clips; every clip is used a second time mirrored left to right</td></tr>
+<tr><th>Sampling</th><td>Sampling weight per clip: walking 1; most running 8; in the backward and sideways clips added later, running 2 and standing in place 4; standing jumps 2; running jumps 24 (only 10 clips). Every clip is used a second time mirrored left to right</td></tr>
 <tr><th>Validation</th><td>6% of the clips take no part in training and are used only to test it</td></tr>
 </tbody></table></div>
 
@@ -131,7 +131,7 @@
 <p class="note"><strong>None of these steps is “learned”.</strong> They are rules that patch the gaps left by a model that knows no physics. The evaluation reports numbers before and after patching separately, so the rules' work is not credited to the model.</p>
 
 <h2><span class="no">09</span>Running in the browser</h2>
-<p>The network's forward pass is just a few “matrix times vector” operations plus a few element-wise functions, and needs no machine learning library. The network itself takes a little over two hundred lines of JavaScript with no dependencies, taking 3–9 milliseconds per step. Given the same input, it matches the Python code used for training frame by frame (within 2 millimeters over 20 seconds).</p>
+<p>The network's forward pass is just a few “matrix times vector” operations plus a few element-wise functions, and needs no machine learning library. The network itself takes a little over two hundred lines of JavaScript with no dependencies, taking 3–9 milliseconds per step. Given the same input, it matches the Python code used for training frame by frame (within 2 millimeters over 20 seconds). The heaviest matrix multiplications now run in a small piece of WebAssembly (under 500 bytes, using SIMD instructions for 8-bit integer multiply-adds), which takes about 1 millisecond per step on a desktop; browsers without support fall back to plain JavaScript automatically. The WebAssembly path quantizes the input to 16 bits, so its results are not identical to plain JavaScript (feeding on its own output for 30 seconds, joints differ by at most about 1 cm). The network runs in a background thread, off the thread that draws the page.</p>
 <p>The weights were originally 32-bit floats, 14.4 MB in total. Compressing each weight matrix row by row into 8-bit integers brings that to 3.6 MB, with no measurable change in any evaluation metric. Compressing further starts to cost something; see <a href="eval.html#size">Evaluation</a>.</p>
 
 <p>One layer further out is the look: body presets and 3D characters, see <a href="character.html">Character</a>.</p>
