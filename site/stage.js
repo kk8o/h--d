@@ -2,6 +2,7 @@
 // 页面上先只有按钮；第一次按播放才下载 three.js、角色和这段舞（角色约 3 MB）。
 // 音乐和动作同一个时钟：每帧按 audio.currentTime 取动作（动作第 i 帧 = 原视频第 i 帧 = 音乐第 i/30 秒；原视频音视频都从 0 开始、30 帧），所以不会越播越偏。
 // 页面里的 #stage 元素带数据：data-vrm-<角色>="文件"，每个 .dance 按钮带 data-vrma、data-audio。
+// 双人舞：.dance 按钮带 data-duet="左边角色,右边角色"，两个角色用同一段动作、同一个时钟，左右并排站，各自按腿长缩放。
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
@@ -13,7 +14,9 @@ const cv = $('canvas'), audio = $('audio'), playB = $('.play'), seek = $('.seek'
 const en = document.documentElement.lang === 'en', T = (zh, e) => en ? e : zh;
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-let renderer, scene, camera, clock, vrm = null, mixer = null, action = null, clipDur = 0, B = {}, restQ = {}, restLeft = null;
+const DUET_GAP = 0.65;                     // 双人舞时两人髋部的左右间距的一半（米）
+let renderer, scene, camera, clock, clipDur = 0, anim = null, animOf = null, actors = [];
+const cache = {};                          // 下载过的角色：key → 演员（换舞、换人时不重新下载）
 let charKey = $('.char[aria-pressed=true]').dataset.char, dance = $('.dance[aria-pressed=true]'), loading = 0, lastT = 0;
 const cam = { yaw: 0, pitch: 0.12, dist: 4.4, y: 0.85 };
 const loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p)); loader.register(p => new VRMAnimationLoaderPlugin(p));
@@ -28,36 +31,52 @@ function init() {
   renderer.setAnimationLoop(frame);
 }
 
-async function loadChar(key) {
-  const my = ++loading; say(T('下载角色…', 'Loading the character…'));
-  const v = (await loader.loadAsync(root.dataset['vrm' + key[0].toUpperCase() + key.slice(1).replace(/-(\w)/g, (_, c) => c.toUpperCase())])).userData.vrm;
-  if (my !== loading) return false;
-  if (vrm) { scene.remove(vrm.scene); VRMUtils.deepDispose(vrm.scene); }
-  vrm = v; VRMUtils.rotateVRM0(vrm); scene.add(vrm.scene);   // 角色面朝 +Z，镜头在 +Z 那边（动作识别时已转成面朝观众）
+const dataKey = key => 'vrm' + key[0].toUpperCase() + key.slice(1).replace(/-(\w)/g, (_, c) => c.toUpperCase());
+async function loadActor(key) {
+  if (cache[key]) return cache[key];
+  const vrm = (await loader.loadAsync(root.dataset[dataKey(key)])).userData.vrm;
+  VRMUtils.rotateVRM0(vrm);                // 角色面朝 +Z，镜头在 +Z 那边（动作识别时已转成面朝观众）
   vrm.scene.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
+  const group = new THREE.Group(); group.add(vrm.scene);
   vrm.scene.updateMatrixWorld(true); vrm.update(0);
-  B = {}; restQ = {};
+  const B = {}, restQ = {};
   for (const n of ['hips', 'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm']) { B[n] = vrm.humanoid.getNormalizedBoneNode(n); restQ[n] = B[n].getWorldQuaternion(new THREE.Quaternion()); }
-  restLeft = B.leftUpperArm.getWorldPosition(new THREE.Vector3()).sub(B.rightUpperArm.getWorldPosition(new THREE.Vector3())).normalize();
-  mixer = new THREE.AnimationMixer(vrm.scene); action = null;
+  const restLeft = B.leftUpperArm.getWorldPosition(new THREE.Vector3()).sub(B.rightUpperArm.getWorldPosition(new THREE.Vector3())).normalize();
+  return (cache[key] = { key, vrm, group, B, restQ, restLeft, armBase: {}, mixer: new THREE.AnimationMixer(vrm.scene), action: null, clip: null });
+}
+
+// 换上这一组角色（单人一个，双人两个，左边在前）。下载完才换，免得换到一半
+async function setCast(keys) {
+  const my = ++loading; say(T('下载角色…', 'Loading the character…'));
+  const list = await Promise.all(keys.map(loadActor));
+  if (my !== loading) return false;
+  for (const a of actors) if (!list.includes(a)) { stopAction(a); scene.remove(a.group); }
+  list.forEach((a, i) => { a.group.position.x = list.length > 1 ? (i ? DUET_GAP : -DUET_GAP) : 0; scene.add(a.group); a.vrm.springBoneManager?.reset(); });
+  actors = list; cam.dist = list.length > 1 ? 5.6 : 4.4;
   return true;
 }
 
+function stopAction(a) { if (!a.action) return; restoreArms(a); a.action.stop(); a.mixer.uncacheAction(a.clip); a.action = a.clip = null; a.d = null; }
 async function loadDance(btn) {
-  const my = ++loading; say(T('下载这段舞…', 'Loading the dance…'));
-  const anim = (await loader.loadAsync(btn.dataset.vrma)).userData.vrmAnimations[0];
-  if (my !== loading) return false;
-  if (action) { restoreArms(); action.stop(); mixer.uncacheAction(action.getClip()); }
-  const clip = createVRMAnimationClip(anim, vrm); action = mixer.clipAction(clip); action.play(); clipDur = clip.duration;
+  if (animOf !== btn) {
+    const my = ++loading; say(T('下载这段舞…', 'Loading the dance…'));
+    const an = (await loader.loadAsync(btn.dataset.vrma)).userData.vrmAnimations[0];
+    if (my !== loading) return false;
+    anim = an; animOf = btn;
+  }
+  for (const a of actors) if (a.d !== btn) {
+    stopAction(a); a.clip = createVRMAnimationClip(anim, a.vrm); a.action = a.mixer.clipAction(a.clip); a.action.play(); a.d = btn;
+  }
+  clipDur = Math.min(...actors.map(a => a.clip.duration));
   if (!audio.src.endsWith(btn.dataset.audio)) { audio.src = btn.dataset.audio; audio.load(); }
   return true;
 }
 
 // 手臂外张：蓬裙子的角色手臂垂下时会插进裙子，播放时整条手臂绕肩往外转 15°（手臂抬到水平就不加）。和试一试页的 3D 角色相同
-const ARM_OUT = 15 * Math.PI / 180, armBase = {};
+const ARM_OUT = 15 * Math.PI / 180;
 const hq = new THREE.Quaternion(), aq = new THREE.Quaternion(), wq = new THREE.Quaternion(), pq = new THREE.Quaternion();
-function restoreArms() { for (const k in armBase) B[k].quaternion.copy(armBase[k]); }
-function armOut() {
+function restoreArms(a) { for (const k in a.armBase) a.B[k].quaternion.copy(a.armBase[k]); }
+function armOut({ B, restQ, restLeft, armBase }) {
   for (const s of ['left', 'right']) (armBase[s + 'UpperArm'] ||= new THREE.Quaternion()).copy(B[s + 'UpperArm'].quaternion);
   B.hips.getWorldQuaternion(hq).multiply(restQ.hips.clone().invert());
   const down = new THREE.Vector3(0, -1, 0).applyQuaternion(hq), ax = down.clone().cross(restLeft.clone().applyQuaternion(hq)).normalize();
@@ -72,16 +91,21 @@ function armOut() {
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.1), w = cv.clientWidth, h = cv.clientHeight;
   if (cv.width !== Math.round(w * renderer.getPixelRatio()) || cv.height !== Math.round(h * renderer.getPixelRatio())) { renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
-  if (vrm && action) {
-    const t = Math.min(audio.currentTime, clipDur - 1e-3);
-    if (Math.abs(t - lastT) > 0.5) vrm.springBoneManager?.reset();      // 跳转、从头再来时弹簧骨复位，头发不会甩飞
-    restoreArms(); mixer.setTime(t); vrm.scene.updateMatrixWorld(true); armOut(); lastT = t;
+  const ready = actors.length && actors.every(a => a.action);
+  if (ready) {
+    const t = Math.min(audio.currentTime, clipDur - 1e-3), jump = Math.abs(t - lastT) > 0.5;
+    for (const a of actors) {
+      if (jump) a.vrm.springBoneManager?.reset();      // 跳转、从头再来时弹簧骨复位，头发不会甩飞
+      restoreArms(a); a.mixer.setTime(t); a.group.updateMatrixWorld(true); armOut(a);
+    }
+    lastT = t;
     if (!seek.matches(':active')) seek.value = String(t / clipDur * 1000);
     timeEl.textContent = `${fmt(t)} / ${fmt(clipDur)}`;
   }
-  if (vrm) {
-    vrm.update(dt);
-    const hp = B.hips.getWorldPosition(new THREE.Vector3()), tg = new THREE.Vector3(hp.x, cam.y, hp.z);
+  if (actors.length) {
+    const tg = new THREE.Vector3();
+    for (const a of actors) { a.vrm.update(dt); tg.add(a.B.hips.getWorldPosition(new THREE.Vector3())); }
+    tg.divideScalar(actors.length); tg.y = cam.y;
     camera.position.set(tg.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist, tg.y + Math.sin(cam.pitch) * cam.dist, tg.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist);
     camera.lookAt(tg);
   }
@@ -89,10 +113,12 @@ function frame() {
 }
 
 const say = s => { msg.textContent = s; msg.hidden = !s; };
+const castOf = () => dance.dataset.duet ? dance.dataset.duet.split(',') : [charKey];
 async function ensure() {
   if (!renderer) { init(); $('.poster').hidden = true; }
-  if (!vrm || vrm.__key !== charKey) { if (!(await loadChar(charKey))) return false; vrm.__key = charKey; action = null; }
-  if (!action || action.__d !== dance) { if (!(await loadDance(dance))) return false; action.__d = dance; }
+  const keys = castOf();
+  if (actors.map(a => a.key).join() !== keys.join()) { if (!(await setCast(keys))) return false; }
+  if (!actors.every(a => a.d === dance)) { if (!(await loadDance(dance))) return false; }
   say(''); return true;
 }
 async function play() {
@@ -106,11 +132,14 @@ audio.addEventListener('play', sync); audio.addEventListener('pause', sync); aud
 playB.onclick = () => (audio.paused ? play() : audio.pause());
 seek.oninput = () => { if (clipDur) audio.currentTime = seek.value / 1000 * clipDur; };
 const pick = (sel, btn) => root.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+const charGrp = $('.char')?.closest('.grp');
+const showChars = () => { if (charGrp) charGrp.style.display = dance.dataset.duet ? 'none' : ''; };    // 双人舞的角色是定的，不用选
 root.querySelectorAll('.dance').forEach(b => b.onclick = () => {
-  pick('.dance', b); dance = b; audio.pause(); audio.currentTime = 0;
+  pick('.dance', b); dance = b; audio.pause(); audio.currentTime = 0; showChars();
   root.querySelectorAll('.credit').forEach(c => c.hidden = c.dataset.for !== b.dataset.id); play();
 });
 root.querySelectorAll('.char').forEach(b => b.onclick = () => { pick('.char', b); charKey = b.dataset.char; if (renderer) play(); });
+showChars();
 
 // 拖动转镜头，滚轮/双指缩放
 let drag = null;
