@@ -4,6 +4,7 @@
 // 页面里的 #stage 元素带数据：data-vrm-<角色>="文件"，每个 .dance 按钮带 data-vrma、data-audio。
 // 多人舞：.dance 按钮带 data-duet="角色1,角色2,…"（从左到右），几个角色用同一段动作、同一个时钟，左右并排站，各自按腿长缩放；
 // 可带 data-gap="米"：相邻两人髋部的左右距离，不带时用 DUET_GAP。
+// 可带 data-join="秒,秒,…"：每人从第几秒加入（和音乐同一时刻的动作，不是从头跳）；加入前停在这段舞第一帧的站姿，提前 JOIN_FADE 秒渐变过去、到加入那一刻正好合上。
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
@@ -15,6 +16,7 @@ const cv = $('canvas'), audio = $('audio'), playB = $('.play'), seek = $('.seek'
 const en = document.documentElement.lang === 'en', T = (zh, e) => en ? e : zh;
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+const JOIN_FADE = 0.2;                     // 后加入的人从站姿渐变到舞蹈动作用的时间（秒），渐变在加入那一刻结束
 const DUET_GAP = 1.3;                      // 多人舞时相邻两人髋部的左右距离（米）
 let renderer, scene, camera, clock, clipDur = 0, anim = null, animOf = null, actors = [];
 const cache = {};                          // 下载过的角色：key → 演员（换舞、换人时不重新下载）
@@ -58,7 +60,10 @@ async function setCast(keys) {
   return true;
 }
 
-function stopAction(a) { if (!a.action) return; restoreArms(a); a.action.stop(); a.mixer.uncacheAction(a.clip); a.action = a.clip = null; a.d = null; }
+function stopAction(a) {
+  if (a.stand) { a.stand.stop(); a.mixer.uncacheAction(a.standClip); a.stand = a.standClip = null; }
+  if (!a.action) return; restoreArms(a); a.action.stop(); a.mixer.uncacheAction(a.clip); a.action = a.clip = null; a.d = null;
+}
 async function loadDance(btn) {
   if (animOf !== btn) {
     const my = ++loading; say(T('下载这段舞…', 'Loading the dance…'));
@@ -66,9 +71,13 @@ async function loadDance(btn) {
     if (my !== loading) return false;
     anim = an; animOf = btn;
   }
-  for (const a of actors) if (a.d !== btn) {
+  const joins = (btn.dataset.join || '').split(',').map(Number);
+  actors.forEach((a, i) => {
+    if (a.d === btn) return;
     stopAction(a); a.clip = createVRMAnimationClip(anim, a.vrm); a.action = a.mixer.clipAction(a.clip); a.action.play(); a.d = btn;
-  }
+    a.join = joins[i] > 0 ? joins[i] : 0;
+    if (a.join) { a.standClip = a.clip.clone(); a.stand = a.mixer.clipAction(a.standClip); a.stand.timeScale = 0; a.stand.play(); }   // 同一段舞停在第 0 帧，当站姿
+  });
   clipDur = Math.min(...actors.map(a => a.clip.duration));
   if (!audio.src.endsWith(btn.dataset.audio)) { audio.src = btn.dataset.audio; audio.load(); }
   return true;
@@ -98,6 +107,7 @@ function frame() {
     const t = Math.min(audio.currentTime, clipDur - 1e-3), jump = Math.abs(t - lastT) > 0.5;
     for (const a of actors) {
       if (jump) a.vrm.springBoneManager?.reset();      // 跳转、从头再来时弹簧骨复位，头发不会甩飞
+      if (a.stand) { const w = Math.min(1, Math.max(0, (t - a.join + JOIN_FADE) / JOIN_FADE)); a.action.setEffectiveWeight(w); a.stand.setEffectiveWeight(1 - w); }
       restoreArms(a); a.mixer.setTime(t); a.group.updateMatrixWorld(true); armOut(a);
     }
     lastT = t;
