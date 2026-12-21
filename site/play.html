@@ -84,6 +84,7 @@
         <option value="assets/vrm/sample.dbff50db48.vrm" data-char="sample" data-mb="4.8">VRM 示例 · pixiv（4.8 MB）</option>
         <option value="assets/vrm/dafeiyu.8e17ee110c.vrm" data-char="dafeiyu" data-body="woman" data-jump="0.60" data-mb="7.6">大肥鱼 · 自制（7.6 MB）</option>
         <option value="assets/vrm/dafeiyu-child.2e226a75f7.vrm" data-char="dafeiyu-child" data-body="kid" data-jump="0.40" data-mb="6.8">大肥鱼 · 小童（6.8 MB）</option>
+        <option value="assets/vrm/claude.e11f5a47d3.vrm" data-char="claude" data-body="woman" data-jump="0.60" data-mb="7.8">克劳德 · 短裙（7.8 MB）</option>
       </select></label>
     <label>体态 <span></span><select id="bodyp" style="grid-column:1/3"></select></label>
   </div>
@@ -146,7 +147,7 @@ const EN = new URLSearchParams(location.search).get('lang') === 'en', L = (zh, e
 if (EN) {
   document.documentElement.lang = 'en'; document.title = 'Try it · h--d';
   const D = { 'v0.3.0 · 试一试': 'v0.3.0 · try it', '首页': 'Home', '实验': 'Experiments', '角色': 'Character', '说明': 'About this', '正在下载模型': 'Downloading the model',
-    '操控面板': 'Controls', '火柴人（不用额外下载）': 'Stick figure (no extra download)', 'VRM 示例 · pixiv（4.8 MB）': 'VRM sample · pixiv (4.8 MB)', '大肥鱼 · 自制（7.6 MB）': 'Dafeiyu · made here (7.6 MB)', '大肥鱼 · 小童（6.8 MB）': 'Dafeiyu · chibi child (6.8 MB)',
+    '操控面板': 'Controls', '火柴人（不用额外下载）': 'Stick figure (no extra download)', 'VRM 示例 · pixiv（4.8 MB）': 'VRM sample · pixiv (4.8 MB)', '大肥鱼 · 自制（7.6 MB）': 'Dafeiyu · made here (7.6 MB)', '大肥鱼 · 小童（6.8 MB）': 'Dafeiyu · chibi child (6.8 MB)', '克劳德 · 短裙（7.8 MB）': 'Claude · short skirt (7.8 MB)',
     '体态': 'Body', '手臂外张': 'Arms out', '走路速度': 'Walking speed', '跑步速度': 'Running speed', '锁定朝向': 'Lock facing', '巡航': 'Cruise', '恢复默认': 'Defaults', '重置': 'Reset',
     '跳': 'Jump', '跑着跳的高度': 'Running jump height', '走着也能跳（试验）': 'Allow jumping from a walk (experimental)', '站着跳：向前距离': 'Standing jump: forward distance',
     '跑的时候按跳（键盘是空格）是跑着跳：程序等到合适的那一步才让它离地。站定时按跳是站着跳。跳的高度换算成腾空时长交给模型；训练数据只覆盖质心升高 0.20–0.49 米。': 'Press jump (Space on a keyboard) while running for a running jump: code waits for the right step before takeoff. Press it while standing for a standing jump. The height is turned into a flight time for the model; the training data only covers the centre of mass rising 0.20–0.49 m.',

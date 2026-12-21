@@ -43,7 +43,7 @@
 
 ## 许可
 
-代码和网站文字采用 [MIT 许可证](LICENSE)。`characters/` 里的角色文件不在 MIT 范围内，许可见各自目录（大肥鱼女仆版、小童版：CC BY-NC-SA 4.0）。`site/clips.json` 里的演示片段和模型权重源自下面三个数据集，使用时请同时遵守它们各自的条款。
+代码和网站文字采用 [MIT 许可证](LICENSE)。`characters/` 里的角色文件不在 MIT 范围内，许可见各自目录（大肥鱼女仆版、小童版，克劳德短裙版：CC BY-NC-SA 4.0）。`site/clips.json` 里的演示片段和模型权重源自下面三个数据集，使用时请同时遵守它们各自的条款。
 
 ## 数据致谢
 
@@ -51,4 +51,4 @@
 - The 100STYLE Dataset - Ian Mason. Mason, Starke, Komura (2022), doi:10.1145/3522618, CC BY 4.0.
 - ACCAD Motion Capture Library - Advanced Computing Center for the Arts and Design, The Ohio State University, CC BY 3.0.
 
-网站上的角色：大肥鱼女仆版和小童版（原设计「溟月」© 上善无形，女仆版设计 © ZipZipPipe，CC BY-NC-SA 4.0；3D 版同许可）、VRM1_Constraint_Twist_Sample（© 2022 pixiv Inc.，VRM Public License 1.0）。
+网站上的角色：大肥鱼女仆版和小童版（原设计「溟月」© 上善无形，女仆版设计 © ZipZipPipe，CC BY-NC-SA 4.0；3D 版同许可）、克劳德短裙版（原角色形象作者佚名，CC BY-NC-SA 4.0；3D 版同许可）、VRM1_Constraint_Twist_Sample（© 2022 pixiv Inc.，VRM Public License 1.0）。
