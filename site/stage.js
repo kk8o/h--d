@@ -4,7 +4,8 @@
 // 页面里的 #stage 元素带数据：data-vrm-<角色>="文件"，每个 .dance 按钮带 data-vrma、data-audio。
 // 多人舞：.dance 按钮带 data-duet="角色1,角色2,…"（从左到右），几个角色用同一段动作、同一个时钟，左右并排站，各自按腿长缩放；
 // 可带 data-gap="米"：相邻两人髋部的左右距离，不带时用 DUET_GAP。
-// 可带 data-join="秒,秒,…"：每人从第几秒加入（和音乐同一时刻的动作，不是从头跳）；加入前停在这段舞第一帧的站姿，提前 JOIN_FADE 秒渐变过去、到加入那一刻正好合上。
+// 可带 data-join="秒,秒,…"：每人从第几秒加入（和音乐同一时刻的动作，不是从头跳）；加入前原地等着，提前 JOIN_FADE 秒渐变过去、到加入那一刻正好合上。
+// 等待的样子：带 data-idle="起点秒,长度秒" 时循环这段舞里的这一小段（如前奏的原地上下颠，长度取整拍，和音乐不错拍）；不带时停在第 0 帧。
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
@@ -16,6 +17,7 @@ const cv = $('canvas'), audio = $('audio'), playB = $('.play'), seek = $('.seek'
 const en = document.documentElement.lang === 'en', T = (zh, e) => en ? e : zh;
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
+const IDLE_SEAM = 0.15;                    // 等待动作循环的接缝：每圈最后这么多秒渐变到下一圈开头，首尾姿势不完全一样也不顿
 const JOIN_FADE = 0.2;                     // 后加入的人从站姿渐变到舞蹈动作用的时间（秒），渐变在加入那一刻结束
 const DUET_GAP = 1.3;                      // 多人舞时相邻两人髋部的左右距离（米）
 let renderer, scene, camera, clock, clipDur = 0, anim = null, animOf = null, actors = [];
@@ -61,7 +63,7 @@ async function setCast(keys) {
 }
 
 function stopAction(a) {
-  if (a.stand) { a.stand.stop(); a.mixer.uncacheAction(a.standClip); a.stand = a.standClip = null; }
+  if (a.stand) { for (const s of [a.stand, a.stand2]) { s.stop(); a.mixer.uncacheAction(s.getClip()); } a.stand = a.stand2 = a.standClip = null; }
   if (!a.action) return; restoreArms(a); a.action.stop(); a.mixer.uncacheAction(a.clip); a.action = a.clip = null; a.d = null;
 }
 async function loadDance(btn) {
@@ -76,7 +78,11 @@ async function loadDance(btn) {
     if (a.d === btn) return;
     stopAction(a); a.clip = createVRMAnimationClip(anim, a.vrm); a.action = a.mixer.clipAction(a.clip); a.action.play(); a.d = btn;
     a.join = joins[i] > 0 ? joins[i] : 0;
-    if (a.join) { a.standClip = a.clip.clone(); a.stand = a.mixer.clipAction(a.standClip); a.stand.timeScale = 0; a.stand.play(); }   // 同一段舞停在第 0 帧，当站姿
+    if (a.join) {                          // 同一段舞另外两份，用来放等待的动作（第二份接缝用）
+      a.standClip = a.clip.clone(); a.stand = a.mixer.clipAction(a.standClip); a.stand.play();
+      a.stand2 = a.mixer.clipAction(a.clip.clone()); a.stand2.play();
+    }
+    a.idle = (btn.dataset.idle || '').split(',').map(Number);
   });
   clipDur = Math.min(...actors.map(a => a.clip.duration));
   if (!audio.src.endsWith(btn.dataset.audio)) { audio.src = btn.dataset.audio; audio.load(); }
@@ -107,7 +113,13 @@ function frame() {
     const t = Math.min(audio.currentTime, clipDur - 1e-3), jump = Math.abs(t - lastT) > 0.5;
     for (const a of actors) {
       if (jump) a.vrm.springBoneManager?.reset();      // 跳转、从头再来时弹簧骨复位，头发不会甩飞
-      if (a.stand) { const w = Math.min(1, Math.max(0, (t - a.join + JOIN_FADE) / JOIN_FADE)); a.action.setEffectiveWeight(w); a.stand.setEffectiveWeight(1 - w); }
+      if (a.stand) {
+        const w = Math.min(1, Math.max(0, (t - a.join + JOIN_FADE) / JOIN_FADE)); a.action.setEffectiveWeight(w); a.stand.setEffectiveWeight(1 - w);
+        const [s0, len] = a.idle, ti = len > 0 ? s0 + (((t - s0) % len) + len) % len : 0;     // 等待动作在这一刻该放到第几秒
+        const b = len > 0 ? Math.min(1, Math.max(0, (ti - (s0 + len - IDLE_SEAM)) / IDLE_SEAM)) : 0;   // 接近一圈末尾时渐变到「下一圈开头之前」
+        a.stand.setEffectiveWeight((1 - w) * (1 - b)); a.stand2.setEffectiveWeight((1 - w) * b);
+        a.stand.timeScale = t > 0 ? ti / t : 0; a.stand2.timeScale = t > 0 ? Math.max(0, ti - len) / t : 0;   // mixer.setTime(t) 把每个动作放到 t × timeScale
+      }
       restoreArms(a); a.mixer.setTime(t); a.group.updateMatrixWorld(true); armOut(a);
     }
     lastT = t;
