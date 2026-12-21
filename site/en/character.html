@@ -115,7 +115,7 @@
   <audio preload="none"></audio>
 </div>
 <script type="importmap">{ "imports": { "three": "./../lib/three/three.module.js", "three/addons/": "./../lib/three/addons/", "@pixiv/three-vrm": "./../lib/three-vrm/three-vrm.module.min.js", "@pixiv/three-vrm-animation": "./../lib/three-vrm-animation/three-vrm-animation.module.min.js" } }</script>
-<script type="module" src="../stage.js?v=376eb660f4"></script>
+<script type="module" src="../stage.js?v=773e2739dd"></script>
 <ol class="steps">
   <li><h3>Recognise the whole clip</h3><p><a href="https://github.com/zju3dv/GVHMR">GVHMR</a> (SIGGRAPH Asia 2024) runs on a local GPU: it finds and tracks the dancer, then looks at the whole clip at once to infer every joint's rotation and the body's position in the world. A 14 s clip takes about 1.5 minutes on a laptop GPU.</p></li>
   <li><h3>Put the feet back on the floor</h3><p>GVHMR builds the body position by adding up velocities frame by frame, so the dancer slowly floats up or sinks. Here every frame is grounded: frames marked "foot not moving" use that foot, the rest use the lower foot within 0.4 s either side; jumps shorter than 0.8 s keep their height.</p></li>

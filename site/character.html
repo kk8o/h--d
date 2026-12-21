@@ -115,7 +115,7 @@
   <audio preload="none"></audio>
 </div>
 <script type="importmap">{ "imports": { "three": "./lib/three/three.module.js", "three/addons/": "./lib/three/addons/", "@pixiv/three-vrm": "./lib/three-vrm/three-vrm.module.min.js", "@pixiv/three-vrm-animation": "./lib/three-vrm-animation/three-vrm-animation.module.min.js" } }</script>
-<script type="module" src="stage.js?v=376eb660f4"></script>
+<script type="module" src="stage.js?v=773e2739dd"></script>
 <ol class="steps">
   <li><h3>识别整段动作</h3><p>用 <a href="https://github.com/zju3dv/GVHMR">GVHMR</a>（SIGGRAPH Asia 2024）在本机显卡上跑：先找人、跟人，再看整段视频一起推断每个关节的旋转和人在世界里的位置。14 秒的视频在笔记本显卡上约 1.5 分钟。</p></li>
   <li><h3>放回地面</h3><p>GVHMR 的全身位置是一帧帧把速度累加出来的，人会慢慢飘高或下沉。这里逐帧把脚放回地面：判成“脚不动”的帧用那只脚，其余帧用前后 0.4 秒里低的那只脚；短于 0.8 秒的跳跃高度保留。</p></li>

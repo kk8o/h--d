@@ -58,7 +58,9 @@ async function setCast(keys) {
   for (const a of actors) if (!list.includes(a)) { stopAction(a); scene.remove(a.group); }
   const gap = +dance.dataset.gap || DUET_GAP;
   list.forEach((a, i) => { a.group.position.x = (i - (list.length - 1) / 2) * gap; scene.add(a.group); a.vrm.springBoneManager?.reset(); });
-  actors = list; cam.dist = list.length > 2 ? 6.0 : list.length > 1 ? 5.6 : 4.4;
+  actors = list; cam.dist = list.length > 2 ? 4.0 : list.length > 1 ? 5.6 : 4.4;
+  // 三人：在 16:9 画面里量过整段 529摇，4.0 米、看向 0.95 米高时头脚和张开的手都在画面 95% 以内；画面更窄时按宽高比退远
+  cam.y = list.length > 2 ? 0.95 : 0.85; cam.fit = list.length > 2 ? 16 / 9 : 0;
   return true;
 }
 
@@ -130,7 +132,8 @@ function frame() {
     const tg = new THREE.Vector3();
     for (const a of actors) { a.vrm.update(dt); tg.add(a.B.hips.getWorldPosition(new THREE.Vector3())); }
     tg.divideScalar(actors.length); tg.y = cam.y;
-    camera.position.set(tg.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * cam.dist, tg.y + Math.sin(cam.pitch) * cam.dist, tg.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * cam.dist);
+    const d = cam.dist * Math.max(1, (cam.fit || 0) / camera.aspect);
+    camera.position.set(tg.x + Math.sin(cam.yaw) * Math.cos(cam.pitch) * d, tg.y + Math.sin(cam.pitch) * d, tg.z + Math.cos(cam.yaw) * Math.cos(cam.pitch) * d);
     camera.lookAt(tg);
   }
   renderer.render(scene, camera);
