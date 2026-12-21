@@ -5,7 +5,7 @@
   · deploy/play.html 是全屏操控页（自带样式和脚本），这里只填版本号
   · deploy/experiments.json 生成"实验"页的档案列表（替换 experiments.html 里的 <!--EXPERIMENTS-->）
   · 模型来自 motion/viewer/e029/s1（实验 029 种子 1，带标准站姿）
-  · 3D 角色：three.js、three-vrm（MIT，带许可文件）和四个 VRM（pixiv 示例、自制大肥鱼的女仆版和小童版、自制克劳德短裙版）
+  · 3D 角色：three.js、three-vrm（MIT，带许可文件）和五个 VRM（pixiv 示例、自制大肥鱼的女仆版和小童版、自制克劳德短裙版、自制 GPT 龙娘）
 对外的文件里不出现项目名。英文版在 deploy/pages/en/，生成到 site/en/。
 """
 import glob, hashlib, html, json, os, re, shutil, sys
@@ -68,6 +68,12 @@ claude.<version>.vrm
   This 3D adaptation is also offered under CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/).
   Attribution required, non-commercial use only, share alike.
   3D model made with Charakuru + Tripo (contains AI-generated content).
+gpt-dragon.<version>.vrm
+  GPT 龙娘, GPT dragon girl.
+  Original character art by an unknown author. Licensed CC BY-NC-SA 4.0.
+  This 3D adaptation is also offered under CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/).
+  Attribution required, non-commercial use only, share alike.
+  3D model made with Charakuru + Tripo (contains AI-generated content).
 
 The copies served here have textures reduced to 2048 px and stored as WebP (EXT_texture_webp) to cut download size;
 meshes, bones, expressions and spring bones are unchanged.
@@ -79,7 +85,7 @@ sys.path.insert(0, os.path.join(ROOT, "deploy")); from shrink_vrm import shrink
 import gzip
 VMB, VFILE = {}, {}
 for old in glob.glob(os.path.join(DST, "assets", "vrm", "*.vrm*")): os.remove(old)
-for name in ("sample", "dafeiyu", "dafeiyu-child", "claude"):
+for name in ("sample", "dafeiyu", "dafeiyu-child", "claude", "gpt-dragon"):
     s0, s1 = os.path.join(SRC, "assets", "vrm", name + ".vrm"), os.path.join(SRC, "assets", "vrm", "web", name + ".vrm")
     if not os.path.exists(s1) or os.path.getmtime(s1) < os.path.getmtime(s0): shrink(s0, s1)
     data = open(s1, "rb").read(); fn = f"{name}.{h(data)}.vrm"; d = os.path.join(DST, "assets", "vrm", fn)

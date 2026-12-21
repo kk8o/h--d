@@ -2,7 +2,8 @@
 // 页面上先只有按钮；第一次按播放才下载 three.js、角色和这段舞（角色约 3 MB）。
 // 音乐和动作同一个时钟：每帧按 audio.currentTime 取动作（动作第 i 帧 = 原视频第 i 帧 = 音乐第 i/30 秒；原视频音视频都从 0 开始、30 帧），所以不会越播越偏。
 // 页面里的 #stage 元素带数据：data-vrm-<角色>="文件"，每个 .dance 按钮带 data-vrma、data-audio。
-// 双人舞：.dance 按钮带 data-duet="左边角色,右边角色"，两个角色用同一段动作、同一个时钟，左右并排站，各自按腿长缩放。
+// 多人舞：.dance 按钮带 data-duet="角色1,角色2,…"（从左到右），几个角色用同一段动作、同一个时钟，左右并排站，各自按腿长缩放；
+// 可带 data-gap="米"：相邻两人髋部的左右距离，不带时用 DUET_GAP。
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
@@ -14,7 +15,7 @@ const cv = $('canvas'), audio = $('audio'), playB = $('.play'), seek = $('.seek'
 const en = document.documentElement.lang === 'en', T = (zh, e) => en ? e : zh;
 const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-const DUET_GAP = 0.65;                     // 双人舞时两人髋部的左右间距的一半（米）
+const DUET_GAP = 1.3;                      // 多人舞时相邻两人髋部的左右距离（米）
 let renderer, scene, camera, clock, clipDur = 0, anim = null, animOf = null, actors = [];
 const cache = {};                          // 下载过的角色：key → 演员（换舞、换人时不重新下载）
 let charKey = $('.char[aria-pressed=true]').dataset.char, dance = $('.dance[aria-pressed=true]'), loading = 0, lastT = 0;
@@ -45,14 +46,15 @@ async function loadActor(key) {
   return (cache[key] = { key, vrm, group, B, restQ, restLeft, armBase: {}, mixer: new THREE.AnimationMixer(vrm.scene), action: null, clip: null });
 }
 
-// 换上这一组角色（单人一个，双人两个，左边在前）。下载完才换，免得换到一半
+// 换上这一组角色（单人一个，多人按从左到右的顺序）。下载完才换，免得换到一半
 async function setCast(keys) {
   const my = ++loading; say(T('下载角色…', 'Loading the character…'));
   const list = await Promise.all(keys.map(loadActor));
   if (my !== loading) return false;
   for (const a of actors) if (!list.includes(a)) { stopAction(a); scene.remove(a.group); }
-  list.forEach((a, i) => { a.group.position.x = list.length > 1 ? (i ? DUET_GAP : -DUET_GAP) : 0; scene.add(a.group); a.vrm.springBoneManager?.reset(); });
-  actors = list; cam.dist = list.length > 1 ? 5.6 : 4.4;
+  const gap = +dance.dataset.gap || DUET_GAP;
+  list.forEach((a, i) => { a.group.position.x = (i - (list.length - 1) / 2) * gap; scene.add(a.group); a.vrm.springBoneManager?.reset(); });
+  actors = list; cam.dist = list.length > 2 ? 6.0 : list.length > 1 ? 5.6 : 4.4;
   return true;
 }
 
@@ -133,7 +135,7 @@ playB.onclick = () => (audio.paused ? play() : audio.pause());
 seek.oninput = () => { if (clipDur) audio.currentTime = seek.value / 1000 * clipDur; };
 const pick = (sel, btn) => root.querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
 const charGrp = $('.char')?.closest('.grp');
-const showChars = () => { if (charGrp) charGrp.style.display = dance.dataset.duet ? 'none' : ''; };    // 双人舞的角色是定的，不用选
+const showChars = () => { if (charGrp) charGrp.style.display = dance.dataset.duet ? 'none' : ''; };    // 多人舞的角色是定的，不用选
 root.querySelectorAll('.dance').forEach(b => b.onclick = () => {
   pick('.dance', b); dance = b; audio.pause(); audio.currentTime = 0; showChars();
   root.querySelectorAll('.credit').forEach(c => c.hidden = c.dataset.for !== b.dataset.id); play();
