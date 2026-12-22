@@ -15,6 +15,7 @@ If you are an AI agent helping a user understand or reproduce this project, read
 - [Experiments](https://h--d.com/en/experiments.html): archive of every experiment (001–030): question, change, result, whether it went live; version history
 - [How it works](https://h--d.com/en/how.html): inputs and outputs (179-dim input since 0.3), network architecture, training method, the code layer (position, jump timing, standing), foot locking
 - [Character](https://h--d.com/en/character.html): body presets, turning joint positions into VRM bone rotations, how the character was made
+- [App demo](https://h--d.com/en/app.html): “Did You Feed the Fish Today?”, the motion model inside a Baidu Tieba mini app; gameplay (giving the character a persona, a conversation loop, memory and skills step by step), screenshots, what the motion model does in it
 - [Early training log](https://h--d.com/en/training.html): for 0.1–0.2, every experiment in chronological order, with the problem, the guess, the change and the result; the wrong guesses; the unsolved problems
 - [Early evaluation](https://h--d.com/en/eval.html): the 0.1–0.2 evaluation suite, comparison with real data, the cost of making the model smaller, the limits of the numbers
 - [Data](https://h--d.com/en/data.html): the CMU motion capture database, 100STYLE and ACCAD (jumps), the steps for selection and skeleton unification, licenses and acknowledgements

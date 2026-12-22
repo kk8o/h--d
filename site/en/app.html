@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>App demo: Did You Feed the Fish Today? · h--d</title>
+<meta name="description" content="The small motion model from h--d inside a phone mini app: a 3D character lives in a fish tank and every step, run and jump is computed on the spot; the player gives her a persona, a conversation loop, memory and skills, one at a time, and ends up with their own AI agent. Live on Baidu Tieba as a beta. Introduction and screenshots.">
+<link rel="canonical" href="https://h--d.com/en/app.html">
+<link rel="alternate" hreflang="zh-CN" href="https://h--d.com/app.html">
+<link rel="alternate" hreflang="en" href="https://h--d.com/en/app.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="../site.css?v=66bcf8e5a0">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header"><div class="in">
+  <a class="brand" href="./" aria-label="h--d home">h--d</a><span class="ver">v0.3.0</span>
+  <nav aria-label="Main"><ul><li><a href="./">Home</a></li><li><a href="../play.html?lang=en">Try it</a></li><li><a href="experiments.html">Experiments</a></li><li><a href="how.html">How it works</a></li><li><a href="character.html">Character</a></li><li><a href="app.html" aria-current="page">App</a></li><li><a href="data.html">Data</a></li><li><a href="reproduce.html">Reproduce</a></li><li><a href="about.html">About</a></li><li><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></li><li><a class="lang" href="../app.html" lang="zh-CN" hreflang="zh-CN">中文</a></li></ul></nav>
+</div></header>
+<main id="main" class="page-app"><section class="app-hero">
+  <div>
+    <p class="eyebrow">App demo</p>
+    <h1>Did You Feed the Fish Today?</h1>
+    <p class="lede">What can the small motion model on this site be used for? Here is a first answer: a phone mini app. A 3D character lives in a fish tank, and none of her walking, running or jumping is a pre-recorded animation. The player gives her a “brain” one piece at a time and ends up with their own AI agent.</p>
+    <p class="lede">It is live on Baidu Tieba as a beta (Beta 0.1.0). The app itself is in Chinese: 今天喂鱼了吗.</p>
+    <div class="cta"><a class="btn" href="https://tieba.baidu.com/c/s/game/html?game_id=u_b65d8da0-25be-44ee-8076-4416ae1eafc8" rel="noopener">Open in a browser ↗</a><a class="btn ghost" href="#play">How to play it</a><a class="btn ghost" href="character.html">How the character was made</a></div>
+  </div>
+  <figure class="phone"><img src="../img/app-title.webp" width="432" height="934" alt="Loading screen with the Chinese title 今天喂鱼了吗, the subtitle “Step by step, build your own AI agent”, and a Beta 0.1.0 badge"></figure>
+</section>
+
+<div class="stats">
+  <div class="stat"><div class="v">1 file</div><div class="l">The whole app is one 8.8 MB HTML file: model, 3D libraries, character, dances and music are all inside</div></div>
+  <div class="stat"><div class="v">3.6 MB</div><div class="l">The motion model, the same one as on this site’s home page. Nothing was retrained for the app</div></div>
+  <div class="stat"><div class="v">4 chapters</div><div class="l">Persona → conversation loop → memory → skills, the same order as building a real agent</div></div>
+  <div class="stat"><div class="v">3</div><div class="l">Mini games: collect coins, shoot at goal, push the chest. Every level has a different layout and twist</div></div>
+</div>
+
+<h2><span class="no">01</span>She lives in a fish tank</h2>
+<p>The app opens on her tank. The stick at the bottom left walks and runs her, the button at the bottom right jumps, and the camera follows behind. The ball and the boxes can be kicked and pushed, with real physics.</p>
+<p>Tap her and a ring of things to do appears: chat, quiz me, dance, wave, come here. When she stands still she looks at you, blinks, and now and then makes a small movement.</p>
+<div class="phones wide">
+  <figure><img src="../img/app-main.webp" width="432" height="934" alt="Main screen: the character stands in front of a Christmas tree in the tank; a stick at the bottom left, a jump button at the bottom right, and icons for tasks, bag, camera, settings and leaderboard on the right" loading="lazy"><figcaption><b>01</b> Main screen</figcaption></figure>
+  <figure><img src="../img/app-wheel.webp" width="432" height="934" alt="The round menu that appears when you tap her: chat, quiz me, dance, wave, come here, jump, reset" loading="lazy"><figcaption><b>02</b> Tap her: a ring of actions</figcaption></figure>
+  <figure><img src="../img/app-dialog.webp" width="432" height="934" alt="Dialogue box: her upper body above, topic buttons, a text field and a send button below" loading="lazy"><figcaption><b>03</b> Chatting with her</figcaption></figure>
+  <figure><img src="../img/app-tasks.webp" width="432" height="934" alt="Daily tasks: chat for 5 rounds, pat her head, clear one mini game level; finished tasks give a bonus" loading="lazy"><figcaption><b>04</b> Daily tasks</figcaption></figure>
+</div>
+
+<h2><span class="no">02</span>Building an agent, one piece at a time</h2>
+<p>This is the main line. At the start she has nothing installed: ask who she is and you get the model’s factory answer; tell her something and she has lost it by the next sentence. Each chapter first lets the player see the failure, then shows the exact text she received, and then has the player install the missing piece by hand.</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="The four chapters"><table>
+<thead><tr><th>Chapter</th><th>What an agent calls it</th><th>How she fails</th><th>What the player installs</th><th>What it teaches</th></tr></thead><tbody>
+<tr><th>1 One exchange</th><td>System prompt</td><td>Asked who she is, she gives the factory answer</td><td>Persona</td><td>The model only ever sees one piece of text; a persona is a paragraph placed at the front</td></tr>
+<tr><th>2 Conversation loop</th><td>Agent loop</td><td>She forgets what was said one sentence ago</td><td>Conversation loop</td><td>The model keeps nothing itself; “remembering” is the program resending the record every round</td></tr>
+<tr><th>3 Managing context</th><td>Short-term and long-term memory</td><td>In a long chat the earliest lines drop out; close the app and she no longer knows you</td><td>Summary, memory book</td><td>What can be sent each time is limited, so you compress and you choose</td></tr>
+<tr><th>4 Skills and abilities</th><td>Tool use</td><td>She can talk but cannot do</td><td>Skills</td><td>How clearly a skill is described decides whether she uses it correctly</td></tr>
+</tbody></table></div>
+<p>Every failure comes from “she was not given it”, never from “she is not smart”: text that was not sent is unknown to any model, however strong. So these levels do not depend on how good the chat model is.</p>
+<p>The installed pieces all sit in “her brain”, where they can be opened and edited at any time. How the text sent to the chat model is put together is fully visible to the player.</p>
+<div class="phones wide">
+  <figure><img src="../img/app-brain.webp" width="432" height="934" alt="The “her brain” panel: persona, conversation loop, short-term memory, long-term memory and skills, all five installed" loading="lazy"><figcaption><b>05</b> Her brain: five pieces</figcaption></figure>
+  <figure><img src="../img/app-memory.webp" width="432" height="934" alt="Memory book: two entries that can be pinned or deleted; above them, two ways to use memory and how many characters each adds" loading="lazy"><figcaption><b>06</b> Memory book: what to keep, what to send each round</figcaption></figure>
+  <figure><img src="../img/app-skills.webp" width="432" height="934" alt="Skill bar: ten slots at the top holding “basic moves” and “tell the time”; below, the list of skills, each with a line on when to use it" loading="lazy"><figcaption><b>07</b> Skill bar: 10 slots, 13 skills</figcaption></figure>
+</div>
+<p>Skills are where this app meets the motion model. She writes a marker line in her reply, for example <code>[[走过来]]</code> (“come here”); the program recognises it and she really walks over. The more skills are equipped, the longer the instructions sent each round, and the more easily she uses one wrongly. That trade-off is left for the player to try.</p>
+
+<h2><span class="no">03</span>Mini games and the stage</h2>
+<p>All three mini games are played by walking, running and jumping: collect coins in chains while dodging jellyfish; kick a big pearl ball past a crab goalkeeper; push a 40 kg chest into a golden frame, scoring more the straighter it stops. Each level is laid out from a random seed and draws one twist, and higher levels are harder. After clearing a level she dances, and then the score comes up.</p>
+<p>The stage has four dances. Their motion was recognised from videos and retargeted to this character; that part is not generated by the motion model.</p>
+<div class="phones wide">
+  <figure><img src="../img/app-coins.webp" width="432" height="934" alt="Collect coins, level 3: she runs among the coins and has just been stung by a jellyfish; score and time-penalty text pops up" loading="lazy"><figcaption><b>08</b> Collect coins</figcaption></figure>
+  <figure><img src="../img/app-cheer.webp" width="432" height="934" alt="Level cleared: three stars, 845 points, and she is doing a victory dance" loading="lazy"><figcaption><b>09</b> Cleared: a dance first</figcaption></figure>
+  <figure><img src="../img/app-result.webp" width="432" height="934" alt="Result panel: cleared, three stars, 845 points, coins 18 / 18, time 0:31, twist “jellyfish swarm”; buttons for next level, retry, change game, back to the tank" loading="lazy"><figcaption><b>10</b> Result</figcaption></figure>
+  <figure><img src="../img/app-stage.webp" width="432" height="934" alt="Stage: buttons for four dances at the top; she is dancing number 1" loading="lazy"><figcaption><b>11</b> Stage</figcaption></figure>
+</div>
+
+<h2><span class="no">04</span>Take a photo, post it to Tieba</h2>
+<p>In photo mode she stands still and looks at the camera; you can change her expression or have her wave. The result is a 3:4 picture with the title and the date. A long press saves it to the phone, or it can open the posting page. Whether to post is confirmed by the player.</p>
+<div class="phones wide">
+  <figure><img src="../img/app-camera.webp" width="432" height="934" alt="Photo mode: she faces the camera; below are buttons for expression, wave, shutter and exit" loading="lazy"><figcaption><b>12</b> Framing</figcaption></figure>
+  <figure><img src="../img/app-photo.webp" width="432" height="934" alt="Photo sheet: a picture with the title 今天喂鱼了吗 and the date; below are retake and post to Tieba" loading="lazy"><figcaption><b>13</b> The photo</figcaption></figure>
+</div>
+
+<h2><span class="no">05</span>What the motion model does in here</h2>
+<p>The division of work is the one described in <a href="how.html">How it works</a>, with a “brain” layer added on top:</p>
+<div class="layers">
+  <div><h3>Brain</h3><p class="who">Chat model (provided by the Tieba platform)</p><ul><li>Reads the one piece of text the program assembled</li><li>Replies, adding a skill marker line when needed</li><li>Not trained by this project</li></ul></div>
+  <div><h3>Control</h3><p class="who">Code</p><ul><li>Turns the stick and skill markers into a path and a speed</li><li>Waits for the right step before take-off</li><li>Once she stops: stands straight, looks at the player, blinks</li></ul></div>
+  <div class="model"><h3>Body</h3><p class="who">Motion model (this project, 3.6 MB)</p><ul><li>Reads the path and its own previous pose</li><li>Writes the next frame: 22 joint positions</li><li>Player control and her own actions use the same commands</li></ul></div>
+</div>
+<p>So when she “comes over” or “runs a lap” on her own, the motion model sees no difference from the player pushing the stick: both are a path and a speed. Not one walking animation was added for the app.</p>
+<p>A few things done to fit it into a phone:</p>
+<ul>
+<li><strong>One file.</strong> The platform accepts a single HTML file that cannot fetch anything from elsewhere. Model weights, three.js, the character file, dances and audio tracks are compressed and embedded, 8.8 MB in total.</li>
+<li><strong>The model runs on another thread.</strong> The motion model runs in a Web Worker (with WASM SIMD where supported); the picture interpolates between computed steps, so the main thread is not blocked.</li>
+<li><strong>Picture first, the rest later.</strong> The page shows at once; character and model are unpacked in stages behind it. Until the motion data is ready, the mini games and the stage stay closed.</li>
+<li><strong>Sound is synthesised on the spot.</strong> Footsteps, landings, collisions and background music are made with Web Audio, with no audio files. Only the dance tracks are recordings.</li>
+</ul>
+
+<h2 id="play"><span class="no">06</span>How to play it, and what is still missing</h2>
+<p><strong>In the Tieba app:</strong> the mini app belongs to the deepseek bar. Only inside the app is there a login: progress is saved to the Tieba account and follows you to another phone, and you can enter the trainer leaderboard and post a photo as a thread.</p>
+<p><strong>In a desktop browser:</strong> <a href="https://tieba.baidu.com/c/s/game/html?game_id=u_b65d8da0-25be-44ee-8076-4416ae1eafc8" rel="noopener">opening this link directly</a> also works, as a logged-out player: progress stays on that device only, and the leaderboard and posting are unavailable. On a keyboard, <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, <kbd>Shift</kbd> runs, <kbd>Space</kbd> jumps.</p>
+<p class="note">This link format was found to work by testing; it is not from the platform’s documentation and may stop working if the platform changes.</p>
+<p>Honestly, this is what is still missing:</p>
+<ul>
+<li>It is a beta and the content will keep changing. The interface is in Chinese only.</li>
+<li>The first visit downloads 8.8 MB, which takes a while on a slow connection.</li>
+<li>Chat uses the platform’s chat model, so answer quality and speed are up to it, and the number of rounds per day is limited.</li>
+<li>The motion model can only walk, run, step backwards, sidestep and jump; what it cannot do, she cannot do. Small moves such as waving and nodding are done by code, and the dances were recognised separately.</li>
+</ul>
+
+<h2><span class="no">07</span>Credits and licence</h2>
+<p>The mini app is a personal, non-profit fan work. Made by K8O.</p>
+<p><strong>大肥鱼 (Dafeiyu, maid version)</strong><br>
+<span class="dim">Original design 「溟月」 © 上善无形; maid design © ZipZipPipe; CC BY-NC-SA 4.0. The 3D version is offered under the same <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> licence.</span></p>
+<p class="dim">Choreography and music of the dances belong to their original creators. Licences for the data and libraries behind the motion model are on the <a href="about.html#licenses">About</a> page.</p>
+</main>
+<footer><div class="in">
+  <div><span class="brand">h--d</span> © 2026 / Always unfinished_</div>
+  <div>An open learning project · v0.3.0 (2026-12) · <a href="about.html#licenses">Data and licenses</a> · <a href="https://github.com/kk8o/h--d">Source</a> · <a href="https://github.com/kk8o/h--d/issues">Discuss</a> · <a href="llms.txt">llms.txt</a></div>
+</div></footer>
+<script src="../charts.js?v=4d48a07868" defer></script>
+<script src="../site.js?v=e122b0721b" defer></script>
+</body>
+</html>

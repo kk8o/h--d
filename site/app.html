@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>应用演示：今天喂鱼了吗 · h--d</title>
+<meta name="description" content="把 h--d 的小运动模型装进一个手机小应用：鱼缸里住着一个 3D 角色，走、跑、跳都由模型当场算出来；玩家一步一步给她装上人设、对话循环、记忆和技能，做出自己的 AI Agent。已在百度贴吧上线，测试版。这里是介绍和截图。">
+<link rel="canonical" href="https://h--d.com/app.html">
+<link rel="alternate" hreflang="zh-CN" href="https://h--d.com/app.html">
+<link rel="alternate" hreflang="en" href="https://h--d.com/en/app.html">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site.css?v=66bcf8e5a0">
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="site-header"><div class="in">
+  <a class="brand" href="./" aria-label="h--d 首页">h--d</a><span class="ver">v0.3.0</span>
+  <nav aria-label="主导航"><ul><li><a href="./">首页</a></li><li><a href="play.html">试一试</a></li><li><a href="experiments.html">实验</a></li><li><a href="how.html">原理</a></li><li><a href="character.html">角色</a></li><li><a href="app.html" aria-current="page">应用</a></li><li><a href="data.html">数据</a></li><li><a href="reproduce.html">复现</a></li><li><a href="about.html">关于</a></li><li><a href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></li><li><a class="lang" href="en/app.html" lang="en" hreflang="en">EN</a></li></ul></nav>
+</div></header>
+<main id="main" class="page-app"><section class="app-hero">
+  <div>
+    <p class="eyebrow">App demo · 应用演示</p>
+    <h1>今天喂鱼了吗</h1>
+    <p class="lede">这个站上的小运动模型，能拿来做什么？这是第一个答案：一个手机小应用。鱼缸里住着一个 3D 角色，她的走、跑、跳没有一段是预先录好的动画；玩家一步一步给她装上“脑子”，做出自己的 AI Agent。</p>
+    <p class="lede">已在百度贴吧上线，现在是测试版（Beta 0.1.0）。</p>
+    <div class="cta"><a class="btn" href="https://tieba.baidu.com/c/s/game/html?game_id=u_b65d8da0-25be-44ee-8076-4416ae1eafc8" rel="noopener">在浏览器里打开 ↗</a><a class="btn ghost" href="#play">怎么玩到</a><a class="btn ghost" href="character.html">这个角色是怎么做的</a></div>
+  </div>
+  <figure class="phone"><img src="img/app-title.webp" width="432" height="934" alt="载入页：标题「今天喂鱼了吗」，副题「一步一步，做出你自己的 AI Agent」，测试版 Beta 0.1.0"></figure>
+</section>
+
+<div class="stats">
+  <div class="stat"><div class="v">1 个文件</div><div class="l">整个应用是一个 8.8 MB 的 HTML：模型、3D 程序库、角色、舞蹈和音乐都在里面</div></div>
+  <div class="stat"><div class="v">3.6 MB</div><div class="l">运动模型，和本站首页用的是同一个，没有为它重新训练</div></div>
+  <div class="stat"><div class="v">4 章</div><div class="l">人设 → 对话循环 → 记忆 → 技能，和真的做一个 Agent 的顺序一样</div></div>
+  <div class="stat"><div class="v">3 个</div><div class="l">小游戏：吃金币、射门、推宝箱。每关的摆放和“变数”都不一样</div></div>
+</div>
+
+<h2><span class="no">01</span>她住在一只鱼缸里</h2>
+<p>打开就是她的鱼缸。左下的摇杆带她走和跑，右下的按钮跳；镜头自己跟到身后。球、箱子可以踢、可以推，都按物理来。</p>
+<p>点她一下，出来一圈可以做的事：聊聊、考考我、跳支舞、挥挥手、叫她过来。站着不动的时候，她会看向你、眨眼，偶尔有点小动作。</p>
+<div class="phones wide">
+  <figure><img src="img/app-main.webp" width="432" height="934" alt="主界面：角色站在鱼缸里的圣诞树前，左下是摇杆，右下是跳的按钮，右侧一列是任务、背包、拍照、设置和排行榜的图标" loading="lazy"><figcaption><b>01</b> 主界面</figcaption></figure>
+  <figure><img src="img/app-wheel.webp" width="432" height="934" alt="点她以后出现的圆形菜单：聊聊、考考我、跳支舞、挥挥手、过来、跳一个、复原" loading="lazy"><figcaption><b>02</b> 点她：一圈可以做的事</figcaption></figure>
+  <figure><img src="img/app-dialog.webp" width="432" height="934" alt="对话框：上面是她的半身，下面是话题按钮、输入框和发送" loading="lazy"><figcaption><b>03</b> 和她聊天</figcaption></figure>
+  <figure><img src="img/app-tasks.webp" width="432" height="934" alt="今日任务面板：和她聊满 5 轮、摸摸她的头、小游戏过一关，完成后领取加成" loading="lazy"><figcaption><b>04</b> 每天换一批的任务</figcaption></figure>
+</div>
+
+<h2><span class="no">02</span>一步一步，装出一个 Agent</h2>
+<p>这是主线。一开始她什么都没装：问她是谁，她答的是模型出厂的那一套；刚告诉她的事，下一句就不知道。每一章先让玩家看到这个“糗”，再看她实际收到了哪些文字，然后亲手把缺的那一块装上。</p>
+<div class="table-wrap" tabindex="0" role="region" aria-label="四章的内容"><table>
+<thead><tr><th>章</th><th>Agent 里叫什么</th><th>她出的糗</th><th>玩家装上的</th><th>学到的</th></tr></thead><tbody>
+<tr><th>1 一次对话</th><td>系统提示词</td><td>问她是谁，她报出厂的那一套</td><td>人设</td><td>模型每次只看到一段文字；人设就是放在最前面的一段话</td></tr>
+<tr><th>2 对话循环</th><td>agent loop</td><td>刚说过的事，下一句就忘</td><td>对话循环</td><td>模型自己不记事；“记得上文”是程序每一轮把记录重发一遍</td></tr>
+<tr><th>3 管理上下文</th><td>短期和长期记忆</td><td>聊长了，最早的话被挤掉；关掉再来不认识你</td><td>摘要、记忆本</td><td>一次能发的文字有限，所以要压缩、要挑</td></tr>
+<tr><th>4 技能和能力</th><td>工具调用</td><td>只会说不会做</td><td>技能</td><td>技能的说明写得清不清楚，决定她用得对不对</td></tr>
+</tbody></table></div>
+<p>她出的糗都来自“没给她”，而不是“她笨”：没发过去的话，再强的模型也不知道。所以这几关不依赖对话模型的水平。</p>
+<p>装上的部件都在“她的脑子”里，随时可以打开看、可以改。发给对话模型的那段文字是怎么拼出来的，对玩家完全公开。</p>
+<div class="phones wide">
+  <figure><img src="img/app-brain.webp" width="432" height="934" alt="「她的脑子」面板：人设、对话循环、短期记忆、长期记忆、技能五个部件，都已装上" loading="lazy"><figcaption><b>05</b> 她的脑子：五个部件</figcaption></figure>
+  <figure><img src="img/app-memory.webp" width="432" height="934" alt="记忆本：两条记忆，可以钉住或删掉；上面是两种用法和各自多发多少字符" loading="lazy"><figcaption><b>06</b> 记忆本：记什么、每轮带哪几条</figcaption></figure>
+  <figure><img src="img/app-skills.webp" width="432" height="934" alt="技能栏：上面十个槽位，装着基础动作和看时间；下面是技能列表，每个技能有一句「什么时候用」" loading="lazy"><figcaption><b>07</b> 技能栏：10 个槽位，13 个技能</figcaption></figure>
+</div>
+<p>技能是这一页和运动模型接上的地方。她在回答里写一行记号，比如 <code>[[走过来]]</code>，程序认出来，就让她真的走过来；装得越多，每一轮发出去的说明越长，她也越容易用错。这个取舍留给玩家自己试。</p>
+
+<h2><span class="no">03</span>小游戏和舞台</h2>
+<p>三个小游戏都是用走、跑、跳来玩的：吃金币要连着吃、躲水母；射门要把大珍珠球踢进螃蟹守的门；推宝箱要把 40 公斤的宝箱推进金色方框，停得越正分越高。每一关按种子随机摆放，再抽一个“变数”，关数越大越难。过关以后她跳一段舞，然后出成绩。</p>
+<p>舞台上有四段舞。动作是从视频里识别出来、再换到这个角色身上的，这一部分不是运动模型生成的。</p>
+<div class="phones wide">
+  <figure><img src="img/app-coins.webp" width="432" height="934" alt="吃金币第 3 关：她在金币中间跑，刚被水母蜇了一下，屏幕上跳出加分和扣时间的字" loading="lazy"><figcaption><b>08</b> 吃金币</figcaption></figure>
+  <figure><img src="img/app-cheer.webp" width="432" height="934" alt="过关：三颗星、845 分，她在跳庆祝的舞" loading="lazy"><figcaption><b>09</b> 过关，先跳一段</figcaption></figure>
+  <figure><img src="img/app-result.webp" width="432" height="934" alt="成绩面板：过关、三颗星、845 分，金币 18 / 18，用时 0:31，变数水母潮；下一关、再来一次、换游戏、回鱼缸" loading="lazy"><figcaption><b>10</b> 成绩</figcaption></figure>
+  <figure><img src="img/app-stage.webp" width="432" height="934" alt="舞台：上面是四段舞的按钮，她正在跳第 1 段" loading="lazy"><figcaption><b>11</b> 舞台</figcaption></figure>
+</div>
+
+<h2><span class="no">04</span>拍一张，发到贴吧</h2>
+<p>拍照的时候她站定、看向镜头，可以换表情、让她挥手。拍出来是一张 3:4 的照片，带标题和日期；长按可以存到手机，也可以打开发帖页。发不发由玩家自己确认。</p>
+<div class="phones wide">
+  <figure><img src="img/app-camera.webp" width="432" height="934" alt="拍照模式：她正对镜头站着，下面是表情、挥手、快门和退出" loading="lazy"><figcaption><b>12</b> 取景</figcaption></figure>
+  <figure><img src="img/app-photo.webp" width="432" height="934" alt="照片面板：一张带标题「今天喂鱼了吗」和日期的照片，下面是重拍和发到贴吧" loading="lazy"><figcaption><b>13</b> 照片</figcaption></figure>
+</div>
+
+<h2><span class="no">05</span>运动模型在里面做什么</h2>
+<p>和<a href="how.html">原理</a>页说的分工一样，只是上面多了一层“脑子”：</p>
+<div class="layers">
+  <div><h3>脑子</h3><p class="who">对话模型（贴吧平台提供）</p><ul><li>读程序拼好的那一段文字</li><li>回一段话，需要时写一行技能记号</li><li>不是本项目训练的</li></ul></div>
+  <div><h3>控制</h3><p class="who">程序</p><ul><li>把摇杆、技能记号变成路线和速度</li><li>等到合适的那一步再起跳</li><li>站定后站直、看向玩家、眨眼</li></ul></div>
+  <div class="model"><h3>身体</h3><p class="who">运动模型（本项目，3.6 MB）</p><ul><li>读路线和自己上一刻的姿态</li><li>写出下一帧 22 个关节的位置</li><li>玩家操控和她自己行动，用的是同一套指令</li></ul></div>
+</div>
+<p>所以她自己“走过来”“跑一圈”，和玩家推摇杆带她走，对运动模型来说没有区别：都是一条路线加一个速度。没有为小应用加任何一段走路动画。</p>
+<p>几件为了装进手机做的事：</p>
+<ul>
+<li><strong>一个文件。</strong>平台只收一个 HTML，不能从别的地方取东西。模型权重、three.js、角色文件、舞蹈和音轨都压缩后内嵌，一共 8.8 MB。</li>
+<li><strong>模型在另一个线程里算。</strong>运动模型放在 Web Worker 里跑（支持时用 WASM SIMD），画面在算好的两步之间插值，主线程不被卡住。</li>
+<li><strong>先出画面，再慢慢载入。</strong>页面先显示，角色和模型在后面分段解开；动作数据没到之前，小游戏和舞台先不开。</li>
+<li><strong>声音都是当场合成的。</strong>脚步、落地、碰撞和背景音乐用 Web Audio 合成，不带音频文件；只有舞曲是录音。</li>
+</ul>
+
+<h2 id="play"><span class="no">06</span>怎么玩到，以及还差什么</h2>
+<p><strong>在贴吧 App 里：</strong>应用挂在 deepseek 吧。在 App 里打开才有登录：进度存在贴吧账号里，换手机也在；可以上训练师榜，可以把照片发成帖子。</p>
+<p><strong>在电脑浏览器里：</strong><a href="https://tieba.baidu.com/c/s/game/html?game_id=u_b65d8da0-25be-44ee-8076-4416ae1eafc8" rel="noopener">直接打开这个链接</a>也能玩，按没登录处理：进度只存在这台设备上，排行榜和发帖用不了。电脑上用 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 走、<kbd>Shift</kbd> 跑、<kbd>空格</kbd> 跳。</p>
+<p class="note">这个链接的写法是实测能用的，不是平台文档里给的；平台改了以后可能失效。</p>
+<p>照实说，现在还差这些：</p>
+<ul>
+<li>是测试版，内容会继续调整。界面只有中文。</li>
+<li>第一次打开要下载 8.8 MB，网慢的时候要等一会儿。</li>
+<li>聊天用的是平台提供的对话模型，回答的质量和速度由它决定，每天能聊的轮数也有限。</li>
+<li>运动模型只会走、跑、后退、侧移和跳，它不会的她也不会。挥手、点头这些小动作是程序做的，舞是另外识别的。</li>
+</ul>
+
+<h2><span class="no">07</span>署名与许可</h2>
+<p>小应用是个人做的二次创作，不盈利。作者 K8O。</p>
+<p><strong>大肥鱼（鲸鱼娘·女仆）</strong><br>
+<span class="dim">原设计「溟月」© 上善无形；女仆版设计 © ZipZipPipe；CC BY-NC-SA 4.0。3D 改编版同样以 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> 提供。</span></p>
+<p class="dim">舞蹈的编舞和音乐属于各自的原作者。运动模型用到的数据、程序库的许可见<a href="about.html#licenses">关于</a>。</p>
+</main>
+<footer><div class="in">
+  <div><span class="brand">h--d</span> © 2026 / Always unfinished_</div>
+  <div>一个公开的学习项目 · v0.3.0（2026-12） · <a href="about.html#licenses">数据与许可</a> · <a href="https://github.com/kk8o/h--d">源码</a> · <a href="https://github.com/kk8o/h--d/issues">讨论</a> · <a href="llms.txt">llms.txt</a></div>
+</div></footer>
+<script src="charts.js?v=4d48a07868" defer></script>
+<script src="site.js?v=e122b0721b" defer></script>
+</body>
+</html>

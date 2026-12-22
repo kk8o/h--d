@@ -233,3 +233,19 @@ html[lang=en] .hero h1 { font-size: clamp(1.7rem, 1rem + 2.4vw, 2.6rem); }
 .stage .seek { flex: 1 1 12rem; accent-color: var(--fg); }
 .stage .time { color: var(--faint); font-size: 0.8125rem; min-width: 6.5rem; text-align: right; }
 .stage .credit { margin: 0; padding: 0.5rem 1rem 0.7rem; color: var(--faint); font-size: 0.8125rem; border-top: 1px solid var(--line); }
+
+/* 应用演示页：手机截图。每张同样宽，一行最多四张，窄屏两张 */
+.app-hero { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) 15rem; gap: 3rem; align-items: center; margin: 0.5rem 0 1rem; }
+.app-hero .lede { max-width: 36rem; }
+.app-hero .cta { display: flex; flex-wrap: wrap; gap: 0.6rem 1rem; margin-top: 1.5rem; }
+.phone, .phones figure { margin: 0; border: 0; background: none; }
+.phone img, .phones img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 1.1rem; background: #0d1a36; }
+.phones { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 13.5rem)); gap: 1.5rem 1.25rem; margin: 1.5rem 0 2rem; }
+.phones figure figcaption { padding: 0.5rem 0.1rem 0; }
+.phones figcaption b { color: var(--faint); font-weight: 400; margin-right: 0.4em; }
+.page-app table { min-width: 46rem; }
+.page-app tbody th { white-space: nowrap; }
+.page-app .layers > div.model h3::after { content: " · 本项目训练的部分"; }
+html[lang=en] .page-app .layers > div.model h3::after { content: " · the part this project trained"; }
+@media (max-width: 48rem) { .app-hero { grid-template-columns: 1fr; gap: 1.5rem; } .app-hero .phone { max-width: 13.5rem; } }
+@media (max-width: 40rem) { .phones { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 0.75rem; } }

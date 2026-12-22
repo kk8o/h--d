@@ -104,7 +104,7 @@ for f in sorted(glob.glob(os.path.join(SRC, "assets", "dance", "*.*"))):
         with open(os.path.join(ddst, fn + ".gz"), "wb") as g: g.write(gzip.compress(data, 9, mtime=0))
     DANCE[f"__DANCE_{stem}_{ext[1:]}__"] = "assets/dance/" + fn
 
-# ---- 页面里的图（角色页的制作过程） ----
+# ---- 页面里的图（角色页的制作过程、应用页的截图） ----
 os.makedirs(os.path.join(DST, "img"), exist_ok=True)
 for f in glob.glob(os.path.join(ROOT, "deploy", "img", "*.webp")): shutil.copyfile(f, os.path.join(DST, "img", os.path.basename(f)))
 
@@ -148,14 +148,14 @@ def exp_list(lang):
 ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E"
 fv = lambda f: h(open(os.path.join(DST, f), "rb").read())
 LANGS = {
-    "zh": dict(html="zh-CN", sub="", up="", nav=["首页", "试一试", "实验", "原理", "角色", "数据", "复现", "关于"], play="play.html", navlabel="主导航",
+    "zh": dict(html="zh-CN", sub="", up="", nav=["首页", "试一试", "实验", "原理", "角色", "应用", "数据", "复现", "关于"], play="play.html", navlabel="主导航",
                other="EN", other_lang="en", skip="跳到正文", home="h--d 首页",
                foot=f'一个公开的学习项目 · v{VERSION}（{VDATE}） · <a href="about.html#licenses">数据与许可</a> · <a href="{REPO}">源码</a> · <a href="{REPO}/issues">讨论</a> · <a href="llms.txt">llms.txt</a>'),
-    "en": dict(html="en", sub="en", up="../", nav=["Home", "Try it", "Experiments", "How it works", "Character", "Data", "Reproduce", "About"], play="../play.html?lang=en", navlabel="Main",
+    "en": dict(html="en", sub="en", up="../", nav=["Home", "Try it", "Experiments", "How it works", "Character", "App", "Data", "Reproduce", "About"], play="../play.html?lang=en", navlabel="Main",
                other="中文", other_lang="zh-CN", skip="Skip to content", home="h--d home",
                foot=f'An open learning project · v{VERSION} ({VDATE}) · <a href="about.html#licenses">Data and licenses</a> · <a href="{REPO}">Source</a> · <a href="{REPO}/issues">Discuss</a> · <a href="llms.txt">llms.txt</a>'),
 }
-KEYS = [("index", "./"), ("play", None), ("experiments", "experiments.html"), ("how", "how.html"), ("character", "character.html"), ("data", "data.html"), ("reproduce", "reproduce.html"), ("about", "about.html")]
+KEYS = [("index", "./"), ("play", None), ("experiments", "experiments.html"), ("how", "how.html"), ("character", "character.html"), ("app", "app.html"), ("data", "data.html"), ("reproduce", "reproduce.html"), ("about", "about.html")]
 PAGES = os.path.join(ROOT, "deploy", "pages")
 for lang, L in LANGS.items():
     src_dir, out_dir, up = os.path.join(PAGES, L["sub"]), os.path.join(DST, L["sub"]), L["up"]
