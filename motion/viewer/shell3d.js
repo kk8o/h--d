@@ -86,10 +86,18 @@ export async function makeShell(canvas, file, onProgress) {      // onProgress(0
   const AQ = parseFloat(new URLSearchParams(location.search).get('armOut'));
   let armOut = Number.isFinite(AQ) ? AQ : (isVRM ? 15 : 0);
   const restLeft = restPos.leftUpperArm.clone().sub(restPos.rightUpperArm).normalize(), qa = new THREE.Quaternion(), ax = new THREE.Vector3();
+  const SHRUG = 0;
   function pose(fr) {
     const q = solver.solve(fr);
     const want = {};
     for (const nm in q) { const r = q[nm]; qw.set(r[0], r[1], r[2], r[3]); for (const b of MAP[nm] || [nm]) if (H[b]) want[b] = qw.clone().multiply(restQ[b]); }
+    // 锁骨跟着上胸整体转，不按“胸点 → 肩点”的方向另外转：我们骨架的胸点在两肩连线上方（来自 CMU 的颈根），角色的上胸骨起点在肩下面，
+    // 两者方向差二十多度，照着转会把角色的肩头压低、收窄几厘米（看着溜肩、脖子长）。SHRUG 是保留多少原来的转法：0 = 完全跟着上胸，肩保持角色自己的样子
+    if (q.upperChest) for (const s of ['left', 'right']) {
+      const b = s + 'Shoulder'; if (!want[b]) continue;
+      const r = q.upperChest, rigid = qw.set(r[0], r[1], r[2], r[3]).clone().multiply(restQ[b]);
+      want[b] = SHRUG > 0 ? rigid.slerp(want[b], SHRUG) : rigid;
+    }
     if (armOut && want.hips) {                                                // 轴 = 身体"向下"叉乘"向左"（都跟着骨盆转），左臂正转、右臂反转
       const hd = want.hips.clone().multiply(restQ.hips.clone().invert());
       ax.set(0, -1, 0).applyQuaternion(hd).cross(restLeft.clone().applyQuaternion(hd)).normalize();
