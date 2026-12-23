@@ -20,7 +20,7 @@ const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2,
 const IDLE_SEAM = 0.15;                    // 等待动作循环的接缝：每圈最后这么多秒渐变到下一圈开头，首尾姿势不完全一样也不顿
 const JOIN_FADE = 0.2;                     // 后加入的人从站姿渐变到舞蹈动作用的时间（秒），渐变在加入那一刻结束
 const DUET_GAP = 1.3;                      // 多人舞时相邻两人髋部的左右距离（米）
-let renderer, scene, camera, clock, clipDur = 0, anim = null, animOf = null, actors = [];
+let renderer, scene, camera, clock, onScreen = true, clipDur = 0, anim = null, animOf = null, actors = [];
 const cache = {}, pending = {};            // 下载过的角色：key → 演员（换舞、换人时不重新下载）；pending 是正在下载的，同一个角色不会下两次
 let charKey = $('.char[aria-pressed=true]').dataset.char, dance = $('.dance[aria-pressed=true]'), loading = 0, playing = 0, lastT = 0;
 const cam = { yaw: 0, pitch: 0.12, dist: 4.4, y: 0.85 };
@@ -34,6 +34,8 @@ function init() {
   const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(2, 4, 3); scene.add(sun);
   scene.add(new THREE.GridHelper(8, 16, 0x555555, 0x2a2a2a));
   renderer.setAnimationLoop(frame);
+  // 滚出视口就停止渲染（省电），滚回来再接着画
+  new IntersectionObserver(es => { const v = es[es.length - 1].isIntersecting; if (v !== onScreen) { onScreen = v; renderer.setAnimationLoop(v ? frame : null); } }).observe(cv);
 }
 
 const dataKey = key => 'vrm' + key[0].toUpperCase() + key.slice(1).replace(/-(\w)/g, (_, c) => c.toUpperCase());
@@ -118,7 +120,7 @@ function frame() {
       if (jump) a.vrm.springBoneManager?.reset();      // 跳转、从头再来时弹簧骨复位，头发不会甩飞
       if (a.stand) {
         const w = Math.min(1, Math.max(0, (t - a.join + JOIN_FADE) / JOIN_FADE)); a.action.setEffectiveWeight(w); a.stand.setEffectiveWeight(1 - w);
-        const [s0, len] = a.idle, ti = len > 0 ? s0 + (((t - s0) % len) + len) % len : 0;     // 等待动作在这一刻该放到第几秒
+        const [s0 = 0, len = 0] = a.idle, ti = len > 0 ? s0 + (((t - s0) % len) + len) % len : 0;     // 等待动作在这一刻该放到第几秒
         const b = len > 0 ? Math.min(1, Math.max(0, (ti - (s0 + len - IDLE_SEAM)) / IDLE_SEAM)) : 0;   // 接近一圈末尾时渐变到「下一圈开头之前」
         a.stand.setEffectiveWeight((1 - w) * (1 - b)); a.stand2.setEffectiveWeight((1 - w) * b);
         a.stand.timeScale = t > 0 ? ti / t : 0; a.stand2.timeScale = t > 0 ? Math.max(0, ti - len) / t : 0;   // mixer.setTime(t) 把每个动作放到 t × timeScale
@@ -152,7 +154,10 @@ async function ensure() {
 async function play() {
   const my = ++playing; playB.disabled = true;
   try { if (await ensure()) { if (audio.ended || audio.currentTime >= clipDur - 0.05) audio.currentTime = 0; await audio.play(); } }
-  catch (e) { if (e.name !== 'AbortError') say(T('出错了：', 'Something went wrong: ') + e.message); }      // 播放中途被暂停、换舞打断不算错
+  catch (e) {
+    if (e.name === 'NotAllowedError') say(T('浏览器拦住了自动播放，请再点一次「播放」', 'The browser blocked playback. Press Play once more'));      // 有的手机浏览器只认紧跟着点击的播放
+    else if (e.name !== 'AbortError') say(T('出错了：', 'Something went wrong: ') + e.message);
+  }      // 播放中途被暂停、换舞打断不算错
   if (my === playing) playB.disabled = false;
 }
 const sync = () => { playB.textContent = audio.paused ? T('▶ 播放', '▶ Play') : T('❚❚ 暂停', '❚❚ Pause'); playB.setAttribute('aria-label', audio.paused ? T('播放', 'Play') : T('暂停', 'Pause')); };
@@ -169,10 +174,20 @@ root.querySelectorAll('.dance').forEach(b => b.onclick = () => {
 root.querySelectorAll('.char').forEach(b => b.onclick = () => { pick('.char', b); charKey = b.dataset.char; if (renderer) play(); });
 showChars();
 
-// 拖动转镜头，滚轮/双指缩放
-let drag = null;
-cv.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, yaw: cam.yaw, pitch: cam.pitch }; cv.setPointerCapture(e.pointerId); });
-cv.addEventListener('pointermove', e => { if (!drag) return; cam.yaw = drag.yaw - (e.clientX - drag.x) * 0.008; cam.pitch = Math.max(-0.2, Math.min(1.2, drag.pitch + (e.clientY - drag.y) * 0.006)); });
-cv.addEventListener('pointerup', () => { drag = null; });
-cv.addEventListener('wheel', e => { e.preventDefault(); cam.dist = Math.max(2, Math.min(9, cam.dist * Math.exp(e.deltaY * 0.001))); }, { passive: false });
+// 拖动转镜头；滚轮或双指缩放。画布在页面中间，不能拦住页面滚动：
+//   · 触屏：画布只接左右拖动（样式里 touch-action: pan-y），上下划还是滚页面；
+//   · 滚轮：点过画面之后才缩放，鼠标移出画布就交还给页面。
+const pts = new Map(); let pinch = 0, armed = false;
+const clampD = d => Math.max(2, Math.min(9, d));
+cv.addEventListener('pointerdown', e => { pts.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; armed = true; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', e => {
+  const p = pts.get(e.pointerId); if (!p) return;
+  if (pts.size === 1) { cam.yaw -= (e.clientX - p[0]) * 0.008; cam.pitch = Math.max(-0.2, Math.min(1.2, cam.pitch + (e.clientY - p[1]) * 0.006)); }
+  pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch && d > 1) cam.dist = clampD(cam.dist * pinch / d); pinch = d; }
+});
+const up = e => { pts.delete(e.pointerId); pinch = 0; };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('pointerleave', () => { if (!pts.size) armed = false; });
+cv.addEventListener('wheel', e => { if (!armed) return; e.preventDefault(); cam.dist = clampD(cam.dist * Math.exp(e.deltaY * 0.001)); }, { passive: false });
 sync();

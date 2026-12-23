@@ -42,8 +42,8 @@
   @media (max-width: 1100px) { #credit { bottom: 58px !important; } }
   #credit { position: fixed; right: 12px; bottom: 34px; max-width: min(60vw, 560px); text-align: right; font-size: 11px; color: #8a8a8a; z-index: 1; }
   kbd { border: 1px solid #404040; padding: 0 5px; color: var(--fg); }
-  #touch { position: fixed; left: 0; right: 0; bottom: 44px; display: none; justify-content: center; gap: 6px; z-index: 2; }
-  #touch button { min-width: 50px; padding: 14px 8px; touch-action: none; user-select: none; }
+  #touch { position: fixed; left: 0; right: 0; bottom: 44px; display: none; justify-content: center; flex-wrap: wrap; gap: 6px; z-index: 2; }
+  #touch button { min-width: 50px; padding: 14px 8px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   body:not(.lock) .only-lock, body.lock .only-free { display: none !important; }
   #load { position: fixed; inset: 46px 0 0 0; display: grid; place-content: center; text-align: center; color: var(--dim); gap: 10px; z-index: 2; pointer-events: none; }
   #bar { width: 240px; height: 2px; background: var(--line); }
@@ -67,7 +67,7 @@
 <body>
 <script>if (new URLSearchParams(location.search).has("embed")) document.body.classList.add("embed");</script>
 <header>
-  <a class="brand" href="./">h--d</a><span class="ver">v0.3.0 · 试一试</span>
+  <a class="brand" href="./">h--d</a><span class="ver">v__VERSION__ · 试一试</span>
   <nav><a href="./">首页</a><a class="opt" href="experiments.html">实验</a><a class="opt" href="character.html">角色</a><a class="opt" href="app.html">应用</a><a href="#about" id="aboutlink">说明</a><a class="opt" href="https://github.com/kk8o/h--d" rel="noopener">GitHub ↗</a></nav>
 </header>
 <canvas id="c" tabindex="0" aria-label="实时生成的动作"></canvas>
@@ -127,7 +127,7 @@
 </details>
 <div id="touch">
   <button class="only-free" data-k="KeyA" data-cruise>左转</button><button class="only-free" id="t_go">走</button><button class="only-free" data-k="KeyD" data-cruise>右转</button>
-  <button class="only-lock" data-k="KeyA">左移</button><button class="only-lock" data-k="KeyW">前</button><button class="only-lock" data-k="KeyS">后</button><button class="only-lock" data-k="KeyD">右移</button>
+  <button class="only-lock" data-k="KeyA">左移</button><button class="only-lock" data-k="KeyW">前</button><button class="only-lock" data-k="KeyS">后</button><button class="only-lock" data-k="KeyD">右移</button><button class="only-lock" data-k="KeyQ">左转</button><button class="only-lock" data-k="KeyE">右转</button>
   <button id="t_run" aria-pressed="false">跑</button><button id="t_jump">跳</button><button id="t_lock" aria-pressed="false">锁向</button>
 </div>
 <div id="help"><span class="kb only-free"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 朝画面里的方向走 · 按住 <kbd>Shift</kbd> 跑 · <kbd>空格</kbd> 跳 · <kbd>F</kbd> 锁定朝向 · </span><span class="kb only-lock">朝向已锁定：<kbd>W</kbd> 前 <kbd>S</kbd> 后 <kbd>A</kbd><kbd>D</kbd> 侧移 · <kbd>Q</kbd><kbd>E</kbd> 转身 · <kbd>F</kbd> 解除 · </span>拖动旋转视角<span class="kb">，滚轮缩放</span> · 没有预先录好的动画，每一帧都是当场算出来的</div>
@@ -147,8 +147,8 @@
 const EN = new URLSearchParams(location.search).get('lang') === 'en', L = (zh, en) => EN ? en : zh;
 if (EN) {
   document.documentElement.lang = 'en'; document.title = 'Try it · h--d';
-  const D = { 'v0.3.0 · 试一试': 'v0.3.0 · try it', '首页': 'Home', '实验': 'Experiments', '角色': 'Character', '说明': 'About this', '正在下载模型': 'Downloading the model',
-    '操控面板': 'Controls', '火柴人（不用额外下载）': 'Stick figure (no extra download)', 'VRM 示例 · pixiv（__MB_sample__ MB）': 'VRM sample · pixiv (__MB_sample__ MB)', '大肥鱼 · 自制（__MB_dafeiyu__ MB）': 'Dafeiyu · made here (__MB_dafeiyu__ MB)', '大肥鱼 · 小童（__MB_dafeiyu-child__ MB）': 'Dafeiyu · chibi child (__MB_dafeiyu-child__ MB)', '克劳德 · 短裙（__MB_claude__ MB）': 'Claude · short skirt (__MB_claude__ MB)', 'GPT 龙娘（__MB_gpt-dragon__ MB）': 'GPT dragon girl (__MB_gpt-dragon__ MB)',
+  const D = { 'v__VERSION__ · 试一试': 'v__VERSION__ · try it', '首页': 'Home', '应用': 'App', '实验': 'Experiments', '角色': 'Character', '说明': 'About this', '正在下载模型': 'Downloading the model',
+    '操控面板': 'Controls', '火柴人（不用额外下载）': 'Stick figure (no extra download)', 'VRM 示例 · pixiv（__MB_sample__ MB）': 'VRM sample · pixiv (__MB_sample__ MB)', '大肥鱼 · 女仆（__MB_dafeiyu__ MB）': 'Dafeiyu · maid (__MB_dafeiyu__ MB)', '大肥鱼 · 小童（__MB_dafeiyu-child__ MB）': 'Dafeiyu · chibi child (__MB_dafeiyu-child__ MB)', '克劳德 · 短裙（__MB_claude__ MB）': 'Claude · short skirt (__MB_claude__ MB)', 'GPT 龙娘（__MB_gpt-dragon__ MB）': 'GPT dragon girl (__MB_gpt-dragon__ MB)',
     '体态': 'Body', '手臂外张': 'Arms out', '走路速度': 'Walking speed', '跑步速度': 'Running speed', '锁定朝向': 'Lock facing', '巡航': 'Cruise', '恢复默认': 'Defaults', '重置': 'Reset',
     '跳': 'Jump', '跑着跳的高度': 'Running jump height', '走着也能跳（试验）': 'Allow jumping from a walk (experimental)', '站着跳：向前距离': 'Standing jump: forward distance',
     '跑的时候按跳（键盘是空格）是跑着跳：程序等到合适的那一步才让它离地。站定时按跳是站着跳。跳的高度换算成腾空时长交给模型；训练数据只覆盖质心升高 0.20–0.49 米。': 'Press jump (Space on a keyboard) while running for a running jump: code waits for the right step before takeoff. Press it while standing for a standing jump. The height is turned into a flight time for the model; the training data only covers the centre of mass rising 0.20–0.49 m.',
@@ -199,6 +199,7 @@ const STYLE = [['s_tilt', 'hipTilt', 1], ['s_rot', 'pelvisRot', 1], ['s_sh', 'sh
 function applyStyle() { if (H && H.body) { const q = {}; for (const [id, k, u] of STYLE) q[k] = val(id) * u; H.body.set(Object.assign({}, H.body.p, q)); } }
 for (const [id] of STYLE) $(id).addEventListener('input', applyStyle);
 for (const id in sliders) { $(id).addEventListener('input', showSliders); $(id).onchange = () => cv.focus(); }
+$('walkj').onchange = () => cv.focus();      // 焦点留在复选框上的话，空格会变成切换它，方向键也不灵
 showSliders();
 const press = (b, v) => b.setAttribute('aria-pressed', v);
 function setCruise(v) { cruise = v; press($('cruise'), v); press($('t_go'), v); $('t_go').textContent = v ? L('停', 'Stop') : L('走', 'Go'); if (v) setLock(false); }
@@ -222,12 +223,13 @@ if (document.body.classList.contains('embed') || matchMedia('(max-width: 820px),
 // 跳：移动中按空格是跑着跳（程序按步伐等到合适的那一步才离地），站定时是站着跳
 let jmsg = '', jmsgT = 0;
 const jumpNo = why => { jmsg = why; jmsgT = performance.now(); };
+const JNO = () => L('这一下没跳成，再按一次', 'That jump did not start. Press again');
 const trJ = s => !EN || !s ? s : s.replace(/（还有 (\d+) 帧离地）/, ' ($1 frames to takeoff)').replace('等起跳的那一步', 'waiting for the takeoff step').replace('垫步', 'hop step')
   .replace('播放真人片段', 'playing a real clip').replace('预备', 'prep').replace('腾空', 'in the air').replace('落地', 'landing').replace('站稳', 'settling');
 function doJump() { if (!H || !H.m.jump) return; if (H.jmp || H.can || H.jreq) return jumpNo(L('上一跳还没结束', 'The last jump has not finished'));
   if (H.sp > 1e-6) { const mn = $('walkj').checked ? 1.0 : 2.2, sp = H.sp;      // 门槛按看到的速度算（给模型的速度 = 看到的 ÷ 身材比例）
-    H.jump({ run: true, tf: tfOf(val('rjh')), air: 'model', minSp: mn / BS() }).then(ok => ok || jumpNo(L(`速度 ${(sp * BS()).toFixed(1)} 米/秒，到 ${mn.toFixed(1)} 以上才能跳；或者停下来站着跳`, `Speed ${(sp * BS()).toFixed(1)} m/s: reach ${mn.toFixed(1)} to jump, or stop for a standing jump`))); return; }
-  H.jump({ air: 'model', d: val('jd'), tf: 0.4, tp: 0.8 }); }
+    H.jump({ run: true, tf: tfOf(val('rjh')), air: 'model', minSp: mn / BS() }).then(ok => ok || jumpNo(sp * BS() >= mn ? JNO() : L(`速度 ${(sp * BS()).toFixed(1)} 米/秒，到 ${mn.toFixed(1)} 以上才能跳；或者停下来站着跳`, `Speed ${(sp * BS()).toFixed(1)} m/s: reach ${mn.toFixed(1)} to jump, or stop for a standing jump`))); return; }
+  H.jump({ air: 'model', d: val('jd'), tf: 0.4, tp: 0.8 }).then(ok => ok || jumpNo(JNO())); }
 
 const MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
 addEventListener('keydown', e => {
@@ -239,10 +241,15 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => keys.delete(e.code));
 addEventListener('blur', () => keys.clear());
 
-let drag = null;
-cv.onpointerdown = e => { drag = [e.clientX, e.clientY]; cv.setPointerCapture(e.pointerId); cv.focus(); };
-cv.onpointermove = e => { if (!drag) return; camYaw += (e.clientX - drag[0]) * 0.008; pitch = Math.max(-0.1, Math.min(1.5, pitch + (e.clientY - drag[1]) * 0.006)); drag = [e.clientX, e.clientY]; };
-cv.onpointerup = () => { drag = null; };
+const pts = new Map(); let pinch = 0;      // 按着的指针（鼠标或手指）；两根手指时 pinch 是上一次两指的距离
+cv.onpointerdown = e => { pts.set(e.pointerId, [e.clientX, e.clientY]); pinch = 0; cv.setPointerCapture(e.pointerId); cv.focus(); };
+cv.onpointermove = e => {
+  const p = pts.get(e.pointerId); if (!p) return;
+  if (pts.size === 1) { camYaw += (e.clientX - p[0]) * 0.008; pitch = Math.max(-0.1, Math.min(1.5, pitch + (e.clientY - p[1]) * 0.006)); }
+  pts.set(e.pointerId, [e.clientX, e.clientY]);
+  if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch && d > 1) dist = Math.max(2, Math.min(40, dist * pinch / d)); pinch = d; }
+};
+cv.onpointerup = cv.onpointercancel = e => { pts.delete(e.pointerId); pinch = 0; };
 cv.onwheel = e => { e.preventDefault(); dist = Math.max(2, Math.min(40, dist * (1 + Math.sign(e.deltaY) * 0.1))); };
 function resize() { const r = devicePixelRatio || 1; cv.width = cv.clientWidth * r; cv.height = cv.clientHeight * r; }
 addEventListener('resize', resize); resize();
@@ -300,6 +307,7 @@ function project(p) {
 }
 function line(a, b) { const pa = project(a), pb = project(b); if (!pa || !pb) return; ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pb[0], pb[1]); }
 function draw(t) {
+  requestAnimationFrame(draw);      // 先约下一帧：这一帧里出了错，画面也不会从此停住
   const gap = t - last, dt = Math.min(0.1, gap / 1000); last = t;
   perf.frames++; perf.gap = Math.max(perf.gap, gap);
   if (t - perf.t0 >= 500) { perf.fps = perf.frames * 1000 / (t - perf.t0); perf.worst = perf.gap; perf.frames = perf.gap = 0; perf.t0 = t; }
@@ -338,8 +346,9 @@ function draw(t) {
     hud.textContent = EN ? `speed ${(H.speed * BS()).toFixed(2)} m/s\n${H.gait ? 'run' : 'walk'} · ${['forward', 'backward', 'sideways'][H.dc]} · cadence ${H.cad.toFixed(2)} steps/s\njump: ${js}${jmsg && performance.now() - jmsgT < 2000 ? '\n' + jmsg : ''}\n${perf.fps.toFixed(0)} fps (longest gap ${perf.worst.toFixed(0)} ms) · model ${H.ms.toFixed(1)} ms/step (${H.mode === '后台线程' ? 'background thread' : 'main thread'}${H.nn === 'wasm' ? ' · WASM SIMD' : ''})`
       : `速度 ${(H.speed * BS()).toFixed(2)} 米/秒\n${H.gait ? '跑' : '走'} · ${'前后侧'[H.dc]} · 步频 ${H.cad.toFixed(2)} 步/秒\n跳：${js}${jmsg && performance.now() - jmsgT < 2000 ? '\n' + jmsg : ''}\n画面 ${perf.fps.toFixed(0)} 帧/秒（最长间隔 ${perf.worst.toFixed(0)} 毫秒）· 模型每步 ${H.ms.toFixed(1)} 毫秒（${H.mode}${H.nn === 'wasm' ? ' · WASM SIMD' : ''}）`;
   }
-  requestAnimationFrame(draw);
+  if (H && H.err && H.err !== shownErr) { shownErr = H.err; $('load').hidden = false; $('loadtxt').textContent = L(`模型出错了（${H.err}），请刷新重试`, `The model failed (${H.err}). Please reload.`); }
 }
+let shownErr = '';
 async function loadBin(url, total, onProgress) {
   const res = await fetch(url); if (!res.ok) throw new Error(res.status);
   if (!res.body || !total) return res.arrayBuffer();
@@ -358,31 +367,33 @@ requestAnimationFrame(draw);
 <script type="importmap">{ "imports": { "three": "./lib/three/three.module.js", "three/addons/": "./lib/three/addons/", "@pixiv/three-vrm": "./lib/three-vrm/three-vrm.module.min.js" } }</script>
 <script type="module">
 // 3D 角色：选了才下载 three.js 和角色文件；体态换成"按角色腿长整体缩放"，走路风格照旧可调
-let token = 0;
+let token = 0, curS = null;
+const drop = () => { if (curS) { curS.dispose(); curS = null; window.__S = null; } };      // 释放上一个角色占的显存
 $('armout').oninput = () => { $('o_arm').textContent = $('armout').value + L(' 度', '°'); if (window.__S) window.__S.setArmOut($('armout').value); };
 async function setShell(f) {
-  const my = ++token; window.__shell = null; $('c3').hidden = true; $('credit').hidden = true; $('arml').hidden = true;
-  if (!f) { if (window.__H) $('load').hidden = true; shellLeg = 0; applyBody(); cv.focus(); return; }      // 角色下载到一半换回火柴人：收起“正在下载”
+  const my = ++token; window.__shell = null; drop(); $('c3').hidden = true; $('credit').hidden = true; $('arml').hidden = true;
+  if (!f) { drop(); if (window.__H) $('load').hidden = true; shellLeg = 0; applyBody(); cv.focus(); return; }      // 角色下载到一半换回火柴人：收起“正在下载”
   const opt = $('shellp').selectedOptions[0];
-  if (opt.dataset.body) $('bodyp').value = opt.dataset.body;      // 角色自带默认体态：女仆版用成年女性，小童版用孩子
+  $('bodyp').value = opt.dataset.body || 'std';      // 角色自带默认体态：女仆版用成年女性，小童版用孩子；没带的用标准体态
   $('load').hidden = false; $('bar').firstElementChild.style.width = '0'; $('loadtxt').textContent = L(`正在下载角色（约 ${opt.dataset.mb} MB）`, `Downloading the character (about ${opt.dataset.mb} MB)`);
   try {
     const { makeShell } = await import('./shell3d.js?v=__V_SHELL__');
     const S = await makeShell($('c3'), f, p => { if (my === token) $('bar').firstElementChild.style.width = Math.min(100, p * 100).toFixed(0) + '%'; });      // 压缩传输时 total 是压缩后的大小，进度会超过 100%
-    if (my !== token) return;
+    if (my !== token) { S.dispose(); return; }
+    curS = S;
     shellLeg = S.info.leg; applyBody();
     window.__S = S; $('c3').hidden = false;
     const M = S.info.meta;
     if (M) { $('credit').textContent = `${L('角色：', 'Character: ')}${M.name} · ${M.copyrightInformation || (M.authors || []).join(', ')}`; $('credit').hidden = false; }
     $('armout').value = S.armOut; $('o_arm').textContent = S.armOut + L(' 度', '°'); $('arml').hidden = false;
     window.__shell = fr => S.render(fr, { camYaw, pitch, dist, target });
-  } catch (e) { if (my !== token) return; $('loadtxt').textContent = L(`角色加载失败（${e.message}）`, `Could not load the character (${e.message})`); return; }
+  } catch (e) { if (my !== token) return; drop(); shellLeg = 0; applyBody(); $('loadtxt').textContent = L(`角色加载失败（${e.message}）`, `Could not load the character (${e.message})`); return; }
   $('load').hidden = true; cv.focus();
 }
 $('shellp').onchange = () => setShell($('shellp').value);
 const q = new URLSearchParams(location.search).get('char');
 const qo = q && $('shellp').querySelector(`option[data-char="${q}"]`);
-if (qo) { $('shellp').value = qo.value; (function wait() { if (window.__H) setShell($('shellp').value); else setTimeout(wait, 200); })(); }
+if (qo) { $('shellp').value = qo.value; let tries = 0; (function wait() { if (window.__H) setShell($('shellp').value); else if (++tries < 300) setTimeout(wait, 200); })(); }      // 等模型，最多一分钟
 </script>
 </body>
 </html>

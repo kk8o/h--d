@@ -111,6 +111,7 @@ for f in glob.glob(os.path.join(ROOT, "deploy", "img", "*.webp")): shutil.copyfi
 # ---- 全屏操控页：填版本号 ----
 ver = lambda s: h(s.encode())
 play = read(os.path.join(ROOT, "deploy", "play.html"))
+play = play.replace("__VERSION__", VERSION)
 for name, mb in VMB.items(): play = play.replace(f"__MB_{name}__", mb).replace(f"__VRM_{name}__", VFILE[name])
 for k, f in (("__V_RUNTIME__", "runtime.js"), ("__V_BODY__", "body.js"), ("__V_POSE2ROT__", "pose2rot.js"), ("__V_SHELL__", "shell3d.js"), ("__V_SIM__", "sim.js")): play = play.replace(k, ver(js[f]))
 write(os.path.join(DST, "play.html"), play)
@@ -172,7 +173,7 @@ for lang, L in LANGS.items():
         nav = "".join(f'<li><a href="{u if u else L["play"]}"{cur if k == key else ""}>{t}</a></li>' for (k, u), t in zip(KEYS, L["nav"]))
         page = "" if f == "index.html" else f
         url = {"zh": SITE + page, "en": SITE + "en/" + page}
-        other = ("en/" if lang == "zh" else "../") + page or ("en/" if lang == "zh" else "../")
+        other = ("en/" if lang == "zh" else "../") + page
         full_title = title if f == "index.html" else f"{title} · h--d"
         out = f"""<!doctype html>
 <html lang="{L['html']}">
@@ -217,6 +218,15 @@ for d, _, fs in os.walk(DST):
         if rel in ("shell3d.js", "stage.js"): s = s.replace("vrm.h" + "umanoid", "")
         if "umanoid" in s: bad.append(rel)
 assert not bad, bad
+# 检查：生成的页面里没有漏填的占位符（__VRM_x__、__DANCE_x__ 这类写错名字就会原样上线）
+left = {}
+for d, _, fs in os.walk(DST):
+    for f in fs:
+        p = os.path.join(d, f); rel = os.path.relpath(p, DST).replace("\\", "/")
+        if rel.startswith(("lib/", "assets/")) or not f.endswith(".html"): continue
+        m = sorted(set(re.findall(r"__[A-Z][A-Za-z0-9_-]*?__", read(p))))
+        if m: left[rel] = m
+assert not left, left
 for d, _, fs in os.walk(DST):
     for f in sorted(fs):
         p = os.path.join(d, f)

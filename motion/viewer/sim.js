@@ -38,7 +38,7 @@
     const handle = side();
     root.onmessage = e => {
       try { handle(e.data, (r, tr) => root.postMessage(r, tr || [])); }
-      catch (err) { root.postMessage({ t: 'error', message: String(err && err.message || err) }); }
+      catch (err) { root.postMessage({ t: 'error', of: e.data.t, id: e.data.id, message: String(err && err.message || err) }); }
     };
     return;
   }
@@ -57,19 +57,26 @@
       const urls = [srcOf('body.js'), srcOf('runtime.js')];
       const local = () => {             // 退回主线程：同一份代码，回复改成异步，和 Worker 一样
         const handle = side(); this.mode = '主线程';
-        this._post = m => { try { handle(m, r => setTimeout(() => this._on(r))); } catch (err) { this._on({ t: 'error', message: String(err.message || err) }); } };
+        this._post = m => { try { handle(m, r => setTimeout(() => this._on(r))); } catch (err) { this._on({ t: 'error', of: m.t, id: m.id, message: String(err.message || err) }); } };
       };
       if (opts.worker !== false && SELF && urls[0] && urls[1] && typeof Worker !== 'undefined') {
         try {
           const w = new Worker(SELF), pending = [];
           let up = false;
           this.mode = '后台线程';
-          w.onmessage = e => { if (e.data.t === 'ready') up = true; this._on(e.data); };
-          w.onerror = e => {                // 起不来：退回主线程，把已经发出去的消息重放一遍
+          const fallback = why => {         // 起不来：退回主线程，把已经发出去的消息重放一遍
+            console.warn('模型线程建不起来，改在主线程算', why); w.onmessage = w.onerror = null; w.terminate(); local();
+            this.inflight = 0; for (const m of pending.splice(0)) { if (m.t === 'step') this.inflight++; this._post(m); }
+          };
+          w.onmessage = e => {
+            if (e.data.t === 'error' && !up) return fallback(e.data.message);      // 线程里载入脚本或建模型就出错（被它自己接住了）：同样退回主线程
+            if (e.data.t === 'ready') { up = true; pending.length = 0; }           // 起来了，重放用的那份（含 3.6 MB 权重）不用再留
+            this._on(e.data);
+          };
+          w.onerror = e => {
             e.preventDefault && e.preventDefault();
             if (up) { this._on({ t: 'error', message: e.message || 'Worker 出错' }); return; }
-            console.warn('模型线程建不起来，改在主线程算', e.message); w.terminate(); local();
-            this.inflight = 0; for (const m of pending) { if (m.t === 'step') this.inflight++; this._post(m); }
+            fallback(e.message);
           };
           this._post = m => { if (!up) pending.push(m); w.postMessage(m); };
         } catch (err) { console.warn('模型线程建不起来，改在主线程算', err); local(); }
@@ -88,7 +95,11 @@
         this.Q.push(r); if (this.Q.length === 1) this.Q.push(r);     // 第一步：前后两步相同
         if (!this.curr) this._show();
       } else if (r.t === 'jump') { const cb = this._jcb.get(r.id); this._jcb.delete(r.id); if (cb) cb(r.ok); }
-      else if (r.t === 'error') { this.err = r.message; console.error('模型线程出错', r.message); }
+      else if (r.t === 'error') {       // 出错的那一步不算在路上了，等着的跳也给个答复，免得画面永远等下去
+        this.err = r.message; console.error('模型线程出错', r.message);
+        if (r.of === 'step') this.inflight = Math.max(0, this.inflight - 1);
+        if (r.of === 'jump') { const cb = this._jcb.get(r.id); this._jcb.delete(r.id); if (cb) cb(false); }
+      }
     }
     _show() { this.prev = this.Q[0].fr; this.curr = this.Q[1].fr; Object.assign(this, this.Q[1].st); }
     // 页面每帧调用：手里不够就往后要几步。cmdFn 每调用一次就是"下一步"的指令

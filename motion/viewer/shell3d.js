@@ -30,13 +30,13 @@ export async function makeShell(canvas, file, onProgress) {      // onProgress(0
   const sun = new THREE.DirectionalLight(0xffffff, 1.8); sun.position.set(2, 4, 3); scene.add(sun);
   const camera = new THREE.PerspectiveCamera(); camera.matrixAutoUpdate = false;
   const isVRM = /\.vrm$/i.test(file), loader = new GLTFLoader();
-  let vrm = null;
+  let vrm = null, deepDispose = null;
   if (isVRM) { const { VRMLoaderPlugin } = await import('@pixiv/three-vrm'); loader.register(p => new VRMLoaderPlugin(p)); }
   const gltf = await loader.loadAsync(file, e => { if (onProgress && e.total) onProgress(e.loaded / e.total); });
   const H = {};                                                                // 人形骨头名 → 节点
   let root;
   if (isVRM) {
-    const { VRMUtils } = await import('@pixiv/three-vrm');
+    const { VRMUtils } = await import('@pixiv/three-vrm'); deepDispose = VRMUtils.deepDispose;
     vrm = gltf.userData.vrm; VRMUtils.rotateVRM0(vrm); root = vrm.scene;      // VRM 0.x 朝 -Z，转成朝 +Z（1.0 不动）
     // 用"规范化"骨头：静止时世界旋转都是单位旋转，vrm.update() 再把它们抄到真正的骨头上
     for (const n of new Set([...ORDER, ...POINTS])) { const o = vrm.humanoid.getNormalizedBoneNode(n); if (o) H[n] = o; }
@@ -142,5 +142,11 @@ export async function makeShell(canvas, file, onProgress) {      // onProgress(0
     pose(fr); if (vrm) vrmUpdate(fr); setCamera(cam, w, h); renderer.render(scene, camera);
   }
   function setArmOut(d) { armOut = +d || 0; }
-  return { render, info, bone: H, restW, setHair, setHairColor, vrm, setArmOut, get armOut() { return armOut; } };
+  // 换角色前调用：释放这个角色的几何体、材质、贴图和渲染器自己的缓存（画布和它的 WebGL 上下文留给下一个角色）
+  function dispose() {
+    if (deepDispose) deepDispose(root);
+    else root.traverse(o => { if (!o.isMesh) return; o.geometry.dispose(); for (const m of [].concat(o.material)) { for (const k in m) if (m[k] && m[k].isTexture) m[k].dispose(); m.dispose(); } });
+    scene.remove(root); renderer.dispose();
+  }
+  return { render, info, dispose, bone: H, restW, setHair, setHairColor, vrm, setArmOut, get armOut() { return armOut; } };
 }

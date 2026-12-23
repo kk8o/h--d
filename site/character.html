@@ -9,7 +9,7 @@
 <link rel="alternate" hreflang="zh-CN" href="https://h--d.com/character.html">
 <link rel="alternate" hreflang="en" href="https://h--d.com/en/character.html">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="site.css?v=73d944ae0d">
+<link rel="stylesheet" href="site.css?v=fed31129e7">
 </head>
 <body>
 <a class="skip" href="#main">跳到正文</a>
@@ -104,7 +104,7 @@
 <h2 id="stage-sec"><span class="no">06</span>舞台：角色跳舞</h2>
 <p>这一节的动作<strong>不是</strong>我们的模型生成的。模型只会走、跑、跳；舞是从网上的舞蹈短视频里识别出来的，再换成 VRM 动画（.vrma）交给角色。音乐是原视频的音轨，和动作逐帧对齐：动作第几帧就是原视频第几帧，播放时按音乐的时间取动作，不会越播越偏。</p>
 <div class="stage" id="stage" data-vrm-dafeiyu="assets/vrm/dafeiyu.85ed2f7543.vrm" data-vrm-dafeiyu-child="assets/vrm/dafeiyu-child.1b390daf1c.vrm" data-vrm-claude="assets/vrm/claude.1c7c70fba2.vrm" data-vrm-gpt-dragon="assets/vrm/gpt-dragon.b46ca3f126.vrm">
-  <div class="view"><canvas aria-label="角色跳舞的 3D 画面，拖动可以转镜头，滚轮缩放"></canvas>
+  <div class="view"><canvas aria-label="角色跳舞的 3D 画面，拖动可以转镜头，点一下画面后滚轮缩放，触屏双指缩放"></canvas>
     <div class="poster" aria-hidden="true"><span>按「播放」开始</span><span class="small">第一次要下载角色（每个 3–4 MB，三人舞要下三个）和这段舞</span></div>
     <p class="msg" role="status" hidden></p></div>
   <div class="bar">
@@ -117,7 +117,7 @@
   <audio preload="none"></audio>
 </div>
 <script type="importmap">{ "imports": { "three": "./lib/three/three.module.js", "three/addons/": "./lib/three/addons/", "@pixiv/three-vrm": "./lib/three-vrm/three-vrm.module.min.js", "@pixiv/three-vrm-animation": "./lib/three-vrm-animation/three-vrm-animation.module.min.js" } }</script>
-<script type="module" src="stage.js?v=9d04cdff8e"></script>
+<script type="module" src="stage.js?v=d26084dc76"></script>
 <ol class="steps">
   <li><h3>识别整段动作</h3><p>用 <a href="https://github.com/zju3dv/GVHMR">GVHMR</a>（SIGGRAPH Asia 2024）在本机显卡上跑：先找人、跟人，再看整段视频一起推断每个关节的旋转和人在世界里的位置。14 秒的视频在笔记本显卡上约 1.5 分钟。</p></li>
   <li><h3>放回地面</h3><p>GVHMR 的全身位置是一帧帧把速度累加出来的，人会慢慢飘高或下沉。这里逐帧把脚放回地面：判成“脚不动”的帧用那只脚，其余帧用前后 0.4 秒里低的那只脚；短于 0.8 秒的跳跃高度保留。</p></li>
