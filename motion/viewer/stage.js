@@ -71,6 +71,28 @@ function stopAction(a) {
   if (a.stand) { for (const s of [a.stand, a.stand2]) { s.stop(); a.mixer.uncacheAction(s.getClip()); } a.stand = a.stand2 = a.standClip = null; }
   if (!a.action) return; restoreArms(a); a.action.stop(); a.mixer.uncacheAction(a.clip); a.action = a.clip = null; a.d = null;
 }
+// 舞蹈动作文件里锁骨带着一个固定的上抬（肩头比角色原样高 5–7 厘米，手臂垂着时也在，看着耸肩、脖子短）。播放前把它减掉：
+// 取“肩抬得最低的三成帧”的平均旋转当作这个固定偏转，从每一帧的锁骨旋转里除掉；上臂同时补回去，手臂在空间里的方向不变。
+// 抬手时锁骨跟着动的那部分还在。
+function fixShoulders(clip, vrm) {
+  const Q = (v, i) => new THREE.Quaternion(v[i * 4], v[i * 4 + 1], v[i * 4 + 2], v[i * 4 + 3]);
+  for (const [s, sg] of [['left', 1], ['right', -1]]) {
+    const track = n => { const b = vrm.humanoid.getNormalizedBoneNode(n); return b && clip.tracks.find(t => t.name === b.name + '.quaternion'); };
+    const sh = track(s + 'Shoulder'), ua = track(s + 'UpperArm'); if (!sh || !ua || sh.values.length !== ua.values.length) continue;
+    const n = sh.values.length / 4, lat = new THREE.Vector3(), elev = [];
+    for (let i = 0; i < n; i++) elev.push([lat.set(sg, 0, 0).applyQuaternion(Q(sh.values, i)).y, i]);      // 锁骨朝外的那根轴抬了多少
+    elev.sort((a, b) => a[0] - b[0]);
+    const base = Q(sh.values, elev[0][1]), acc = [0, 0, 0, 0], m = Math.max(1, Math.round(n * 0.3));
+    for (let k = 0; k < m; k++) { const q = Q(sh.values, elev[k][1]); if (q.dot(base) < 0) q.set(-q.x, -q.y, -q.z, -q.w); acc[0] += q.x; acc[1] += q.y; acc[2] += q.z; acc[3] += q.w; }
+    const inv = new THREE.Quaternion(...acc).normalize().invert();
+    for (let i = 0; i < n; i++) {
+      const q0 = Q(sh.values, i), q1 = q0.clone().multiply(inv);              // 新的锁骨旋转：原来的 × 固定偏转的逆
+      const u = q1.clone().invert().multiply(q0).multiply(Q(ua.values, i));   // 上臂：新锁骨的逆 × 原锁骨 × 原上臂，世界方向不变
+      q1.toArray(sh.values, i * 4); u.toArray(ua.values, i * 4);
+    }
+  }
+  return clip;
+}
 async function loadDance(btn, my) {
   if (animOf !== btn) {
     say(T('下载这段舞…', 'Loading the dance…'));
@@ -81,7 +103,7 @@ async function loadDance(btn, my) {
   const joins = (btn.dataset.join || '').split(',').map(Number);
   actors.forEach((a, i) => {
     if (a.d === btn) return;
-    stopAction(a); a.clip = createVRMAnimationClip(anim, a.vrm); a.action = a.mixer.clipAction(a.clip); a.action.play(); a.d = btn;
+    stopAction(a); a.clip = fixShoulders(createVRMAnimationClip(anim, a.vrm), a.vrm); a.action = a.mixer.clipAction(a.clip); a.action.play(); a.d = btn;
     a.join = joins[i] > 0 ? joins[i] : 0;
     if (a.join) {                          // 同一段舞另外两份，用来放等待的动作（第二份接缝用）
       a.standClip = a.clip.clone(); a.stand = a.mixer.clipAction(a.standClip); a.stand.play();
