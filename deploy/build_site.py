@@ -92,6 +92,11 @@ for name in ("sample", "dafeiyu", "dafeiyu-child", "claude", "gpt-dragon"):
     open(d, "wb").write(data)
     with open(d + ".gz", "wb") as g: g.write(gzip.compress(data, 9, mtime=0))
     VMB[name], VFILE[name] = f"{len(data) / 1e6:.1f}", "assets/vrm/" + fn
+# 套用检查：每个角色被我们的骨架驱动时，身形还是不是它建模时的样子（肩宽、肩高、颈长；见 deploy/check_shell.js）。不过就不出站
+import subprocess
+_chk = subprocess.run(["node", os.path.join(ROOT, "deploy", "check_shell.js")] + [os.path.join(SRC, "assets", "vrm", "web", n + ".vrm") for n in VFILE],
+                      capture_output=True, text=True, encoding="utf-8")
+assert _chk.returncode == 0, "\n" + _chk.stdout + _chk.stderr
 
 # ---- 角色页「舞台」：舞蹈动作（.vrma）和音乐（.m4a），文件名带内容哈希；.vrma 另放一份 .gz ----
 DANCE = {}

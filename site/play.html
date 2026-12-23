@@ -171,7 +171,7 @@ if (EN) {
   for (const a of document.querySelectorAll('a[href]')) { const h = a.getAttribute('href'); if (LINK[h]) a.setAttribute('href', LINK[h]); }
 }
 </script>
-<script src="pose2rot.js?v=65014f228f"></script>
+<script src="pose2rot.js?v=a51179d423"></script>
 <script src="body.js?v=e8f184ab42"></script>
 <script src="runtime.js?v=964e8fce90"></script>
 <script src="sim.js?v=7563301de0"></script>
@@ -377,7 +377,7 @@ async function setShell(f) {
   $('bodyp').value = opt.dataset.body || 'std';      // 角色自带默认体态：女仆版用成年女性，小童版用孩子；没带的用标准体态
   $('load').hidden = false; $('bar').firstElementChild.style.width = '0'; $('loadtxt').textContent = L(`正在下载角色（约 ${opt.dataset.mb} MB）`, `Downloading the character (about ${opt.dataset.mb} MB)`);
   try {
-    const { makeShell } = await import('./shell3d.js?v=08f8091251');
+    const { makeShell } = await import('./shell3d.js?v=50f0713a15');
     const S = await makeShell($('c3'), f, p => { if (my === token) $('bar').firstElementChild.style.width = Math.min(100, p * 100).toFixed(0) + '%'; });      // 压缩传输时 total 是压缩后的大小，进度会超过 100%
     if (my !== token) { S.dispose(); return; }
     curS = S;

@@ -5,6 +5,12 @@
 //   上臂、前臂：肘的弯曲轴（伸直时按肘尖朝后算）；手：同前臂。大腿、小腿同理用膝的弯曲轴（伸直时按膝盖朝前算）。
 // 返回每根骨头在世界坐标里的旋转（四元数 [x, y, z, w]），把"静止姿势里的骨头"转到"现在的骨头"。
 // 静止姿势（rest）也用同一套规则算副方向，所以换任何绑定姿势（T 姿势、A 姿势）都成立。
+//
+// 两种对法：
+//   · 四肢（上臂、前臂、手、大腿、小腿）抄方向：骨头两端是对得上的关节（肩-肘、髋-膝），角色的骨头指向和我们的一样就是对的，和身材比例无关。
+//   · 躯干、颈和头、锁骨、脚抄变化量：这些骨头两端的点在两套骨架里位置对不上（我们的胸点、颈点和角色的上胸骨、颈骨起点不在同一处），
+//     抄方向会把比例的差当成动作抄过去（锁骨被压低、肩变窄）。所以只算"我们的骨头相对自己的标准站姿（REF）转了多少"，
+//     把这个转动加到角色自己的静止姿势上：我们站成标准站姿时，角色就是它建模时的样子。
 (function (root) {
   const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
   const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -23,6 +29,11 @@
     ['leftUpperLeg', 1, 2], ['leftLowerLeg', 2, 3], ['leftFoot', 3, 4], ['rightUpperLeg', 5, 6], ['rightLowerLeg', 6, 7], ['rightFoot', 7, 8],
   ];
   const P = (W, j) => [W[j * 3], W[j * 3 + 1], W[j * 3 + 2]];
+  // 标准站姿：模型原样的身材、不给指令原地站着时 22 个点的位置（米；x 朝左、y 朝上、z 朝前，和 VRM 的静止姿势同一朝向）。
+  // 取法：试一试页用线上模型（实验 029 种子 1）重置后原地站 8 秒，取第 3 秒起 150 帧在身体坐标里的平均，再左右对称。换模型时要重新取。
+  const REF = [0, 1.0245, 0, 0.0833, 0.9125, 0.0437, 0.0624, 0.4972, 0.0899, 0.0423, 0.0636, 0.0487, 0.0503, 0.0201, 0.1638, -0.0833, 0.9125, 0.0437, -0.0624, 0.4972, 0.0899, -0.0423, 0.0636, 0.0487, -0.0503, 0.0201, 0.1638, 0, 1.1435, 0.0056, 0, 1.2617, 0.0108, 0, 1.3824, 0.012, 0, 1.5854, -0.007, 0, 1.6839, 0.006, 0.1925, 1.4331, 0.0038, 0.2028, 1.1379, -0.027, 0.2354, 0.9554, 0.0445, 0.2767, 0.8386, 0.0952, -0.1925, 1.4331, 0.0038, -0.2028, 1.1379, -0.027, -0.2354, 0.9554, 0.0445, -0.2767, 0.8386, 0.0952];
+  // 抄变化量的骨头（其余抄方向）
+  const DELTA = ['hips', 'spine', 'chest', 'upperChest', 'head', 'leftShoulder', 'rightShoulder', 'leftFoot', 'rightFoot'];
 
   // 一帧的身体坐标：右手方向（左髋 → 右髋）、胸的右手方向（左肩 → 右肩）、身体前方
   function frame(W) {
@@ -75,8 +86,12 @@
   const qrot = (q, v) => { const [x, y, z, w] = q, u = [x, y, z], t = mul(cross(u, v), 2); return add(add(v, mul(t, w)), cross(u, t)); };
 
   class Pose2Rot {
-    // restW：目标骨架在绑定姿势下 22 个点的世界位置（按上面的关节编号对应好）
-    constructor(restW) { this.rest = axes(restW); this.restW = Float64Array.from(restW); }
+    // restW：目标骨架在绑定姿势下 22 个点的世界位置（按上面的关节编号对应好），面朝 +z。
+    // ref：我们骨架的标准站姿（默认 REF）；传 null 则所有骨头都抄方向（旧做法，核对用）
+    constructor(restW, ref = REF) {
+      this.rest = axes(restW); this.restW = Float64Array.from(restW);
+      if (ref) { const r = axes(ref); for (const nm of DELTA) this.rest[nm] = r[nm]; }
+    }
     // 返回 { 骨头名: 世界旋转四元数 }；同一根骨头前后帧的四元数取同一半球，免得插值时绕远路
     solve(W) {
       const cur = axes(W), q = {};
@@ -96,6 +111,6 @@
       return out;
     }
   }
-  const api = { Pose2Rot, BONES, J, qrot };
+  const api = { Pose2Rot, BONES, J, qrot, REF, DELTA };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.MotionPose2Rot = api;
 })(typeof self !== 'undefined' ? self : this);
