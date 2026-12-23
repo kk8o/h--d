@@ -236,7 +236,7 @@ function draw(t) {
     for (let k = 1; k < trail.length; k++) line([trail[k - 1][0], 0, trail[k - 1][1]], [trail[k][0], 0, trail[k][1]]);
     ctx.stroke();
     // 指令方向
-    const r = devicePixelRatio || 1, c = command();
+    const r = devicePixelRatio || 1, h0 = heading, c = command(); heading = h0;      // 只为画箭头取指令，朝向放回去（command() 会推进朝向）
     if (c.speed > 0) { ctx.strokeStyle = '#c9963a'; ctx.lineWidth = 2 * r; ctx.beginPath();
       const L = 0.4 + c.speed * 0.3, md = c.move != null ? c.move : heading; line([fr[0], 0, fr[2]], [fr[0] + Math.sin(md) * L, 0, fr[2] + Math.cos(md) * L]); ctx.stroke(); }
     if (strafe) { ctx.strokeStyle = '#8a8a8a'; ctx.lineWidth = 2 * r; ctx.beginPath();      // 锁定的朝向

@@ -20,7 +20,7 @@
 | `motion/viewer/` | 本地查看器、浏览器运行时 `runtime.js`（网络的矩阵乘法默认用 WASM SIMD，源码 `matvec.wat`，用 `wasm_embed.py` 嵌进 runtime.js；不支持时用纯 JS）、体态 `body.js`、3D 角色 `shell3d.js` |
 | `deploy/pages/` | 网站各页面的正文，以及写给 AI 的 `reproduce.md`、`llms.txt` |
 | `deploy/build_site.py`、`build_data.py` | 把正文、图表数据和模型拼成 `site/` |
-| `site/` | 构建好的静态网站（含线上模型）。three.js、three-vrm 和网站用的瘦身版角色文件构建时才生成或复制进去，不在仓库里（大肥鱼的原版在 `characters/`） |
+| `site/` | 构建好的静态网站（含线上模型）。three.js、three-vrm 和网站用的瘦身版角色文件构建时才生成或复制进去，不在仓库里（四个自制角色的原版在 `characters/`） |
 
 仓库里没有原始数据集、处理后的训练集和训练中间产物。数据请从官方来源获取，步骤见 [`deploy/pages/reproduce.md`](deploy/pages/reproduce.md)。
 
@@ -43,7 +43,7 @@
 
 ## 许可
 
-代码和网站文字采用 [MIT 许可证](LICENSE)。`characters/` 里的角色文件不在 MIT 范围内，许可见各自目录（大肥鱼女仆版、小童版，克劳德短裙版，GPT 龙娘：CC BY-NC-SA 4.0）。`site/clips.json` 里的演示片段和模型权重源自下面三个数据集，使用时请同时遵守它们各自的条款。
+代码和网站文字采用 [MIT 许可证](LICENSE)。`characters/` 里的角色文件不在 MIT 范围内，许可见各自目录（大肥鱼女仆版、小童版，克劳德短裙版，GPT 龙娘：CC BY-NC-SA 4.0）。模型权重源自下面三个数据集，使用时请同时遵守它们各自的条款。
 
 ## 数据致谢
 

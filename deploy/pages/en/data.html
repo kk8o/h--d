@@ -6,7 +6,7 @@
 <figure data-chart="dataset" class="wide"></figure>
 <p class="dim">The chart shows the original two hours (forward walking and running). The hour added later is in section 04.</p>
 
-<h2><span class="no">01</span>Two sources</h2>
+<h2><span class="no">01</span>Two sources for walking and running</h2>
 <div class="table-wrap" tabindex="0" role="region" aria-label="The two datasets"><table>
 <thead><tr><th></th><th>CMU mocap database</th><th>100STYLE</th></tr></thead><tbody>
 <tr><th>Contents</th><td>Carnegie Mellon University's general-purpose mocap database, several thousand clips of all kinds of motion</td><td>One actor walking and running in 100 styles</td></tr>
@@ -19,7 +19,7 @@
 
 <h2><span class="no">02</span>Turning them into the same thing</h2>
 <ol>
-<li><strong>Keep joint positions only.</strong> Both datasets record bone rotations. Here the position of each joint in space is computed first, and only positions are used from then on. Drawing a stick figure needs only positions, and this skips “moving one skeleton's rotations onto another”, the step where things go wrong most easily. The cost is that nothing guarantees bone lengths stay constant, which was later solved by pulling them back to standard lengths every frame.</li>
+<li><strong>Keep joint positions only.</strong> These datasets record bone rotations. Here the position of each joint in space is computed first, and only positions are used from then on. Drawing a stick figure needs only positions, and this skips “moving one skeleton's rotations onto another”, the step where things go wrong most easily. The cost is that nothing guarantees bone lengths stay constant, which was later solved by pulling them back to standard lengths every frame.</li>
 <li><strong>The same set of 22 joints.</strong> Pelvis; hip, knee, ankle and toe for each leg; three spine segments, neck, head; shoulder, elbow, wrist and hand for each arm.</li>
 <li><strong>The same scale.</strong> Each person is scaled so that “thigh plus shin = 0.86 m”. Units are meters, the Y axis points up, the ground is at 0.</li>
 <li><strong>The same frame rate.</strong> Everything is reduced to 30 frames/s.</li>
@@ -85,4 +85,4 @@
 <span class="dim">Advanced Computing Center for the Arts and Design, The Ohio State University. CC BY 3.0. This project took the jumps from it, converted them onto the 22-joint skeleton described above and used them for training.</span></p>
 <p class="note">This site does not provide any original files from these three datasets, nor the processed training data. To reproduce the work, please download them from their own official sources; the <a href="reproduce.html">Reproduce page</a> has the steps.</p>
 
-<div class="next"><a href="character.html">← Character</a><a href="reproduce.html">Reproduce: redo it with your own AI assistant →</a></div>
+<div class="next"><a href="app.html">← App</a><a href="reproduce.html">Reproduce: redo it with your own AI assistant →</a></div>

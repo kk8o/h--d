@@ -19,7 +19,7 @@ Website: <https://h--d.com/en/> — demo, how it works, an archive of every expe
 | `motion/viewer/` | Local viewer and the browser runtime `runtime.js` (the network's matrix products use WASM SIMD by default, source `matvec.wat`, embedded by `wasm_embed.py`; falls back to plain JS) |
 | `deploy/pages/` | Page bodies for the website (Chinese; English in `deploy/pages/en/`), plus `reproduce.md` and `llms.txt` written for AI agents |
 | `deploy/build_site.py`, `build_data.py` | Assemble page bodies, chart data and the model into `site/` |
-| `site/` | The built static website (including the live model). three.js, three-vrm and the reduced character files used by the site are copied or generated at build time and are not in the repo (the 大肥鱼 originals are in `characters/`) |
+| `site/` | The built static website (including the live model). three.js, three-vrm and the reduced character files used by the site are copied or generated at build time and are not in the repo (the originals of the four characters made here are in `characters/`) |
 
 The repository does not contain the raw datasets, the processed training set or intermediate training outputs. Get the data from the official sources; the steps are in [`deploy/pages/en/reproduce.md`](deploy/pages/en/reproduce.md).
 
@@ -44,7 +44,7 @@ Questions, reproduction results that differ, and doubts about anything the pages
 
 ## License
 
-Code and website text are under the [MIT License](LICENSE). Character files in `characters/` are not covered by MIT; see each folder (Dafeiyu, maid and chibi child versions, Claude, short skirt version, and GPT dragon girl: CC BY-NC-SA 4.0). The demo clips in `site/clips.json` and the model weights are derived from the three datasets below; when using them, follow those datasets' own terms as well.
+Code and website text are under the [MIT License](LICENSE). Character files in `characters/` are not covered by MIT; see each folder (Dafeiyu, maid and chibi child versions, Claude, short skirt version, and GPT dragon girl: CC BY-NC-SA 4.0). The model weights are derived from the three datasets below; when using them, follow those datasets' own terms as well.
 
 ## Data credits
 

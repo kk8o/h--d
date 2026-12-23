@@ -1,12 +1,14 @@
 <!-- 角色 | 模型只输出 22 个关节的位置。怎么把它变成不同身材的人、再变成带头发和裙摆的 3D 角色（VRM），以及怎么用 AI 工具从一张图做出自己的角色。 | character -->
 <p class="eyebrow">Character · 角色</p>
 <h1>从 22 个点到一个角色</h1>
-<p class="lede">模型只说 22 个关节在哪。往外的一切——高矮胖瘦、走路的样子、头发和裙摆——都是程序在它的输出上做的，换角色不需要重新训练。这一页讲这一层是怎么做的，以及这次用到的角色是怎么做出来的。</p>
+<p class="lede">模型只说 22 个关节在哪。往外的一切——高矮胖瘦、走路的样子、头发和裙摆——都是程序在它的输出上做的，换角色不需要重新训练。这一页讲这一层是怎么做的，以及这里用到的几个角色是怎么做出来的。</p>
 
 <div class="pair">
   <div><h3>VRM 示例</h3><p>pixiv 公开的 VRM 1.0 示例角色，允许再分发和修改。用来检查骨骼对齐是否正确。</p><p><a href="play.html?char=sample">用它试一试 →</a></p></div>
   <div><h3>大肥鱼（女仆版）</h3><p>为这个项目自己做的 3D 版本。原设计「溟月」© 上善无形，女仆版设计 © ZipZipPipe，按 CC BY-NC-SA 4.0 授权；这个 3D 版本也用同样的许可。</p><p><a href="play.html?char=dafeiyu">用它试一试 →</a></p></div>
   <div><h3>大肥鱼（小童版）</h3><p>同一个角色的 Q 版小童，约 3.5 头身，用同一套流程从头做了一遍。许可同上。</p><p><a href="play.html?char=dafeiyu-child">用它试一试 →</a></p></div>
+  <div><h3>克劳德（短裙版）</h3><p>后来用同一套流程做的角色，这一页没有单独讲它的制作过程。3D 版本以 CC BY-NC-SA 4.0 提供。</p><p><a href="play.html?char=claude">用它试一试 →</a></p></div>
+  <div><h3>GPT 龙娘</h3><p>同样是后来用这套流程做的，和克劳德、大肥鱼一起跳下面舞台里的三人舞。3D 版本以 CC BY-NC-SA 4.0 提供。</p><p><a href="play.html?char=gpt-dragon">用它试一试 →</a></p></div>
 </div>
 
 <h2><span class="no">01</span>体态：同一个模型，不同的人</h2>
@@ -81,11 +83,11 @@
 </tbody></table></div>
 <p>还没做好的：脖子仍偏短，下巴落在领口的荷叶边上；红线处还有一点很淡的色差；眉毛大多被刘海挡住，表情变化不太看得出；腿抬得很高时裙摆链之间可能穿模。</p>
 
-<h2 id="stage-sec"><span class="no">06</span>舞台：大肥鱼跳舞</h2>
+<h2 id="stage-sec"><span class="no">06</span>舞台：角色跳舞</h2>
 <p>这一节的动作<strong>不是</strong>我们的模型生成的。模型只会走、跑、跳；舞是从网上的舞蹈短视频里识别出来的，再换成 VRM 动画（.vrma）交给角色。音乐是原视频的音轨，和动作逐帧对齐：动作第几帧就是原视频第几帧，播放时按音乐的时间取动作，不会越播越偏。</p>
 <div class="stage" id="stage" data-vrm-dafeiyu="__VRM_dafeiyu__" data-vrm-dafeiyu-child="__VRM_dafeiyu-child__" data-vrm-claude="__VRM_claude__" data-vrm-gpt-dragon="__VRM_gpt-dragon__">
   <div class="view"><canvas aria-label="角色跳舞的 3D 画面，拖动可以转镜头，滚轮缩放"></canvas>
-    <div class="poster" aria-hidden="true"><span>按「播放」开始</span><span class="small">第一次要下载角色（约 3 MB）和这段舞</span></div>
+    <div class="poster" aria-hidden="true"><span>按「播放」开始</span><span class="small">第一次要下载角色（每个 3–4 MB，三人舞要下三个）和这段舞</span></div>
     <p class="msg" role="status" hidden></p></div>
   <div class="bar">
     <button class="play" type="button">▶ 播放</button>
@@ -102,18 +104,19 @@
   <li><h3>识别整段动作</h3><p>用 <a href="https://github.com/zju3dv/GVHMR">GVHMR</a>（SIGGRAPH Asia 2024）在本机显卡上跑：先找人、跟人，再看整段视频一起推断每个关节的旋转和人在世界里的位置。14 秒的视频在笔记本显卡上约 1.5 分钟。</p></li>
   <li><h3>放回地面</h3><p>GVHMR 的全身位置是一帧帧把速度累加出来的，人会慢慢飘高或下沉。这里逐帧把脚放回地面：判成“脚不动”的帧用那只脚，其余帧用前后 0.4 秒里低的那只脚；短于 0.8 秒的跳跃高度保留。</p></li>
   <li><h3>换到角色身上</h3><p>人体模型（SMPL）和 VRM 的规范化骨架都是 y 朝上、面朝前、静止时骨头不带旋转，所以关节的旋转可以直接用，只补一个静止姿势的差（人体模型的手臂略下垂）。手臂的扭转、转身都保留。按腿长缩放位置。</p></li>
-  <li><h3>播放</h3><p>three-vrm 读 .vrma，播放时手臂同样外张 15°，免得插进裙子。小童版用同一段动作，按它的腿长缩放。</p></li>
+  <li><h3>播放</h3><p>three-vrm 读 .vrma，播放时手臂同样外张 15°，免得插进裙子。换别的角色还是同一段动作，各按自己的腿长缩放。</p></li>
 </ol>
 <p>还没做好的：手指和表情没有识别（手是张开不动的）；宽松的裤子、裙子挡住腿时，腿的动作会变小；转圈很快时偶尔会转错方向。之前试过只在浏览器里逐帧识别（MediaPipe），细动作不稳、大幅度会抖，所以换成了整段推断。</p>
 
 <h2><span class="no">07</span>许可</h2>
 <ul>
 <li><strong>大肥鱼（女仆版和小童版）</strong>：原设定按 CC BY-NC-SA 4.0 共享，所以这个 3D 版本也是 CC BY-NC-SA 4.0：署名、非商业、相同方式共享。本站是非商业的学习项目。模型含 AI 生成的内容（图像和 Tripo 的 3D 网格），没有去掉生成工具留下的标识。</li>
+<li><strong>克劳德（短裙版）和 GPT 龙娘</strong>：为这个项目做的 3D 版本，同样以 CC BY-NC-SA 4.0 提供：署名、非商业、相同方式共享。模型含 AI 生成的内容（图像和 Tripo 的 3D 网格）。</li>
 <li><strong>VRM 示例</strong>：© 2022 pixiv Inc.，VRM Public License 1.0，允许再分发和修改。</li>
 <li><strong>Charakuru</strong>：套件本身不允许再分发，所以仓库里没有它；用它做出的角色归制作者，不要求署名。</li>
 <li><strong>舞台的舞</strong>：舞蹈编排和音乐属于各原视频的作者（链接在播放器下方），这里只做非商业展示，原作者如有异议会撤下。识别用的 GVHMR 按其 Project Registration License 个人使用；它用到的人体模型 SMPL-X 是非商业许可，所以这几段动作也只用于非商业展示，不进训练数据。three-vrm-animation：MIT。</li>
 <li><strong>three.js、three-vrm</strong>：MIT。</li>
 </ul>
-<p>三个角色文件都可以从本站直接下载（<a href="assets/vrm/LICENSE.txt">许可说明</a>）。本站给的是瘦身版：贴图缩到 2048、改存 WebP，网格、骨骼、表情和弹簧骨都没动。大肥鱼两个版本的原版（贴图 4096）放在源码仓库的 <a href="https://github.com/kk8o/h--d/tree/main/characters"><code>characters/</code></a> 里，同样是 CC BY-NC-SA 4.0，不在仓库的 MIT 许可范围内。VRM 示例不在仓库里，原文件见 pixiv 的 VRM 示例模型。</p>
+<p>五个角色文件都可以从本站直接下载（<a href="assets/vrm/LICENSE.txt">许可说明</a>）。本站给的是瘦身版：贴图缩到 2048、改存 WebP，网格、骨骼、表情和弹簧骨都没动。四个自制角色的原版（贴图没有缩小）放在源码仓库的 <a href="https://github.com/kk8o/h--d/tree/main/characters"><code>characters/</code></a> 里，同样是 CC BY-NC-SA 4.0，不在仓库的 MIT 许可范围内。VRM 示例不在仓库里，原文件见 pixiv 的 VRM 示例模型。</p>
 
-<div class="next"><a href="how.html">← 原理</a><a href="data.html">数据：真人动作从哪来 →</a></div>
+<div class="next"><a href="how.html">← 原理</a><a href="app.html">应用：装进贴吧小应用 →</a></div>

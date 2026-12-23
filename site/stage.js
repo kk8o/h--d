@@ -21,8 +21,8 @@ const IDLE_SEAM = 0.15;                    // 等待动作循环的接缝：每�
 const JOIN_FADE = 0.2;                     // 后加入的人从站姿渐变到舞蹈动作用的时间（秒），渐变在加入那一刻结束
 const DUET_GAP = 1.3;                      // 多人舞时相邻两人髋部的左右距离（米）
 let renderer, scene, camera, clock, clipDur = 0, anim = null, animOf = null, actors = [];
-const cache = {};                          // 下载过的角色：key → 演员（换舞、换人时不重新下载）
-let charKey = $('.char[aria-pressed=true]').dataset.char, dance = $('.dance[aria-pressed=true]'), loading = 0, lastT = 0;
+const cache = {}, pending = {};            // 下载过的角色：key → 演员（换舞、换人时不重新下载）；pending 是正在下载的，同一个角色不会下两次
+let charKey = $('.char[aria-pressed=true]').dataset.char, dance = $('.dance[aria-pressed=true]'), loading = 0, playing = 0, lastT = 0;
 const cam = { yaw: 0, pitch: 0.12, dist: 4.4, y: 0.85 };
 const loader = new GLTFLoader(); loader.register(p => new VRMLoaderPlugin(p)); loader.register(p => new VRMAnimationLoaderPlugin(p));
 
@@ -37,8 +37,8 @@ function init() {
 }
 
 const dataKey = key => 'vrm' + key[0].toUpperCase() + key.slice(1).replace(/-(\w)/g, (_, c) => c.toUpperCase());
-async function loadActor(key) {
-  if (cache[key]) return cache[key];
+const loadActor = key => cache[key] || (pending[key] ||= loadActor1(key).finally(() => { delete pending[key]; }));
+async function loadActor1(key) {
   const vrm = (await loader.loadAsync(root.dataset[dataKey(key)])).userData.vrm;
   VRMUtils.rotateVRM0(vrm);                // 角色面朝 +Z，镜头在 +Z 那边（动作识别时已转成面朝观众）
   vrm.scene.traverse(o => { if (o.isMesh) o.frustumCulled = false; });
@@ -51,8 +51,9 @@ async function loadActor(key) {
 }
 
 // 换上这一组角色（单人一个，多人按从左到右的顺序）。下载完才换，免得换到一半
-async function setCast(keys) {
-  const my = ++loading; say(T('下载角色…', 'Loading the character…'));
+// my 是这次请求的编号（ensure 里发的）：等下载的时候用户又点了别的，编号就对不上，这次的结果作废
+async function setCast(keys, my) {
+  say(T('下载角色…', 'Loading the character…'));
   const list = await Promise.all(keys.map(loadActor));
   if (my !== loading) return false;
   for (const a of actors) if (!list.includes(a)) { stopAction(a); scene.remove(a.group); }
@@ -68,9 +69,9 @@ function stopAction(a) {
   if (a.stand) { for (const s of [a.stand, a.stand2]) { s.stop(); a.mixer.uncacheAction(s.getClip()); } a.stand = a.stand2 = a.standClip = null; }
   if (!a.action) return; restoreArms(a); a.action.stop(); a.mixer.uncacheAction(a.clip); a.action = a.clip = null; a.d = null;
 }
-async function loadDance(btn) {
+async function loadDance(btn, my) {
   if (animOf !== btn) {
-    const my = ++loading; say(T('下载这段舞…', 'Loading the dance…'));
+    say(T('下载这段舞…', 'Loading the dance…'));
     const an = (await loader.loadAsync(btn.dataset.vrma)).userData.vrmAnimations[0];
     if (my !== loading) return false;
     anim = an; animOf = btn;
@@ -87,7 +88,7 @@ async function loadDance(btn) {
     a.idle = (btn.dataset.idle || '').split(',').map(Number);
   });
   clipDur = Math.min(...actors.map(a => a.clip.duration));
-  if (!audio.src.endsWith(btn.dataset.audio)) { audio.src = btn.dataset.audio; audio.load(); }
+  if (audio.src !== new URL(btn.dataset.audio, location.href).href) { audio.src = btn.dataset.audio; audio.load(); }      // 比完整地址：英文页的路径带 ../，只比结尾会每次都当成换了音乐
   return true;
 }
 
@@ -143,16 +144,16 @@ const say = s => { msg.textContent = s; msg.hidden = !s; };
 const castOf = () => dance.dataset.duet ? dance.dataset.duet.split(',') : [charKey];
 async function ensure() {
   if (!renderer) { init(); $('.poster').hidden = true; }
-  const keys = castOf();
-  if (actors.map(a => a.key).join() !== keys.join()) { if (!(await setCast(keys))) return false; }
-  if (!actors.every(a => a.d === dance)) { if (!(await loadDance(dance))) return false; }
+  const my = ++loading, keys = castOf();            // 每次请求都发新编号，哪怕这次什么都不用下载：还在路上的旧下载回来时就知道自己过期了
+  if (actors.map(a => a.key).join() !== keys.join()) { if (!(await setCast(keys, my))) return false; }
+  if (!actors.every(a => a.d === dance)) { if (!(await loadDance(dance, my))) return false; }
   say(''); return true;
 }
 async function play() {
-  playB.disabled = true;
+  const my = ++playing; playB.disabled = true;
   try { if (await ensure()) { if (audio.ended || audio.currentTime >= clipDur - 0.05) audio.currentTime = 0; await audio.play(); } }
   catch (e) { if (e.name !== 'AbortError') say(T('出错了：', 'Something went wrong: ') + e.message); }      // 播放中途被暂停、换舞打断不算错
-  playB.disabled = false;
+  if (my === playing) playB.disabled = false;
 }
 const sync = () => { playB.textContent = audio.paused ? T('▶ 播放', '▶ Play') : T('❚❚ 暂停', '❚❚ Pause'); playB.setAttribute('aria-label', audio.paused ? T('播放', 'Play') : T('暂停', 'Pause')); };
 audio.addEventListener('play', sync); audio.addEventListener('pause', sync); audio.addEventListener('ended', sync);

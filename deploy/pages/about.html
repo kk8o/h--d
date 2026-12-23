@@ -23,6 +23,7 @@
 <h2><span class="no">02</span>版本</h2>
 <div class="table-wrap" tabindex="0" role="region" aria-label="版本记录"><table>
 <thead><tr><th>版本</th><th>时间</th><th>内容</th><th>模型</th></tr></thead><tbody>
+<tr><th>0.3.0 之后</th><td>2026-12-19 至 12-22</td><td>只加网站内容，模型不变：角色页的舞台（单人舞和三人舞）、大肥鱼小童版、克劳德短裙版、GPT 龙娘、应用页；网络的矩阵乘法改用 WASM SIMD</td><td>同 0.3.0</td></tr>
 <tr class="hl"><th>0.3.0</th><td>2026-12-18</td><td>站着跳、跑着跳；程序层管位置、起跳时机和站稳；体态预设；3D 角色（VRM）；实验档案；网站重新设计</td><td>实验 029 种子 1</td></tr>
 <tr><th>0.2.0</th><td>2026-12-11</td><td>后退、侧移、原地站立；训练时把未来路线抹平</td><td>实验 002 种子 1</td></tr>
 <tr><th>0.1.0</th><td>2026-12-10</td><td>第一个公开版本：向前走和跑、转弯、停下</td><td>早期训练的最终版</td></tr>
@@ -42,13 +43,16 @@
 <p class="dim">三个数据集都换算到统一的 22 关节骨架后用于训练。本站不提供任何原始或处理后的数据文件。详见<a href="data.html#credit">数据</a>。</p>
 
 <h3>角色</h3>
-<p><strong>大肥鱼（鲸鱼娘·女仆）</strong><br>
-<span class="dim">原设计「溟月」© 上善无形；女仆版设计 © ZipZipPipe；CC BY-NC-SA 4.0。本站的 3D 改编版同样以 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> 提供，用 Charakuru 和 Tripo 制作，含 AI 生成的内容。</span></p>
+<p><strong>大肥鱼（鲸鱼娘·女仆版和小童版）</strong><br>
+<span class="dim">原设计「溟月」© 上善无形；女仆版设计 © ZipZipPipe；CC BY-NC-SA 4.0。本站的两个 3D 改编版同样以 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> 提供，用 Charakuru 和 Tripo 制作，含 AI 生成的内容。</span></p>
+<p><strong>克劳德（短裙版）、GPT 龙娘</strong><br>
+<span class="dim">为这个项目做的 3D 版本，以 <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/">CC BY-NC-SA 4.0</a> 提供，用 Charakuru 和 Tripo 制作，含 AI 生成的内容。</span></p>
 <p><strong>VRM1_Constraint_Twist_Sample</strong><br>
 <span class="dim">© 2022 pixiv Inc. <a href="https://vrm.dev/licenses/1.0/">VRM Public License 1.0</a>。</span></p>
 
 <h3>程序库</h3>
-<p><span class="dim"><a href="https://threejs.org/">three.js</a>（MIT，<a href="lib/three/LICENSE">许可全文</a>）· <a href="https://github.com/pixiv/three-vrm">three-vrm</a>，© pixiv Inc.（MIT，<a href="lib/three-vrm/LICENSE">许可全文</a>）。只在选了 3D 角色时才下载。</span></p>
+<p><span class="dim"><a href="https://threejs.org/">three.js</a>（MIT，<a href="lib/three/LICENSE">许可全文</a>）· <a href="https://github.com/pixiv/three-vrm">three-vrm</a>，© pixiv Inc.（MIT，<a href="lib/three-vrm/LICENSE">许可全文</a>）· three-vrm-animation，© pixiv Inc.（MIT，<a href="lib/three-vrm-animation/LICENSE">许可全文</a>，只有角色页的舞台用）。只在选了 3D 角色时才下载。</span></p>
+<p><span class="dim">角色页舞台里的舞蹈和音乐属于各原视频的作者，来源和说明见<a href="character.html#stage-sec">角色页</a>。</span></p>
 
 <h2><span class="no">04</span>联系</h2>
 <p>问题、想法、复现结果、认为哪里说错了：<a href="https://github.com/kk8o/h--d/issues">GitHub Issues</a>。</p>

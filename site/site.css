@@ -51,8 +51,8 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 3rem 0; }
 .stat .v { font-size: 1.7rem; line-height: 1.2; font-weight: 700; }
 .stat .l { color: var(--dim); font-size: 0.8125rem; }
 
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); margin: 1.5rem 0; }
-.card { background: var(--bg); padding: 1.1rem 1.2rem; text-decoration: none; display: block; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 1px; padding: 1px; margin: 1.5rem 0; }
+.card { background: var(--bg); outline: 1px solid var(--line); padding: 1.1rem 1.2rem; text-decoration: none; display: block; }
 a.card:hover { background: var(--panel); }
 .card .k { color: var(--faint); font-size: 0.8125rem; }
 .card h3 { margin: 0.2rem 0 0.4rem; font-size: 1rem; }
@@ -197,8 +197,8 @@ footer .brand { color: var(--fg); font-weight: 700; letter-spacing: 0.06em; }
 .steps p { margin: 0; color: var(--dim); font-size: 0.875rem; }
 .steps .cost { color: var(--faint); font-size: 0.8125rem; }
 
-.pair { max-width: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); margin: 1.5rem 0; }
-.pair > div { background: var(--bg); padding: 1rem 1.2rem; }
+.pair { max-width: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 1px; padding: 1px; margin: 1.5rem 0; }
+.pair > div { background: var(--bg); outline: 1px solid var(--line); padding: 1rem 1.2rem; }
 .pair h3 { margin: 0 0 0.3rem; }
 .pair p { color: var(--dim); font-size: 0.875rem; margin-bottom: 0.5rem; }
 .manifesto { font-size: 1.05rem; line-height: 2; border-left: 2px solid var(--line); padding-left: 1.2rem; color: var(--dim); }

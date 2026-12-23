@@ -9,7 +9,7 @@
 <link rel="alternate" hreflang="zh-CN" href="https://h--d.com/reproduce.html">
 <link rel="alternate" hreflang="en" href="https://h--d.com/en/reproduce.html">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="site.css?v=66bcf8e5a0">
+<link rel="stylesheet" href="site.css?v=73d944ae0d">
 </head>
 <body>
 <a class="skip" href="#main">跳到正文</a>
@@ -25,9 +25,9 @@
 <h2><span class="no">01</span>你需要什么</h2>
 <div class="table-wrap" tabindex="0" role="region" aria-label="需要的条件"><table><tbody>
 <tr><th>AI 编程助手</th><td>能在你的电脑上读写文件、运行命令的那种（不是只能聊天的网页版）。它需要能运行 Python 和启动长时间的训练</td></tr>
-<tr><th>显卡</th><td>原项目用的是 RTX 3080 笔记本显卡（8 GB 显存）。一次完整训练约 1 小时 45 分，显存占用不到 2 GB。更小的显卡也能训，慢一些</td></tr>
+<tr><th>显卡</th><td>原项目用的是 RTX 3080 笔记本显卡（8 GB 显存）。第一版一次完整训练约 1 小时 45 分；加上跳的 0.3 模型约 2 小时 35 分（12000 步约 2 小时 10 分，再微调 2500 步约 25 分）。显存占用不到 2 GB。更小的显卡也能训，慢一些</td></tr>
 <tr><th>磁盘</th><td>原始数据约 5 GB</td></tr>
-<tr><th>时间</th><td>原项目用了大约两天，其中一大半是在走弯路。照着规格直接做最终版，训练本身是两三个小时。再加跳（规格第 11 节）的话，每一步是一组 3 个种子，原项目依次训完一组约 8 小时</td></tr>
+<tr><th>时间</th><td>原项目做出第一版用了大约两天，其中一大半是在走弯路。照着规格直接做第一版，训练本身是两三个小时。再加跳（规格第 11 节）的话，每一步是一组 3 个种子，原项目依次训完一组约 8 小时</td></tr>
 <tr><th>背景知识</th><td>不需要懂机器学习。需要愿意看数字、看火柴人走路，并且在 AI 说“好了”的时候问一句“你怎么知道的”</td></tr>
 </tbody></table></div>
 
@@ -119,7 +119,7 @@ https://h--d.com/reproduce.md
 </ul>
 
 <h2><span class="no">06</span>如果你做出了不一样的结果</h2>
-<p>那很可能比做出一样的结果更有意思。这里的多数结论只训过一次，规格是事后从代码和记录整理的，可能有遗漏或写错的地方。<a href="experiments.html">还没解决的问题</a>也都开着。</p>
+<p>那很可能比做出一样的结果更有意思。早期（0.1–0.2）的多数结论只训过一次，之后的实验才是每次 3 个种子；规格是事后从代码和记录整理的，可能有遗漏或写错的地方。<a href="experiments.html">还没解决的问题</a>也都开着。</p>
 <p>欢迎提到 <a href="https://github.com/kk8o/h--d/issues">GitHub Issues</a>：复现时量到的数字、规格里没写清楚的地方、你认为页面上说错了的判断，都可以。</p>
 
 <div class="next"><a href="data.html">← 数据</a><a href="play.html">去试一试 →</a></div>

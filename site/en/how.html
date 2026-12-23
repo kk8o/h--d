@@ -9,7 +9,7 @@
 <link rel="alternate" hreflang="zh-CN" href="https://h--d.com/how.html">
 <link rel="alternate" hreflang="en" href="https://h--d.com/en/how.html">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c0c0c'/%3E%3Crect x='6' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3Crect x='18' y='14' width='8' height='3' fill='%23f4f4f4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="../site.css?v=66bcf8e5a0">
+<link rel="stylesheet" href="../site.css?v=73d944ae0d">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -126,7 +126,7 @@
 <thead><tr><th>Task</th><th>What code does</th><th>What the model still does</th></tr></thead>
 <tbody>
 <tr><th>Where the character is</th><td>Computes a route from the commanded speed and turning; the body centre follows it. When the command changes, the route is blended over 5 frames (experiments 022, 023)</td><td>How the body steps and sways along the route</td></tr>
-<tr><th>Standing jump</th><td>After the key press, 0.4 s of prep, then “flight progress” over the flight time</td><td>Crouch, push off, tuck, cushion the landing</td></tr>
+<tr><th>Standing jump</th><td>After the key press, 0.8 s of prep, then “flight progress” over the flight time</td><td>Crouch, push off, tuck, cushion the landing</td></tr>
 <tr><th>Running jump</th><td>Does not jump at once: from the cadence of the last few steps it works out which frame the right push-off foot lands on and waits for it (in real data, takeoff always falls in a narrow part of the step cycle). Jump height becomes flight time: rising h metres takes √(8h/g) seconds</td><td>One-foot push-off, tucking the legs over the obstacle, two-foot landing</td></tr>
 <tr><th>Which foot goes first</th><td>Decided from the step rhythm while standing, then given to the model</td><td>Shift the weight first, then lift the foot</td></tr>
 <tr><th>The fast-run gap</th><td>At 2.6–2.9 m/s the model barely leaves the ground (experiments 029, 030); code skips that speed range</td><td>—</td></tr>

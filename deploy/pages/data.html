@@ -6,7 +6,7 @@
 <figure data-chart="dataset" class="wide"></figure>
 <p class="dim">上图是最初的两小时（向前的走和跑）。后来加的一小时见第 04 节。</p>
 
-<h2><span class="no">01</span>两个来源</h2>
+<h2><span class="no">01</span>走和跑的两个来源</h2>
 <div class="table-wrap" tabindex="0" role="region" aria-label="两个数据集"><table>
 <thead><tr><th></th><th>CMU 动捕库</th><th>100STYLE</th></tr></thead><tbody>
 <tr><th>内容</th><td>卡内基梅隆大学的通用动捕库，几千段各种动作</td><td>一位演员用 100 种风格走和跑</td></tr>
@@ -19,7 +19,7 @@
 
 <h2><span class="no">02</span>变成同一种东西</h2>
 <ol>
-<li><strong>只留关节位置。</strong>两个数据集记录的都是骨骼的旋转。这里先算出每个关节在空间里的位置，之后只用位置。画火柴人只需要位置，这样省掉了“把一副骨架的旋转搬到另一副上”这件最容易出错的事。代价是没有东西保证骨长不变，后来靠每帧拉回标准长度解决。</li>
+<li><strong>只留关节位置。</strong>这些数据集记录的都是骨骼的旋转。这里先算出每个关节在空间里的位置，之后只用位置。画火柴人只需要位置，这样省掉了“把一副骨架的旋转搬到另一副上”这件最容易出错的事。代价是没有东西保证骨长不变，后来靠每帧拉回标准长度解决。</li>
 <li><strong>同一组 22 个关节。</strong>骨盆；每条腿的髋、膝、踝、趾；三节脊柱、颈、头；每条手臂的肩、肘、腕、手。</li>
 <li><strong>同一个尺度。</strong>按“大腿加小腿 = 0.86 米”缩放每个人。单位米，Y 轴向上，地面在 0。</li>
 <li><strong>同一个帧率。</strong>都降到 30 帧/秒。</li>
@@ -85,4 +85,4 @@
 <span class="dim">Advanced Computing Center for the Arts and Design, The Ohio State University. CC BY 3.0. 本项目取其中的跳，换算到上述 22 关节骨架后用于训练。</span></p>
 <p class="note">本站不提供这三个数据集的任何原始文件，也不提供处理后的训练数据。想复现的话请从它们各自的官方来源下载，<a href="reproduce.html">复现页</a>有步骤。</p>
 
-<div class="next"><a href="character.html">← 角色</a><a href="reproduce.html">复现：用你自己的 AI 助手重做一遍 →</a></div>
+<div class="next"><a href="app.html">← 应用</a><a href="reproduce.html">复现：用你自己的 AI 助手重做一遍 →</a></div>
